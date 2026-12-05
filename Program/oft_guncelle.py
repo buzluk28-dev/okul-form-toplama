@@ -1,0 +1,207 @@
+# -*- coding: utf-8 -*-
+"""Program içinden güncelleme.
+
+Yeni sürümler GitHub'da yayımlanır (https://github.com/buzluk28-dev/okul-form-toplama/releases).
+Program son sürümü sorar; daha yeniyse exe'yi indirir, SHA-256 ile denetler, kendini kapatıp
+yenisiyle değiştiren küçük bir betik çalıştırır ve yeniden açılır. Veriler programın klasöründe
+olduğu gibi kalır.
+
+Ayrıca exe değiştirmeden gelen küçük veri güncellemeleri vardır (veri/guncel_veri.json):
+RİBA Google Form şablon bağlantıları ve madde metinleri gibi. Bunlar Veriler klasörüne kaydedilir.
+"""
+import hashlib
+import json
+import os
+import re
+import subprocess
+import sys
+import tempfile
+
+import oft_cekirdek as C
+
+DEPO = "buzluk28-dev/okul-form-toplama"
+SURUMLER_SAYFASI = "https://github.com/%s/releases" % DEPO
+SON_SURUM_API = "https://api.github.com/repos/%s/releases/latest" % DEPO
+VERI_URL = "https://raw.githubusercontent.com/%s/main/veri/guncel_veri.json" % DEPO
+EXE_ADI = "OkulFormToplama.exe"
+
+
+def surum_sayisi(metin):
+    parcalar = [int(x) for x in re.findall(r"\d+", str(metin or ""))[:3]]
+    return tuple(parcalar + [0] * (3 - len(parcalar)))
+
+
+def _al(url, zaman_asimi=30):
+    """URL'deki içeriği getirir (programın indirme yöntemleriyle: Python, olmazsa Windows)."""
+    fd, gecici = tempfile.mkstemp(suffix=".indir")
+    os.close(fd)
+    try:
+        C.indir(url, gecici, zaman_asimi)
+        with open(gecici, "rb") as f:
+            return f.read()
+    finally:
+        try:
+            os.remove(gecici)
+        except OSError:
+            pass
+
+
+def son_surum():
+    """GitHub'daki son sürüm. Dönüş: {'surum', 'notlar', 'exe_url', 'sha_url', 'boyut', 'sayfa'}"""
+    veri = json.loads(_al(SON_SURUM_API).decode("utf-8"))
+    bilgi = {"surum": veri.get("tag_name", "").lstrip("vV"), "notlar": (veri.get("body") or "").strip(),
+             "sayfa": veri.get("html_url") or SURUMLER_SAYFASI, "exe_url": None, "sha_url": None, "boyut": 0}
+    for a in veri.get("assets", []):
+        ad = a.get("name", "")
+        if ad.lower() == EXE_ADI.lower():
+            bilgi["exe_url"] = a.get("browser_download_url")
+            bilgi["boyut"] = a.get("size", 0)
+        elif ad.lower() == (EXE_ADI + ".sha256").lower():
+            bilgi["sha_url"] = a.get("browser_download_url")
+    return bilgi
+
+
+def yeni_mi(bilgi):
+    return surum_sayisi(bilgi.get("surum")) > surum_sayisi(C.SURUM)
+
+
+def exe_mi():
+    return bool(getattr(sys, "frozen", False))
+
+
+def exe_yolu():
+    return os.path.abspath(sys.executable)
+
+
+def indir_ve_denetle(bilgi):
+    """Yeni exe'yi programın yanına '.yeni' uzantısıyla indirir ve SHA-256'sını denetler. Dönüş: dosya yolu."""
+    if not bilgi.get("exe_url"):
+        raise ValueError("Bu sürümde program dosyası bulunamadı.")
+    hedef = exe_yolu() + ".yeni"
+    C.indir(bilgi["exe_url"], hedef, 600)
+    with open(hedef, "rb") as f:
+        icerik = f.read()
+    if not icerik.startswith(b"MZ"):
+        os.remove(hedef)
+        raise ValueError("İndirilen dosya bir Windows programı değil.")
+    if bilgi.get("boyut") and len(icerik) != bilgi["boyut"]:
+        os.remove(hedef)
+        raise ValueError("İndirme yarım kaldı (boyut tutmuyor).")
+    if bilgi.get("sha_url"):
+        beklenen = _al(bilgi["sha_url"]).decode("ascii", "ignore").split()[0].strip().lower()
+        gercek = hashlib.sha256(icerik).hexdigest()
+        if beklenen != gercek:
+            os.remove(hedef)
+            raise ValueError("İndirilen dosyanın doğrulaması tutmadı; güncelleme yapılmadı.")
+    return hedef
+
+
+def degistir_ve_yeniden_baslat(yeni_dosya):
+    """Program kapanınca eski exe'yi yenisiyle değiştirip programı yeniden açan betiği başlatır.
+    Bu çağrıdan sonra program hemen kapanmalıdır."""
+    eski = exe_yolu()
+    yedek = eski + ".eski"
+    pid = os.getpid()
+    try:
+        ust = os.getppid()  # tek dosyalık exe'de dosyayı tutan başlatıcı süreç
+    except Exception:
+        ust = pid
+    betik = os.path.join(tempfile.gettempdir(), "okulformtoplama_guncelle_%d.bat" % pid)
+    satirlar = [
+        "@echo off",
+        "chcp 65001 >nul",
+        "set SAYAC=0",
+        ":bekle",
+        "set /a SAYAC+=1",
+        "if %SAYAC% GEQ 120 goto vazgec",
+        'tasklist /FI "PID eq %d" 2>nul | find "%d" >nul' % (pid, pid),
+        "if not errorlevel 1 goto uyu",
+        'tasklist /FI "PID eq %d" 2>nul | find "%d" >nul' % (ust, ust),
+        "if not errorlevel 1 goto uyu",
+        "goto degistir",
+        ":uyu",
+        "ping -n 2 127.0.0.1 >nul",
+        "goto bekle",
+        ":degistir",
+        "set DENEME=0",
+        ":tasi",
+        "set /a DENEME+=1",
+        'if exist "%s" del /f /q "%s"' % (yedek, yedek),
+        'move /y "%s" "%s" >nul 2>nul' % (eski, yedek),
+        'if not exist "%s" goto koy' % eski,
+        "if %DENEME% GEQ 20 goto vazgec",
+        "ping -n 2 127.0.0.1 >nul",
+        "goto tasi",
+        ":koy",
+        'move /y "%s" "%s" >nul' % (yeni_dosya, eski),
+        'if not exist "%s" move /y "%s" "%s" >nul' % (eski, yedek, eski),
+        'start "" "%s"' % eski,
+        "goto son",
+        ":vazgec",
+        'if exist "%s" del /f /q "%s"' % (yeni_dosya, yeni_dosya),
+        'start "" "%s"' % eski,
+        ":son",
+        '(goto) 2>nul & del "%~f0"',
+    ]
+    with open(betik, "w", encoding="utf-8") as f:
+        f.write("\r\n".join(satirlar) + "\r\n")
+    akis = 0x08000000 if sys.platform.startswith("win") else 0  # CREATE_NO_WINDOW
+    subprocess.Popen(["cmd", "/c", betik], creationflags=akis, close_fds=True,
+                     cwd=os.path.dirname(eski))
+
+
+def eski_kopyayi_temizle():
+    """Önceki güncellemeden kalan '.eski' ve yarım '.yeni' dosyalarını siler."""
+    if not exe_mi():
+        return
+    for uz in (".eski", ".yeni"):
+        try:
+            if os.path.exists(exe_yolu() + uz):
+                os.remove(exe_yolu() + uz)
+        except OSError:
+            pass
+
+
+# ---------------------------------------------------------------- veri güncellemesi
+def veri_dosyasi(yollar):
+    return os.path.join(yollar.veri, "guncel_veri.json")
+
+
+def veri_guncelle(yollar):
+    """Küçük veri güncellemesini indirir. Dönüş: değişen anahtarlar listesi (değişiklik yoksa boş)."""
+    yeni = json.loads(_al(VERI_URL).decode("utf-8"))
+    if surum_sayisi(yeni.get("en_dusuk_program_surumu", "0")) > surum_sayisi(C.SURUM):
+        return []  # bu veri daha yeni bir program sürümü istiyor; program güncellenince gelecek
+    yol = veri_dosyasi(yollar)
+    eski = {}
+    if os.path.exists(yol):
+        try:
+            with open(yol, encoding="utf-8") as f:
+                eski = json.load(f)
+        except (OSError, ValueError):
+            eski = {}
+    degisen = [k for k in yeni if eski.get(k) != yeni.get(k)]
+    if degisen:
+        with open(yol + ".tmp", "w", encoding="utf-8") as f:
+            json.dump(yeni, f, ensure_ascii=False, indent=1)
+        os.replace(yol + ".tmp", yol)
+    return degisen
+
+
+def veri_uygula(yollar):
+    """Kayıtlı veri güncellemesini programa uygular (RİBA Google Form bağlantıları, madde metinleri)."""
+    yol = veri_dosyasi(yollar)
+    if not os.path.exists(yol):
+        return
+    try:
+        with open(yol, encoding="utf-8") as f:
+            veri = json.load(f)
+    except (OSError, ValueError):
+        return
+    import oft_riba_maddeler as M
+    if isinstance(veri.get("google_form_sablonlari"), dict) and veri["google_form_sablonlari"]:
+        M.GOOGLE_FORM_SABLONLARI.clear()
+        M.GOOGLE_FORM_SABLONLARI.update(veri["google_form_sablonlari"])
+    if isinstance(veri.get("riba_maddeler"), dict) and veri["riba_maddeler"]:
+        M.RIBA_MADDELER.clear()
+        M.RIBA_MADDELER.update(veri["riba_maddeler"])

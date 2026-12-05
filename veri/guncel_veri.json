@@ -1,0 +1,17 @@
+{
+ "aciklama": "Okul Form Toplama programının exe değiştirmeden aldığı küçük veri güncellemesi. Program her gün bir kez okur.",
+ "en_dusuk_program_surumu": "1.3.0",
+ "google_form_sablonlari": {
+  "Okul Öncesi|Veli": "https://docs.google.com/forms/d/1o7bp02l_1TmtvMh51mBI0KWInxJmJLhddgvZFswCSNA/copy",
+  "Okul Öncesi|Öğretmen": "https://docs.google.com/forms/d/1XPCg1pMrA6cS8WPI3P0PyhmXkpW8tEM_nXkz7VSDgY4/copy",
+  "İlkokul|Öğrenci": "https://docs.google.com/forms/d/16qVQ2ChJOKP8YZ8dcVuKfAhEcUcyByvRCXMDs1m5ZHU/copy",
+  "İlkokul|Veli": "https://docs.google.com/forms/d/1VEFvgwSoDQsjb7Bc8BcTMyloNaG_6VYwUHmIyaNBlPY/copy",
+  "İlkokul|Öğretmen": "https://docs.google.com/forms/d/1ZSHoX7ngE2jjjm35ZdNY-sFqcOjOm-FWbK718jQw0gc/copy",
+  "Ortaokul|Öğrenci": "https://docs.google.com/forms/d/1h0wSnECglr83uB039zykaPsaE11uu9qItW5F4fnVc-o/copy",
+  "Ortaokul|Veli": "https://docs.google.com/forms/d/17iKCnvCv2g7Lmbg62IcRIlxPc0NbUrwANlGZloPfyq8/copy",
+  "Ortaokul|Öğretmen": "https://docs.google.com/forms/d/1sLm499GHO9JT9ErP30RjRjfg3H0ZcmX8-0e7zZ73opo/copy",
+  "Lise|Öğrenci": "https://docs.google.com/forms/d/1ua6abUnDt-e1lwOqRkDj6BnfKZQbO4X75lbUwPnYpWI/copy",
+  "Lise|Veli": "https://docs.google.com/forms/d/19JMd4tJXJSPIIVyxZPjABRTeOiOrfOtKXXrf4jai4Xo/copy",
+  "Lise|Öğretmen": "https://docs.google.com/forms/d/1rEKETZXplmcVENDZmLUk5DimLTlp2_qs43_F0v-PSr8/copy"
+ }
+}
