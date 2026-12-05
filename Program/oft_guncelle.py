@@ -73,11 +73,12 @@ def exe_yolu():
     return os.path.abspath(sys.executable)
 
 
-def indir_ve_denetle(bilgi):
-    """Yeni exe'yi programın yanına '.yeni' uzantısıyla indirir ve SHA-256'sını denetler. Dönüş: dosya yolu."""
+def indir_ve_denetle(bilgi, hedef=None):
+    """Yeni exe'yi (varsayılan: programın yanına '.yeni' uzantısıyla) indirir ve SHA-256'sını denetler.
+    Dönüş: dosya yolu."""
     if not bilgi.get("exe_url"):
         raise ValueError("Bu sürümde program dosyası bulunamadı.")
-    hedef = exe_yolu() + ".yeni"
+    hedef = hedef or exe_yolu() + ".yeni"
     C.indir(bilgi["exe_url"], hedef, 600)
     with open(hedef, "rb") as f:
         icerik = f.read()

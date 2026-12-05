@@ -20,6 +20,7 @@ import wx.adv
 import oft_cekirdek as C
 import oft_riba as R
 import oft_guncelle as GN
+import oft_yayimla as YA
 from oft_kilavuz import KILAVUZ
 
 RENK_TESLIM = wx.Colour(226, 239, 218)
@@ -553,6 +554,8 @@ class FormSayfasi(wx.Panel):
             dugme(self, self.dugmeler, "Sil", self.sil),
             dugme(self, self.dugmeler, "Yeni form yükle", self.yukle),
             dugme(self, self.dugmeler, "ÖRGM formlarını indir", self.orgm_indir),
+            dugme(self, self.dugmeler, "Formlar güncel mi?", lambda e: self.ana.form_denetle(sessiz=False),
+                  "ÖRGM'de değişen ya da yeni eklenen form var mı denetler"),
             dugme(self, self.dugmeler, "Form haritasından güncelle", self.harita_guncelle,
                   "ÖRGM'nin yeni form haritası PDF'ini seçin"),
         ]
@@ -688,7 +691,7 @@ class FormSayfasi(wx.Panel):
         self.ana.durum("%d form kütüphaneye eklendi." % len(yollar))
 
     def orgm_indir(self, e, katalog=None):
-        katalog = C.okul_katalogu(katalog or C.gomulu_katalog())
+        katalog = C.okul_katalogu(katalog or C.kayitli_katalog(self.veri.yollar)["katalog"])
         farklar = C.katalog_farklari(katalog, self.veri.formlar() + self.veri.formlar(silinmis=True))
         with KatalogDialog(self, farklar) as d:
             if d.ShowModal() != wx.ID_OK:
@@ -2003,6 +2006,49 @@ class GoogleSablonDialog(wx.Dialog):
 
 
 
+class YayimlaDialog(wx.Dialog):
+    """Yeni sürüm numarası ve sürüm notlarını sorar."""
+
+    def __init__(self, parent, bilgi):
+        super().__init__(parent, title="GitHub'a yükle - yeni sürüm", size=(720, 600),
+                         style=wx.DEFAULT_DIALOG_STYLE | wx.RESIZE_BORDER)
+        s = wx.BoxSizer(wx.VERTICAL)
+        ust = ("GitHub'daki sürüm: %s\nDeğişen dosyalar (%d):\n%s" % (
+            bilgi["github_surum"], len(bilgi["degisen"]),
+            "\n".join("  " + d for d in bilgi["degisen"]) or "  (yok)"))
+        s.Add(wx.StaticText(self, label="&Değişiklikler:"), 0, wx.LEFT | wx.TOP, 8)
+        bilgi_kutusu = wx.TextCtrl(self, value=ust, style=wx.TE_MULTILINE | wx.TE_READONLY, size=(-1, 130))
+        s.Add(bilgi_kutusu, 0, wx.EXPAND | wx.LEFT | wx.RIGHT, 8)
+        s.Add(wx.StaticText(self, label="Yeni &sürüm numarası:"), 0, wx.LEFT | wx.TOP, 8)
+        self.surum = wx.TextCtrl(self, value=bilgi["onerilen"])
+        s.Add(self.surum, 0, wx.EXPAND | wx.LEFT | wx.RIGHT, 8)
+        s.Add(wx.StaticText(self, label="&Yenilikler (her satıra bir madde; programın açılışında öğretmenlere "
+                                        "gösterilir):"), 0, wx.LEFT | wx.TOP, 8)
+        self.notlar = wx.TextCtrl(self, value="\n".join(bilgi["notlar"]), style=wx.TE_MULTILINE, size=(-1, 200))
+        s.Add(self.notlar, 1, wx.EXPAND | wx.LEFT | wx.RIGHT, 8)
+        d = self.CreateButtonSizer(wx.OK | wx.CANCEL)
+        self.FindWindowById(wx.ID_OK).SetLabel("&Yayımla")
+        s.Add(d, 0, wx.EXPAND | wx.ALL, 8)
+        self.SetSizer(s)
+        self.bilgi = bilgi
+        self.Bind(wx.EVT_BUTTON, self.tamam, id=wx.ID_OK)
+        self.notlar.SetFocus() if not bilgi["notlar"] else bilgi_kutusu.SetFocus()
+
+    def degerler(self):
+        maddeler = [m.strip().lstrip("-").strip() for m in self.notlar.GetValue().splitlines() if m.strip()]
+        return self.surum.GetValue().strip(), maddeler
+
+    def tamam(self, e):
+        surum, maddeler = self.degerler()
+        if not re.match(r"^\d+\.\d+\.\d+$", surum):
+            return hata(self, "Sürüm numarası 1.3.2 biçiminde olmalı.")
+        if YA.sayi(surum) <= YA.sayi(self.bilgi["github_surum"]):
+            return hata(self, "Yeni sürüm numarası GitHub'daki sürümden (%s) büyük olmalı." % self.bilgi["github_surum"])
+        if not maddeler:
+            return hata(self, "Yenilikler kutusuna en az bir madde yazın; öğretmenler açılışta bunu görür.")
+        e.Skip()
+
+
 # ================================================================
 # GÖNDERİM GEÇMİŞİ SAYFASI
 # ================================================================
@@ -2373,6 +2419,10 @@ class AnaPencere(wx.Frame):
         vk = yardim.Append(wx.ID_ANY, "Programın &klasörünü aç")
         gd = yardim.Append(wx.ID_ANY, "&Güncellemeleri denetle")
         yn = yardim.Append(wx.ID_ANY, "&Yenilikler (sürüm notları)")
+        ya = None
+        if YA.kullanilabilir_mi():
+            yardim.AppendSeparator()
+            ya = yardim.Append(wx.ID_ANY, "GitHub'a &yükle (yeni sürüm yayımla)...")
         hk = yardim.Append(wx.ID_ABOUT, "&Hakkında")
         mb.Append(dosya, "&Dosya")
         mb.Append(yardim, "&Yardım")
@@ -2389,6 +2439,8 @@ class AnaPencere(wx.Frame):
         self.Bind(wx.EVT_MENU, lambda e: C.dosyayi_ac(C.YOLLAR.kok), vk)
         self.Bind(wx.EVT_MENU, lambda e: self.guncelleme_denetle(sessiz=False), gd)
         self.Bind(wx.EVT_MENU, self.yenilikler, yn)
+        if ya is not None:
+            self.Bind(wx.EVT_MENU, self.github_yukle, ya)
         self.Bind(wx.EVT_MENU, lambda e: mesaj(self, "%s %s\n\nOkul rehber öğretmenleri için form toplama, teslim "
                                                      "takibi ve WhatsApp hatırlatma programı.\n\nÇubuk Rehberlik ve "
                                                      "Araştırma Merkezi" % (C.PROGRAM_ADI, C.SURUM), "Hakkında"), hk)
@@ -2429,10 +2481,208 @@ class AnaPencere(wx.Frame):
         # Günde bir kez, sessizce güncelleme denetimi
         if self.veri.ayar("son_guncelleme_denetimi") != datetime.date.today().isoformat():
             wx.CallLater(4000, lambda: self.guncelleme_denetle(sessiz=True))
+        if self.veri.ayar("son_form_denetimi") != datetime.date.today().isoformat():
+            wx.CallLater(15000, lambda: self.form_denetle(sessiz=True))
 
     def yenilikler(self, e=None):
         from oft_kilavuz import yenilikler_metni
         modal(MetinDialog(self, "Yenilikler - Okul Form Toplama %s" % C.SURUM, yenilikler_metni()))
+
+    # ------------------------------------------------------------ ÖRGM formlarının güncelliği
+    def form_denetle(self, sessiz=True):
+        """ÖRGM'de değişen ya da yeni eklenen formları arka planda denetler."""
+        if getattr(self, "_form_denetimi_suruyor", False):
+            if not sessiz:
+                mesaj(self, "Form denetimi zaten sürüyor; bitince sonucu göreceksiniz.")
+            return
+        self._form_denetimi_suruyor = True
+        if not sessiz:
+            self.durum("ÖRGM formları denetleniyor...")
+
+        def is_():
+            try:
+                sonuc = C.form_denetimi(self.veri, lambda i, n, ad: wx.CallAfter(
+                    self.durum, "ÖRGM formları denetleniyor (%d/%d)..." % (i, n)) if not sessiz else None)
+                wx.CallAfter(self._form_denetim_sonucu, sonuc, None, sessiz)
+            except Exception as e:
+                wx.CallAfter(self._form_denetim_sonucu, None, e, sessiz)
+        threading.Thread(target=is_, daemon=True).start()
+
+    def _form_denetim_sonucu(self, s, hata_, sessiz):
+        self._form_denetimi_suruyor = False
+        if getattr(self, "_kapaniyor", False):
+            return
+        self.durum("")
+        if hata_ is not None:
+            C.log_yaz("Form denetimi yapılamadı: %s" % hata_, "UYARI")
+            if not sessiz:
+                hata(self, "Formlar denetlenemedi: %s" % C.indirme_hatasi_aciklamasi(hata_))
+            return
+        for h in s["hatalar"]:
+            C.log_yaz(h, "UYARI")
+        if not s["hatalar"] or s["denetlenen"]:
+            self.veri.ayar_yaz("son_form_denetimi", datetime.date.today().isoformat())
+        # Kullanıcının "şimdilik indirme" dediği değişiklikler her gün yeniden sorulmaz
+        ertelenen = set(filter(None, (self.veri.ayar("ertelenen_form_degisiklikleri") or "").split("|")))
+        def imza(k):
+            return "%s#%s" % (k.get("url"), k.get("ad"))
+        degisen = s["degisen"]
+        yeni = s["yeni"]
+        kaldirilan = s["kaldirilan"]
+        if sessiz:
+            degisen = [d for d in degisen if imza(d["kayit"]) not in ertelenen]
+            yeni = [k for k in yeni if imza(k) not in ertelenen]
+            kaldirilan = [f for f in kaldirilan if imza({"url": f["kaynak_url"], "ad": f["ad"]}) not in ertelenen]
+        if not (degisen or yeni or kaldirilan):
+            if not sessiz:
+                m = "Kütüphanenizdeki ÖRGM formları güncel (%d form denetlendi)." % s["denetlenen"]
+                if s["hatalar"]:
+                    m += "\n\nBazı denetimler yapılamadı:\n" + "\n".join("- " + h for h in s["hatalar"][:8])
+                mesaj(self, m, "Formlar güncel")
+            return
+        satirlar = []
+        if s["harita_yeni"]:
+            satirlar.append("ÖRGM yeni bir form haritası yayımladı.\n")
+        if degisen:
+            satirlar.append("YENİ HÂLİ YAYIMLANAN FORMLAR (%d):" % len(degisen))
+            satirlar += ["- %s (%s)" % (("%s %s" % (d["form"].get("kod") or "", d["form"]["ad"])).strip(), d["neden"])
+                         for d in degisen]
+            satirlar.append("")
+        if yeni:
+            satirlar.append("FORM HARİTASINA YENİ EKLENEN FORMLAR (%d):" % len(yeni))
+            satirlar += ["- " + ("%s %s" % (k.get("kod") or "", k["ad"])).strip() for k in yeni]
+            satirlar.append("")
+        if kaldirilan:
+            satirlar.append("ÖRGM'DE ARTIK BULUNMAYAN FORMLAR (%d):" % len(kaldirilan))
+            satirlar += ["- %s (adresi kaldırılmış; form haritası değişmiş olabilir)" % (
+                ("%s %s" % (f.get("kod") or "", f["ad"])).strip()) for f in kaldirilan]
+            satirlar.append("")
+        idler = {d["form"]["id"] for d in degisen}
+        suren = [t for t in self.veri.toplamalar(kapali_da=False) if t.get("form_id") in idler]
+        if suren:
+            satirlar.append("DİKKAT: Değişen formlarla süren toplamalar var:")
+            satirlar += ["- %s (%s)" % (t["ad"], t["form_adi"]) for t in suren]
+            satirlar.append("Formun yeni hâlini indirdikten sonra Form Toplama sayfasında 'Formu WhatsApp'tan gönder' "
+                            "ile öğretmenlere yeni hâlini gönderebilirsiniz.\n")
+        satirlar.append("Yeni hâller indirilince eski hâller 'Silinen Formlar' klasöründe saklanır; isterseniz geri "
+                        "alabilirsiniz. Bir formun dosyasını kendiniz düzenlediyseniz, düzenlediğiniz hâl de orada kalır.")
+        modal(MetinDialog(self, "ÖRGM formlarında değişiklik var", "\n".join(satirlar)))
+        indirilecek = [d["kayit"] for d in degisen] + list(yeni)
+        if indirilecek and evet_mi(self, "Değişen ve yeni eklenen formlar (%d) şimdi indirilip kütüphaneye eklensin mi?"
+                                         % len(indirilecek), "Formları güncelle"):
+            def bitince(sonuclar, iptal):
+                hatali = [(o, h) for o, r, h in sonuclar if h is not None]
+                self.tum_yenile()
+                m = "%d form güncellendi." % (len(sonuclar) - len(hatali))
+                if hatali:
+                    m += "\n\nİndirilemeyenler:\n" + "\n".join("- %s: %s" % (o["ad"], C.indirme_hatasi_aciklamasi(h))
+                                                             for o, h in hatali)
+                modal(MetinDialog(self, "Formlar güncellendi", m))
+            ArkaPlanIsi(self, "Formlar güncelleniyor", indirilecek, lambda o: C.katalogdan_indir(self.veri, o),
+                        lambda o: o["ad"], bitince)
+        else:
+            ertelenen |= {imza(d["kayit"]) for d in degisen} | {imza(k) for k in yeni} | \
+                         {imza({"url": f["kaynak_url"], "ad": f["ad"]}) for f in kaldirilan}
+            self.veri.ayar_yaz("ertelenen_form_degisiklikleri", "|".join(sorted(ertelenen)))
+            mesaj(self, "Şimdilik indirilmedi. Bu değişiklikler bir daha kendiliğinden sorulmayacak; istediğiniz zaman "
+                        "Form Kütüphanesi'ndeki 'Formlar güncel mi?' düğmesiyle görebilirsiniz.")
+
+    # ------------------------------------------------------------ geliştirici: GitHub'a yükle
+    def _arkaplanda(self, baslik, is_, bitince):
+        """Uzun süren işi arka planda çalıştırır, bu sırada ilerleme penceresi gösterir."""
+        ilerleme = wx.ProgressDialog(baslik, baslik + ", lütfen bekleyin...", parent=self,
+                                     style=wx.PD_APP_MODAL | wx.PD_AUTO_HIDE)
+        sonuc = {}
+
+        def calis():
+            try:
+                sonuc["deger"] = is_()
+            except Exception as e:
+                sonuc["hata"] = e
+            wx.CallAfter(son)
+
+        def nabiz():
+            if not sonuc:
+                try:
+                    ilerleme.Pulse()
+                except RuntimeError:
+                    return
+                wx.CallLater(300, nabiz)
+
+        def son():
+            try:
+                ilerleme.Destroy()
+            except RuntimeError:
+                pass
+            bitince(sonuc.get("deger"), sonuc.get("hata"))
+        threading.Thread(target=calis, daemon=True).start()
+        nabiz()
+
+    def github_yukle(self, e=None):
+        if not YA.git_yolu():
+            modal(MetinDialog(self, "GitHub'a yükle", (
+                "Bu işlem için bilgisayarda Git for Windows kurulu olmalı.\n\n"
+                "1) git-scm.com/download/win adresinden Git'i indirip kurun; kurulumda bütün sorulara varsayılanla "
+                "'Next' demeniz yeterli.\n2) Programı kapatıp yeniden açın ve bu menüyü tekrar seçin.\n"
+                "3) İlk yüklemede GitHub hesabınızla oturum açmanız için tarayıcı penceresi açılır; bir kez "
+                "oturum açmanız yeterli."), [("İndirme sayfasını aç", lambda ev: C.dosyayi_ac("https://git-scm.com/download/win"))]))
+            return
+
+        def bitti(bilgi, hata_):
+            if hata_ is not None:
+                C.log_yaz("GitHub hazırlığı: %s" % hata_, "HATA")
+                return modal(MetinDialog(self, "GitHub'a yükle", "GitHub ile bağlantı kurulamadı.\n\n%s" % hata_))
+            self._yayimla_sor(bilgi)
+        self._arkaplanda("GitHub'daki sürüm alınıyor ve değişiklikler karşılaştırılıyor", YA.hazirla, bitti)
+
+    def _yayimla_sor(self, bilgi):
+        if not bilgi["degisen"] and not evet_mi(self, "Program klasöründe GitHub'dakinden farklı bir dosya yok "
+                                                      "(GitHub'daki sürüm %s).\n\nYine de yeni sürüm yayımlansın mı?"
+                                                      % bilgi["github_surum"]):
+            return
+        with YayimlaDialog(self, bilgi) as d:
+            if d.ShowModal() != wx.ID_OK:
+                return
+            surum, maddeler = d.degerler()
+        tarih = datetime.date.today().strftime("%d.%m.%Y")
+
+        def bitti(sayfa, hata_):
+            if hata_ is not None:
+                C.log_yaz("GitHub'a gönderilemedi: %s" % hata_, "HATA")
+                return modal(MetinDialog(self, "GitHub'a yükle", "Gönderilemedi.\n\n%s" % hata_))
+            self._exe_bekle(surum)
+            modal(MetinDialog(self, "GitHub'a yüklendi", (
+                "Sürüm %s GitHub'a gönderildi.\n\nGitHub birkaç dakika içinde exe'yi oluşturup sürümü yayımlayacak. "
+                "Ardından programlar açılışta güncellemeyi bulur.\n\nBu bilgisayardaki exe de, yeni sürüm hazır "
+                "olunca arka planda kendiliğinden değiştirilecek; bitince haber vereceğim. Bu sırada exe'yi "
+                "açmayın.\n\nYayının durumunu Actions sayfasında görebilirsiniz: yeşil işaret tamamlandı, "
+                "kırmızı işaret bir hata olduğunu gösterir." % surum),
+                [("Actions sayfasını aç", lambda ev: C.dosyayi_ac(YA.ACTIONS_SAYFASI)),
+                 ("Sürümler sayfasını aç", lambda ev: C.dosyayi_ac(YA.SURUMLER_SAYFASI))]))
+        self._arkaplanda("GitHub'a gönderiliyor (ilk seferde tarayıcıda oturum açmanız istenebilir)",
+                         lambda: YA.yayimla(surum, maddeler, tarih), bitti)
+
+    def _exe_bekle(self, surum):
+        """GitHub yeni exe'yi yayımlayınca bu bilgisayardaki exe'yi arka planda değiştirir."""
+        def is_():
+            try:
+                yol = YA.exe_hazir_olunca_degistir(surum, durum=lambda m: wx.CallAfter(self.durum, m))
+                wx.CallAfter(son, yol, None)
+            except Exception as e:
+                wx.CallAfter(son, None, e)
+
+        def son(yol, hata_):
+            if getattr(self, "_kapaniyor", False):
+                return
+            self.durum("")
+            if hata_ is not None:
+                C.log_yaz("Exe değiştirilemedi: %s" % hata_, "UYARI")
+                hata(self, "Bu bilgisayardaki exe güncellenemedi.\n\n%s" % hata_)
+            else:
+                C.log_yaz("Bu bilgisayardaki exe %s sürümüyle değiştirildi: %s" % (surum, yol))
+                mesaj(self, "Sürüm %s GitHub'da yayımlandı ve bu bilgisayardaki exe de yenisiyle değiştirildi:\n%s"
+                      % (surum, yol), "Exe güncellendi")
+        threading.Thread(target=is_, daemon=True).start()
 
     # ------------------------------------------------------------ güncelleme
     def guncelleme_denetle(self, sessiz=True):

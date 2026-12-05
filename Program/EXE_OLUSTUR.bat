@@ -41,7 +41,7 @@ echo [2/3] EXE olusturuluyor, bu islem birkac dakika surebilir...
 echo       Program aciksa once kapatin.
 %PY% -m PyInstaller --noconfirm --clean --onefile --windowed --name OkulFormToplama ^
   --distpath "%ANA%." --workpath "%TEMP%\oft_derleme" --specpath "%TEMP%\oft_derleme" ^
-  --hidden-import oft_cekirdek --hidden-import oft_katalog --hidden-import oft_kilavuz --hidden-import oft_riba --hidden-import oft_riba_maddeler --hidden-import oft_guncelle ^
+  --hidden-import oft_cekirdek --hidden-import oft_katalog --hidden-import oft_kilavuz --hidden-import oft_riba --hidden-import oft_riba_maddeler --hidden-import oft_guncelle --hidden-import oft_yayimla ^
   --add-data "%~dp0Ornekler;Ornekler" ^
   --hidden-import win32gui --hidden-import win32con --hidden-import win32process --hidden-import pywintypes --hidden-import win32com.client --hidden-import pythoncom ^
   --hidden-import pyzipper --hidden-import truststore --hidden-import pdfplumber --collect-submodules reportlab --collect-data pdfminer ^

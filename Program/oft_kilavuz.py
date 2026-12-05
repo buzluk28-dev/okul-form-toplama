@@ -36,7 +36,8 @@ Kütüphanede ÖRGM form haritasındaki okul formları ve sizin yüklediğiniz f
 - Sil: Form kütüphaneden kaldırılır ama hemen yok edilmez. Göster kutusundan "Silinen formlar" seçilerek geri alınabilir.
 - Yeni form yükle: Bilgisayarınızdaki herhangi bir Word, Excel ya da PDF dosyasını kütüphaneye ekler.
 - ÖRGM formlarını indir: Programdaki form haritası listesinden yeni ya da değişmiş formları gösterir; seçtiklerinizi indirir.
-- Form haritasından güncelle: ÖRGM yeni bir form haritası PDF'i yayımladığında, PDF'i indirip bu düğmeyle programa gösterin. Program yeni ve değişen formları listeler.
+- Formlar güncel mi?: Program ÖRGM sitesindeki güncel form haritasını ve kütüphanenizdeki her ÖRGM formunun dosyasını denetler. Form haritası yenilenmişse, bir formun yeni hâli yayımlanmışsa ya da bir form kaldırılmışsa listeler ve tek tıkla günceller. Bu denetimi program her gün kendiliğinden de yapar ve yalnızca bir değişiklik olduğunda haber verir. Değişen formla süren bir toplamanız varsa onu da söyler.
+- Form haritasından güncelle: Elinizde ÖRGM'nin form haritası PDF'i varsa bu düğmeyle programa gösterebilirsiniz (internet yoksa işe yarar).
 
 Kodu b ile biten formlar yalnızca RAM'larda kullanıldığı için listede gösterilmez.
 """),
@@ -200,6 +201,14 @@ Kâğıtla uygulayanlar da sınıf çizelgelerini teslim aldıktan sonra Form To
 # Sürüm notları: en yeni en üstte. Program yeni bir sürümle ilk kez açıldığında, kullanıcının
 # önceki sürümünden sonraki bütün notlar gösterilir. GitHub'daki sürüm açıklaması da buradan üretilir.
 YENILIKLER = [
+    ("1.3.2", "05.12.2026", [
+        "Program ÖRGM'deki formların güncelliğini her gün kendiliğinden denetliyor: form haritası yenilenirse, "
+        "bir formun yeni hâli yayımlanırsa ya da bir form kaldırılırsa haber verir ve tek tıkla günceller. "
+        "Form Kütüphanesi'ndeki 'Formlar güncel mi?' düğmesiyle istediğiniz zaman da denetleyebilirsiniz.",
+        "Değişen bir formla süren bir toplama varsa program bunu da söyler; formun yeni hâlini öğretmenlere "
+        "gönderebilirsiniz. Eski hâller Silinen Formlar'da saklanır.",
+        "'ÖRGM formlarını indir' listesi artık ÖRGM'nin en son form haritasını gösteriyor.",
+    ]),
     ("1.3.1", "05.12.2026", [
         "Güncelleme sırasında indirilen dosyanın doğrulanmasındaki bir hata düzeltildi.",
     ]),
@@ -227,8 +236,14 @@ def yenilikler_metni(onceki_surum=None):
         p = [int(x) for x in _re.findall(r"\d+", m)[:3]]
         return tuple(p + [0] * (3 - len(p)))
     satirlar = []
+    try:
+        from oft_cekirdek import SURUM as _simdiki
+    except Exception:
+        _simdiki = "999"
     for surum, tarih, maddeler in YENILIKLER:
         if onceki_surum and sayi(surum) <= sayi(onceki_surum):
+            continue
+        if sayi(surum) > sayi(_simdiki):  # henüz yayımlanmamış sürümün notları gösterilmez
             continue
         satirlar.append("SÜRÜM %s (%s)" % (surum, tarih))
         satirlar.extend("- " + m for m in maddeler)

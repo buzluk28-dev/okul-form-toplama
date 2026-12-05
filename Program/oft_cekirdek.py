@@ -16,11 +16,13 @@ import datetime
 import threading
 import subprocess
 import urllib.request
+import urllib.error
+import urllib.parse
 
 # ================================================================
 # KLASÖRLER
 # ================================================================
-SURUM = "1.3.1"
+SURUM = "1.3.2"
 PROGRAM_ADI = "Okul Form Toplama"
 
 
@@ -1056,6 +1058,10 @@ def katalogdan_indir(veri, kayit):
     eski = veri.form(kayit["form_id"]) if kayit.get("form_id") else None
     gecici = os.path.join(veri.yollar.formlar, "_indiriliyor" + uz)
     indir(kayit["url"], gecici)
+    try:
+        imza_kaydet(veri.yollar, kayit["url"], {"uzunluk": os.path.getsize(gecici)})
+    except Exception:
+        pass
     if eski and eski.get("dosya"):
         # Eski sürüm silinenlere (arşiv) taşınır, istenirse geri alınabilir
         eski_yol = veri.form_dosya_yolu(eski)
@@ -1071,11 +1077,11 @@ def katalogdan_indir(veri, kayit):
     if eski:
         veri.calistir("UPDATE formlar SET ad=?, kod=?, dosya=?, tur=?, kaynak_url=?, kullanim=?, guncellenme=?, "
                       "silindi=0 WHERE id=?", (kayit["ad"], kayit["kod"], ad, kayit["tur"], kayit["url"],
-                                                kayit["kullanim"], simdi_iso(), eski["id"]))
+                                                kayit.get("kullanim", ""), simdi_iso(), eski["id"]))
         return eski["id"]
     return veri.calistir("""INSERT INTO formlar (ad, kod, dosya, tur, kaynak, kaynak_url, kullanim, veri_turu,
                             eklenme) VALUES (?,?,?,?,'ÖRGM',?,?,?,?)""",
-                         (kayit["ad"], kayit["kod"], ad, kayit["tur"], kayit["url"], kayit["kullanim"],
+                         (kayit["ad"], kayit["kod"], ad, kayit["tur"], kayit["url"], kayit.get("kullanim", ""),
                           veri_turu, simdi_iso())).lastrowid
 
 
@@ -1103,6 +1109,201 @@ def riba_sablonu(veri, kademe, tur="Okul"):
     k = katalog_farklari(katalog, veri.formlar() + veri.formlar(silinmis=True))[0]
     fid = katalogdan_indir(veri, k)
     return veri.form_dosya_yolu(veri.form(fid))
+
+
+# ======================================================================
+# ÖRGM formlarının güncelliği
+# ======================================================================
+ORGM_ANA_SAYFA = "https://orgm.meb.gov.tr/"
+
+
+def _imza_dosyasi(yollar):
+    return os.path.join(yollar.veri, "form_imzalari.json")
+
+
+def imzalar_oku(yollar):
+    try:
+        with open(_imza_dosyasi(yollar), encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return {}
+
+
+def imzalar_yaz(yollar, imzalar):
+    yol = _imza_dosyasi(yollar)
+    with open(yol + ".tmp", "w", encoding="utf-8") as f:
+        json.dump(imzalar, f, ensure_ascii=False, indent=1)
+    os.replace(yol + ".tmp", yol)
+
+
+def imza_kaydet(yollar, url, imza):
+    imzalar = imzalar_oku(yollar)
+    imzalar[url] = dict(imza, kayit=simdi_iso())
+    imzalar_yaz(yollar, imzalar)
+
+
+def basliklar(url, zaman_asimi=20):
+    """Dosyayı indirmeden sunucunun verdiği bilgileri alır.
+    Dönüş: {'durum': 200/404..., 'uzunluk', 'etag', 'tarih'}"""
+    istek = urllib.request.Request(url, method="HEAD",
+                                   headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0) OkulFormToplama"})
+    try:
+        with urllib.request.urlopen(istek, timeout=zaman_asimi, context=_ssl_baglami()) as y:
+            h = y.headers
+            return {"durum": y.status, "uzunluk": int(h.get("Content-Length") or 0) or None,
+                    "etag": h.get("ETag"), "tarih": h.get("Last-Modified")}
+    except urllib.error.HTTPError as e:
+        return {"durum": e.code, "uzunluk": None, "etag": None, "tarih": None}
+    except Exception:
+        if not sys.platform.startswith("win"):
+            raise
+        komut = ("$ProgressPreference='SilentlyContinue';"
+                 "[Net.ServicePointManager]::SecurityProtocol=[Net.SecurityProtocolType]::Tls12;"
+                 "try{$r=Invoke-WebRequest -Method Head -UseBasicParsing -TimeoutSec %d -Uri '%s';"
+                 "Write-Output ($r.StatusCode);Write-Output ($r.Headers['Content-Length']);"
+                 "Write-Output ($r.Headers['ETag']);Write-Output ($r.Headers['Last-Modified'])}"
+                 "catch{if($_.Exception.Response){Write-Output ([int]$_.Exception.Response.StatusCode)}else{exit 1}}"
+                 % (zaman_asimi, url.replace("'", "''")))
+        s = subprocess.run(["powershell", "-NoProfile", "-Command", komut], capture_output=True,
+                           timeout=zaman_asimi + 30, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        if s.returncode != 0:
+            raise ValueError("sunucuya ulaşılamadı")
+        satir = (s.stdout or b"").decode("utf-8", "replace").splitlines() + ["", "", "", ""]
+        return {"durum": int(satir[0] or 0), "uzunluk": int(satir[1]) if satir[1].strip().isdigit() else None,
+                "etag": satir[2].strip() or None, "tarih": satir[3].strip() or None}
+
+
+ORGM_MENU = "https://orgm.meb.gov.tr/meb_iys_dosyalar/xml/diksubmenu.xml"
+GOMULU_HARITA_URL = ("https://orgm.meb.gov.tr/meb_iys_dosyalar/2025_06/"
+                     "02114108_16122806_formharitasi16.05.2025saat_09.45.pdf")
+
+
+def _metin_al(url, zaman_asimi=30):
+    fd, gecici = tempfile.mkstemp(suffix=".indir")
+    os.close(fd)
+    try:
+        indir(url, gecici, zaman_asimi, en_az=1)
+        with open(gecici, "rb") as f:
+            return f.read().decode("utf-8", "replace")
+    finally:
+        try:
+            os.remove(gecici)
+        except OSError:
+            pass
+
+
+def form_haritasi_adresi_bul(metin):
+    """ÖRGM menü dosyasında (ya da sayfada) 'Formlar ve Ölçme Araçları' bağlantısının adresi."""
+    for m in re.finditer(r"<baslik>(.*?)</baslik>\s*<url>\s*(?:<!\[CDATA\[)?(.*?)(?:\]\]>)?\s*</url>", metin, re.S):
+        a = katla(m.group(1))
+        if "form" in a and "olcmearac" in a:
+            return urllib.parse.urljoin(ORGM_ANA_SAYFA, m.group(2).strip())
+    for m in re.finditer(r'<a\b[^>]*href="([^"]+)"[^>]*>(.*?)</a>', metin, re.S | re.I):
+        a = katla(re.sub(r"<[^>]+>", " ", m.group(2)))
+        if "formharita" in m.group(1).lower() or ("form" in a and "olcmearac" in a):
+            return urllib.parse.urljoin(ORGM_ANA_SAYFA, m.group(1))
+    m = re.search(r"[^\s\"'<>\[\]]*formharita[^\s\"'<>\[\]]*\.pdf", metin, re.I)
+    if m:
+        return urllib.parse.urljoin(ORGM_ANA_SAYFA, m.group(0))
+    return None
+
+
+def guncel_form_haritasi_adresi():
+    """ÖRGM sitesindeki 'Formlar ve Ölçme Araçları' menüsünün gösterdiği güncel form haritası PDF'i."""
+    for kaynak in (ORGM_MENU, ORGM_ANA_SAYFA):
+        try:
+            adres = form_haritasi_adresi_bul(_metin_al(kaynak))
+            if adres:
+                return adres
+        except Exception as e:
+            log_yaz("Form haritası adresi alınamadı (%s): %s" % (kaynak, e), "UYARI")
+    raise ValueError("ÖRGM sitesinde form haritası bağlantısı bulunamadı")
+
+
+def _katalog_dosyasi(yollar):
+    return os.path.join(yollar.veri, "form_katalogu.json")
+
+
+def kayitli_katalog(yollar):
+    """Son okunan form haritası (yoksa programla gelen)."""
+    try:
+        with open(_katalog_dosyasi(yollar), encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        # Programla gelen katalog bu haritadan çıkarıldı; ilk denetimde harita aynıysa yeniden indirilmez
+        return {"url": GOMULU_HARITA_URL, "katalog": gomulu_katalog()}
+
+
+def _anahtar(k):
+    return (k.get("kod") or "", katla(k.get("ad")))
+
+
+def form_denetimi(veri, ilerleme=None):
+    """ÖRGM'deki formların güncelliğini denetler.
+    Dönüş: {'harita_yeni': bool, 'harita_url', 'yeni': [katalog kaydı], 'degisen': [{'form', 'kayit', 'neden'}],
+            'kaldirilan': [form], 'hatalar': [metin], 'denetlenen': sayı}"""
+    sonuc = {"harita_yeni": False, "harita_url": "", "yeni": [], "degisen": [], "kaldirilan": [], "hatalar": [],
+             "denetlenen": 0}
+    onceki = kayitli_katalog(veri.yollar)
+    katalog = okul_katalogu(onceki["katalog"])
+    # 1) Form haritası değişti mi?
+    try:
+        url = guncel_form_haritasi_adresi()
+        sonuc["harita_url"] = url
+        if url != onceki.get("url"):
+            pdf = os.path.join(veri.yollar.veri, "form_haritasi.pdf")
+            indir(url, pdf, 120)
+            yeni_katalog = form_haritasi_oku(pdf)
+            if yeni_katalog:
+                eski_anahtarlar = {_anahtar(k) for k in okul_katalogu(onceki["katalog"])}
+                katalog = okul_katalogu(yeni_katalog)
+                if onceki.get("url"):  # ilk denetimde her şey 'yeni' görünmesin
+                    sonuc["harita_yeni"] = True
+                    sonuc["yeni"] = [k for k in katalog if _anahtar(k) not in eski_anahtarlar]
+                with open(_katalog_dosyasi(veri.yollar), "w", encoding="utf-8") as f:
+                    json.dump({"url": url, "tarih": simdi_iso(), "katalog": yeni_katalog}, f, ensure_ascii=False)
+    except Exception as e:
+        sonuc["hatalar"].append("Form haritası denetlenemedi: %s" % indirme_hatasi_aciklamasi(e))
+    # 2) Kütüphanedeki ÖRGM formlarının bağlantısı haritada değişmiş mi?
+    formlar = veri.formlar()
+    bilinen = set()
+    for k in katalog_farklari(katalog, formlar):
+        if k["durum"] == "degismis" and k.get("form_id"):
+            f = veri.form(k["form_id"])
+            sonuc["degisen"].append({"form": f, "kayit": k, "neden": "form haritasında yeni bir sürümü var"})
+            bilinen.add(f["id"])
+    # 3) Aynı adresteki dosya değişmiş ya da kaldırılmış mı?
+    imzalar = imzalar_oku(veri.yollar)
+    orgm = [f for f in formlar if f.get("kaynak") == "ÖRGM" and f.get("kaynak_url") and f["id"] not in bilinen
+            and f.get("tur") != "html"]
+    for i, f in enumerate(orgm, 1):
+        if ilerleme:
+            ilerleme(i, len(orgm), f["ad"])
+        try:
+            b = basliklar(f["kaynak_url"])
+        except Exception as e:
+            sonuc["hatalar"].append("%s denetlenemedi: %s" % (f["ad"], indirme_hatasi_aciklamasi(e)))
+            continue
+        sonuc["denetlenen"] += 1
+        if b["durum"] == 404:
+            sonuc["kaldirilan"].append(f)
+            continue
+        if b["durum"] != 200:
+            continue
+        eski = imzalar.get(f["kaynak_url"])
+        if not eski or (not eski.get("etag") and eski.get("uzunluk") == b["uzunluk"]):
+            imzalar[f["kaynak_url"]] = dict(b, kayit=simdi_iso())  # ilk kez: başlangıç kaydı
+            continue
+        degisti = (b["etag"] and eski.get("etag") and b["etag"] != eski["etag"] and
+                   b["uzunluk"] != eski.get("uzunluk")) or \
+                  (b["uzunluk"] and eski.get("uzunluk") and b["uzunluk"] != eski["uzunluk"])
+        if degisti:
+            kayit = {"kod": f.get("kod") or "", "ad": f["ad"], "url": f["kaynak_url"],
+                     "tur": f.get("tur") or "pdf", "kullanim": f.get("kullanim") or "", "form_id": f["id"],
+                     "durum": "degismis"}
+            sonuc["degisen"].append({"form": f, "kayit": kayit, "neden": "ÖRGM'deki dosyası değişmiş"})
+    imzalar_yaz(veri.yollar, imzalar)
+    return sonuc
 
 
 def ornek_klasoru():
