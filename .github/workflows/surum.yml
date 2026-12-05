@@ -1,10 +1,12 @@
-# Yeni bir sürüm etiketi (ör. v1.3.0) gönderildiğinde Windows'ta OkulFormToplama.exe'yi oluşturur
-# ve GitHub sürümü olarak yayımlar. Programlar "Güncellemeleri denetle" ile bu sürümü bulur.
+# Program/oft_cekirdek.py içindeki SURUM yeni bir değere çıkarılıp main dalına gönderildiğinde
+# Windows'ta OkulFormToplama.exe'yi oluşturur ve "vSURUM" adıyla GitHub sürümü olarak yayımlar.
+# O sürüm zaten yayımlanmışsa hiçbir şey yapmaz. Programlar "Güncellemeleri denetle" ile bu sürümü bulur.
 name: Sürüm oluştur
 
 on:
   push:
-    tags: ["v*"]
+    branches: [main]
+    paths: ["Program/**", "araclar/**", ".github/workflows/**"]
   workflow_dispatch:
 
 permissions:
@@ -16,22 +18,30 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Sürüm numarası ve daha önce yayımlanmış mı?
+        id: surum
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $kod = (Select-String -Path Program/oft_cekirdek.py -Pattern '^SURUM = "(.+)"').Matches[0].Groups[1].Value
+          "surum=$kod" >> $env:GITHUB_OUTPUT
+          gh release view "v$kod" --repo "${{ github.repository }}" *> $null
+          if ($LASTEXITCODE -eq 0) { "var=1" >> $env:GITHUB_OUTPUT; Write-Host "v$kod zaten yayımlanmış." }
+          else { "var=0" >> $env:GITHUB_OUTPUT; Write-Host "v$kod yayımlanacak." }
+          exit 0
+
       - uses: actions/setup-python@v5
+        if: steps.surum.outputs.var == '0'
         with:
           python-version: "3.12"
 
       - name: Paketleri kur
+        if: steps.surum.outputs.var == '0'
         run: python -m pip install --upgrade pip pyinstaller wxPython openpyxl pypdf pdfplumber reportlab pyzipper truststore pyautogui pyperclip pywin32
 
-      - name: Etiket ile programdaki sürüm aynı mı?
-        if: startsWith(github.ref, 'refs/tags/')
-        shell: pwsh
-        run: |
-          $etiket = "${{ github.ref_name }}".TrimStart('v')
-          $kod = (Select-String -Path Program/oft_cekirdek.py -Pattern '^SURUM = "(.+)"').Matches[0].Groups[1].Value
-          if ($etiket -ne $kod) { throw "Etiket ($etiket) ile Program/oft_cekirdek.py içindeki SURUM ($kod) aynı değil." }
-
       - name: Exe oluştur
+        if: steps.surum.outputs.var == '0'
         working-directory: Program
         run: >
           python -m PyInstaller --noconfirm --clean --onefile --windowed --name OkulFormToplama
@@ -47,6 +57,7 @@ jobs:
           okul_form_toplama.py
 
       - name: Doğrulama dosyası (SHA-256)
+        if: steps.surum.outputs.var == '0'
         shell: pwsh
         run: |
           $h = (Get-FileHash Program/dist/OkulFormToplama.exe -Algorithm SHA256).Hash.ToLower()
@@ -54,22 +65,18 @@ jobs:
           Get-Item Program/dist/*
 
       - name: Sürüm notu
-        if: startsWith(github.ref, 'refs/tags/')
-        run: python araclar/surum_notu.py "${{ github.ref_name }}" SURUM_NOTU.md
+        if: steps.surum.outputs.var == '0'
+        run: python araclar/surum_notu.py "${{ steps.surum.outputs.surum }}" SURUM_NOTU.md
 
       - name: Sürümü yayımla
-        if: startsWith(github.ref, 'refs/tags/')
+        if: steps.surum.outputs.var == '0'
         uses: softprops/action-gh-release@v2
         with:
-          name: Okul Form Toplama ${{ github.ref_name }}
+          tag_name: v${{ steps.surum.outputs.surum }}
+          target_commitish: ${{ github.sha }}
+          name: Okul Form Toplama ${{ steps.surum.outputs.surum }}
           body_path: SURUM_NOTU.md
+          make_latest: true
           files: |
             Program/dist/OkulFormToplama.exe
             Program/dist/OkulFormToplama.exe.sha256
-
-      - name: Exe'yi deneme olarak sakla (etiketsiz çalıştırmada)
-        if: ${{ !startsWith(github.ref, 'refs/tags/') }}
-        uses: actions/upload-artifact@v4
-        with:
-          name: OkulFormToplama
-          path: Program/dist/OkulFormToplama.exe

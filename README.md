@@ -37,6 +37,6 @@ Kullanım kılavuzu program içinde F1 tuşuyla açılır.
 - `veri/guncel_veri.json` exe değiştirmeden programlara giden küçük güncellemeler (RİBA Google Form bağlantıları vb.).
 - `google/` RİBA Google Form şablonlarını oluşturan Google Apps Script.
 - Yeni sürüm: `Program/oft_cekirdek.py` içindeki `SURUM` ve `Program/oft_kilavuz.py` içindeki `YENILIKLER`
-  güncellenir, `vX.Y.Z` etiketi gönderilir; GitHub Actions exe'yi oluşturup sürümü yayımlar.
+  güncellenip main dalına gönderilir; GitHub Actions exe'yi oluşturup "vSURUM" sürümünü yayımlar.
 
 İletişim: Mustafa Buzluk, Rehber Öğretmen, Çubuk RAM — buzluk28@gmail.com
