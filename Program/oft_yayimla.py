@@ -4,7 +4,7 @@
 Yalnızca program Python ile (py) çalıştırıldığında kullanılır. Bilgisayarda Git for Windows kurulu olmalıdır;
 ilk gönderimde Git, GitHub hesabıyla oturum açmak için tarayıcı penceresi açar (bir kez).
 
-Çalışma biçimi: deponun bir kopyası %LOCALAPPDATA%\\OkulFormToplama\\depo klasöründe tutulur. Yükle denince
+Çalışma biçimi: deponun bir kopyası %LOCALAPPDATA%\\RehberlikIsTakip\\depo klasöründe tutulur. Yükle denince
 kopya GitHub'dan güncellenir, Program klasöründeki dosyalar oraya aktarılır, değişen dosyalar gösterilir.
 Onaylanınca sürüm numarası ve sürüm notları yazılır, GitHub'a gönderilir. GitHub exe'yi oluşturup yayımlar.
 """
@@ -18,7 +18,7 @@ DEPO_URL = "https://github.com/buzluk28-dev/okul-form-toplama.git"
 ACTIONS_SAYFASI = "https://github.com/buzluk28-dev/okul-form-toplama/actions"
 SURUMLER_SAYFASI = "https://github.com/buzluk28-dev/okul-form-toplama/releases"
 # Program klasöründen depoya aktarılacak dosyalar
-AKTARILAN_UZANTILAR = (".py", ".bat")
+AKTARILAN_UZANTILAR = (".py", ".bat", "yonetici.json")
 HARIC = ("test_", "ekran", "katalog_cikar")
 
 
@@ -32,7 +32,7 @@ def program_klasoru():
 
 def kullanilabilir_mi():
     """Exe değilse ve Program klasörü kaynak kodsa True."""
-    return not getattr(sys, "frozen", False) and os.path.exists(os.path.join(program_klasoru(), "okul_form_toplama.py"))
+    return not getattr(sys, "frozen", False) and os.path.exists(os.path.join(program_klasoru(), "rehberlik_is_takip.py"))
 
 
 def git_yolu():
@@ -48,7 +48,7 @@ def git_yolu():
 
 def depo_klasoru():
     taban = os.environ.get("LOCALAPPDATA") or os.path.expanduser("~")
-    return os.path.join(taban, "OkulFormToplama", "depo")
+    return os.path.join(taban, "RehberlikIsTakip", "depo")
 
 
 def _git(*arg, cwd=None, zaman_asimi=600):
@@ -167,8 +167,8 @@ def yayimla(surum, maddeler, tarih):
 
 
 def yerel_exe_yolu():
-    """Bu bilgisayardaki exe: Program klasörünün bir üstündeki OkulFormToplama.exe."""
-    return os.path.join(os.path.dirname(program_klasoru()), "OkulFormToplama.exe")
+    """Bu bilgisayardaki exe: Program klasörünün bir üstündeki RehberlikIsTakip.exe."""
+    return os.path.join(os.path.dirname(program_klasoru()), "RehberlikIsTakip.exe")
 
 
 def exe_hazir_olunca_degistir(surum, bekleme=1200, aralik=30, durum=None):
@@ -200,7 +200,7 @@ def exe_hazir_olunca_degistir(surum, bekleme=1200, aralik=30, durum=None):
         os.replace(yeni, hedef)
     except OSError:
         raise YayimlaHatasi("Yeni exe indirildi ama eskisi açık olduğu için yerine konamadı. Exe'yi kapatıp "
-                            "'%s' dosyasının adını OkulFormToplama.exe yapın ya da exe'yi açıp "
+                            "'%s' dosyasının adını RehberlikIsTakip.exe yapın ya da exe'yi açıp "
                             "Yardım > Güncellemeleri denetle'yi seçin." % os.path.basename(yeni))
     try:
         os.remove(hedef + ".eski")

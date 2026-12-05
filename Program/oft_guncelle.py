@@ -23,7 +23,7 @@ DEPO = "buzluk28-dev/okul-form-toplama"
 SURUMLER_SAYFASI = "https://github.com/%s/releases" % DEPO
 SON_SURUM_API = "https://api.github.com/repos/%s/releases/latest" % DEPO
 VERI_URL = "https://raw.githubusercontent.com/%s/main/veri/guncel_veri.json" % DEPO
-EXE_ADI = "OkulFormToplama.exe"
+EXE_ADI = "RehberlikIsTakip.exe"
 
 
 def surum_sayisi(metin):
@@ -203,6 +203,13 @@ def veri_uygula(yollar):
     if isinstance(veri.get("google_form_sablonlari"), dict) and veri["google_form_sablonlari"]:
         M.GOOGLE_FORM_SABLONLARI.clear()
         M.GOOGLE_FORM_SABLONLARI.update(veri["google_form_sablonlari"])
+    ram = veri.get("ram")
+    if isinstance(ram, dict):
+        import oft_cekirdek as C
+        if C.eposta_gecerli_mi(ram.get("eposta")):
+            C.RAM_EPOSTA = ram["eposta"].strip()
+        if str(ram.get("ad") or "").strip():
+            C.RAM_ADI = ram["ad"].strip()
     if isinstance(veri.get("riba_maddeler"), dict) and veri["riba_maddeler"]:
         M.RIBA_MADDELER.clear()
         M.RIBA_MADDELER.update(veri["riba_maddeler"])

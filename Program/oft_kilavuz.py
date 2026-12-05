@@ -1,13 +1,16 @@
 # -*- coding: utf-8 -*-
-"""Okul Form Toplama - Kullanım Kılavuzu (program içinde F1 ile açılır)."""
+"""Rehberlik İş Takip - Kullanım Kılavuzu (program içinde F1 ile açılır)."""
 
 KILAVUZ = [
     ("1. Program ne işe yarar?", """\
-Okul Form Toplama, rehber öğretmenin sınıf öğretmenlerinden form toplama işini kolaylaştırır:
+Rehberlik İş Takip, rehber öğretmenin sınıf öğretmenlerinden istediği işleri (form, plan, rapor, etkinlik uygulaması) ve yıl içindeki görevlerini takip etmesini kolaylaştırır.
 
-- ÖRGM form haritasındaki formlar programın form kütüphanesinde hazır durur. Her formu açabilir, düzenleyebilir, yazdırabilir, silebilir ve öğretmenlere WhatsApp'tan gönderebilirsiniz.
-- Bir formu toplamaya başladığınızda program hangi şubenin teslim ettiğini, hangisinin etmediğini takip eder.
-- Teslim etmeyen öğretmenlere tek tuşla, adlarına ve şubelerine göre hazırlanmış WhatsApp hatırlatması gönderilir.
+- Yaklaşan İşler sayfası yıl içindeki işleri tarih sırasıyla gösterir: RAM'in programa gönderdiği takvim, sizin eklediğiniz işler ve sürmekte olan işlerin son tarihleri. Tarihi yaklaşan ya da geçen işler renkle belirtilir.
+- İş Takibi sayfasında form toplamanın yanında sınıf rehberlik planı, dönem sonu ve yıl sonu faaliyet raporu gibi belgeleri toplayabilir, bir rehberlik etkinliğinin şubelerde uygulanıp uygulanmadığını izleyebilirsiniz.
+
+- ÖRGM form haritasındaki formlar programın form kütüphanesinde hazır durur. Her formu açabilir, düzenleyebilir, yazdırabilir, silebilir, öğretmenlere WhatsApp'tan ya da kişi ve kurumlara e-postayla gönderebilirsiniz.
+- Bir iş başlattığınızda program hangi şubenin tamamladığını, hangisinin tamamlamadığını takip eder.
+- Tamamlamayan öğretmenlere tek tuşla, adlarına ve şubelerine göre hazırlanmış WhatsApp hatırlatması gönderilir.
 - Risk haritasında kâğıtla gelen bilgileri programa girersiniz; program hataları giriş sırasında yakalar ve RAM'e gönderilecek okul risk haritası dosyasını hazırlar.
 - Bütün bilgiler kendiliğinden yedeklenir.
 
@@ -32,38 +35,89 @@ Kütüphanede ÖRGM form haritasındaki okul formları ve sizin yüklediğiniz f
 - Aç / Düzenle: Form kendi programında açılır (Word, Excel ya da PDF okuyucu). Word ve Excel formlarında değişiklik yapıp kaydederseniz kütüphanedeki form da değişmiş olur. PDF formlar düzenlenemez, yalnızca yazdırılır. Bir PDF formu değiştirmek istiyorsanız Word sürümünü hazırlayıp "Dosyasını değiştir" ile yükleyin.
 - Yazdır: Kopya sayısını seçersiniz. PDF formlarda "Her şube için ayrı çıktı" seçilirse her sayfanın sağ üstüne şube ve sınıf öğretmeninin adı basılır.
 - WhatsApp'tan gönder: Form, seçtiğiniz öğretmenlere dosya olarak gönderilir.
+- E-postayla gönder: Form, seçtiğiniz kişi ya da kurumlara (RAM, İlçe Milli Eğitim Müdürlüğü, başka bir okul, bir öğretmen...) Outlook'ta dosya ekli e-posta olarak hazırlanır. Alıcıları bir kez eklersiniz, program hatırlar. Bilgisayarınızdaki herhangi bir dosyayı da Dosya menüsündeki "Bir dosyayı e-postayla gönder" ile aynı şekilde gönderebilirsiniz.
 - Dosyasını değiştir: Formun yeni sürümü elinizdeyse (ör. WhatsApp grubundan gelen güncel form) eski dosyanın yerine koyar. Eski dosya silinmez, "Silinen Formlar" klasöründe saklanır.
 - Sil: Form kütüphaneden kaldırılır ama hemen yok edilmez. Göster kutusundan "Silinen formlar" seçilerek geri alınabilir.
 - Yeni form yükle: Bilgisayarınızdaki herhangi bir Word, Excel ya da PDF dosyasını kütüphaneye ekler.
 - ÖRGM formlarını indir: Programdaki form haritası listesinden yeni ya da değişmiş formları gösterir; seçtiklerinizi indirir.
-- Formlar güncel mi?: Program ÖRGM sitesindeki güncel form haritasını ve kütüphanenizdeki her ÖRGM formunun dosyasını denetler. Form haritası yenilenmişse, bir formun yeni hâli yayımlanmışsa ya da bir form kaldırılmışsa listeler ve tek tıkla günceller. Bu denetimi program her gün kendiliğinden de yapar ve yalnızca bir değişiklik olduğunda haber verir. Değişen formla süren bir toplamanız varsa onu da söyler.
+- Formlar güncel mi?: Program ÖRGM sitesindeki güncel form haritasını ve kütüphanenizdeki her ÖRGM formunun dosyasını denetler. Form haritası yenilenmişse, bir formun yeni hâli yayımlanmışsa ya da bir form kaldırılmışsa listeler ve tek tıkla günceller. Bu denetimi program her gün kendiliğinden de yapar ve yalnızca bir değişiklik olduğunda haber verir. Değişen formla süren bir işiniz varsa onu da söyler.
 - Form haritasından güncelle: Elinizde ÖRGM'nin form haritası PDF'i varsa bu düğmeyle programa gösterebilirsiniz (internet yoksa işe yarar).
 
 Kodu b ile biten formlar yalnızca RAM'larda kullanıldığı için listede gösterilmez.
 """),
-    ("4. Form toplama ve teslim takibi", """\
-1) Form Toplama sayfasında "Yeni toplama" düğmesine basın. Formu, son teslim tarihini ve formu verecek şubeleri seçin.
-2) Formu öğretmenlere ulaştırın:
-   - Kâğıtla: "Şube formlarını yazdır" her şube için ayrı çıktı alır.
-   - WhatsApp ile: "Formu WhatsApp'tan gönder" formu dosya olarak öğretmenlere gönderir.
+    ("4. İş takibi: form, plan, rapor ve etkinlik", """\
+1) İş Takibi sayfasında "Yeni iş" düğmesine basın.
+   - Hazır iş: Sınıf Rehberlik Planı, 1. Dönem Sonu ve Yıl Sonu Sınıf Rehberlik Faaliyet Raporu, Sınıf Risk Haritası ya da Sınıf Rehberlik Etkinliği seçerseniz türü, formu ve adı program doldurur. İsterseniz değiştirirsiniz.
+   - İşin türü:
+     Form toplama: öğretmenlere bir form verilir, doldurulmuş hâli toplanır (RİBA, risk haritası vb.).
+     Plan / rapor toplama: sınıf öğretmenlerinin hazırladığı plan ya da raporlar toplanır.
+     Etkinlik uygulama takibi: bir rehberlik etkinliğinin şubelerde uygulanıp uygulanmadığı izlenir. İşin adına etkinliğin adını yazın.
+     Diğer iş: sınıf öğretmenlerinden beklenen başka bir iş (bilgi, liste, belge vb.).
+   - Form isteğe bağlıdır (form toplama dışında). Formu olmayan işler yalnızca mesajla istenir.
+   - Son tarihi, isterseniz mesaja eklenecek bir açıklamayı ve işin istendiği şubeleri seçin.
+2) İşi öğretmenlere ulaştırın:
+   - Kâğıtla: "Şube formlarını yazdır" her şube için ayrı çıktı alır (formu olan işlerde).
+   - WhatsApp ile: "Formu WhatsApp'tan gönder" formu dosya olarak gönderir. Formu olmayan işlerde düğmenin adı "İşi WhatsApp'tan duyur" olur ve yalnızca mesaj gider.
    - Risk haritasında bilgisayar kullanan öğretmenler için "Excel şablonlarını oluştur" her şubeye kilitli, yalnızca sayı kabul eden bir Excel dosyası hazırlar.
-3) Formlar geldikçe:
-   - Kâğıtla gelen form için şubeyi seçip "Teslim alındı" düğmesine (ya da Boşluk tuşuna) basın.
+3) İş tamamlandıkça:
+   - Şubeyi seçip "Teslim alındı" düğmesine (ya da Boşluk tuşuna) basın. Etkinlik takibinde düğmenin adı "Uygulandı olarak işaretle", diğer işlerde "Tamamlandı olarak işaretle" olur.
    - WhatsApp ya da e-postayla gelen dosyaları bilgisayarınıza indirin ve "Gelen dosyaları al" düğmesine basın. Program İndirilenler klasörünü tarar. Programın hazırladığı Excel dosyalarını adı değişmiş olsa bile tanır; diğer dosyaların hangi şubeye ait olduğunu siz seçersiniz.
-4) Liste renkleri: yeşil teslim edildi, sarı bekliyor, kırmızı son tarihi geçti.
+4) Liste renkleri: yeşil tamamlandı, sarı bekliyor, kırmızı son tarihi geçti.
 """),
-    ("5. Hatırlatma ve WhatsApp", """\
+    ("5. Yaklaşan İşler (takvim)", """\
+Program açıldığında ilk bu sayfa görünür. Listede tarih sırasıyla şunlar bulunur:
+- RAM'in takvimi: Çubuk RAM'in okullardan beklediği işler programa kendiliğinden gelir (Kaynak sütununda "RAM" yazar). RAM takvimi değiştirirse program güncellemeyle birlikte yeni tarihleri alır.
+- Sizin eklediğiniz işler: "Takvime iş ekle" ile veli toplantısı, seminer, komisyon toplantısı gibi kendi işlerinizi ekleyebilirsiniz.
+- Yıllık planınız: "Yıllık planı yükle" ile okulunuzun yıllık rehberlik planındaki çalışmalar takvime gelir (Kaynak: "Yıllık plan"). Ayrıntısı aşağıda.
+- Süren işler: İş Takibi'nde son tarihi olan ve henüz bütün şubelerin tamamlamadığı işler kendiliğinden listelenir (Kaynak: "İş takibi").
+
+Renkler: kırmızı tarihi geçti, sarı önümüzdeki 14 gün içinde, yeşil tamamlandı. Sayfanın üstünde kaç işin beklediği yazar; program açıldığında aynı bilgi durum çubuğunda da görünür.
+
+Düğmeler:
+- Bu iş için takip başlat (Enter): Takvimdeki iş şubelerden istenecek bir işse İş Takibi'nde yeni iş açar; adı ve tarihi takvimden gelir. Takibi başlamış işlerde düğmenin adı "İşe git" olur ve İş Takibi sayfasında o işi açar. Durum sütununda kaç şubenin tamamladığı yazar.
+- Tamamlandı / tamamlanmadı: Takvim kaydını tamamlandı olarak işaretler. Tamamlananlar listeden çıkar; "Tamamlananları da göster" kutusuyla yeniden görebilirsiniz.
+- Takvime iş ekle, Düzenle / tarihi değiştir, Takvimden kaldır: Her kaydın adını, tarihini ve açıklamasını değiştirebilirsiniz; RAM'den ve yıllık plandan gelenler de dahil. Değiştirdiğiniz tarih korunur: RAM takvimi güncellense ya da planı yeniden yükleseniz de sizin tarihiniz kalır. RAM kaydında Durum sütununda RAM'in tarihi de yazar; düzenleme penceresindeki "RAM'in tarihine dön" ile kayıt yeniden RAM takvimini izler. RAM'den gelen bir kaydı kaldırırsanız yalnızca sizin listenizden gizlenir, bir daha gelmez.
+- Göster: Bekleyen bütün işler, önümüzdeki 30 gün ve tarihi geçenler, yalnızca tarihi geçenler, şubelerden istenebilecek işler ya da tamamlananlar dahil hepsi.
+
+YILLIK PLANI YÜKLEME
+"Yıllık planı yükle" düğmesi (Dosya menüsünde de var) okulunuzun yıllık rehberlik planını okur. İki biçim okunur:
+- e-Rehberlik'ten indirilen Excel plan: tarihler ve sınıflar plandan olduğu gibi alınır.
+- Yıllık Çerçeve Plan şablonuyla elle hazırlanan Excel plan (rehber öğretmeni olmayan okullar ya da e-Rehberlik'te plan işleyemeyen okullar): her ayın sayfasındaki "Tarih" sütunu okunur ("02-06.11.2026", "2-13/11/2026", "1 - 11 Ekim 2026" gibi yazımlar tanınır). Tarihi okunamayan çalışma için ayın son günü önerilir.
+Taranmış PDF ya da fotoğraf planlar okunamaz; planın Excel hâlini yükleyin.
+Yıllık Çerçeve Plan şablonunun dört kademe için (okul öncesi, ilkokul, ortaokul, lise) Çubuk RAM örnekleri Form Kütüphanesi'nde "Yıllık Çerçeve Plan Şablonu" adıyla hazır durur: açıp okulunuza göre düzenleyerek kaydedebilir, sonra bu düğmeyle yükleyebilirsiniz.
+
+Plan okununca bir önizleme açılır. Her çalışmanın son tarihi, sınıfları ve sınıf öğretmenlerinden istenebilecek bir iş olup olmadığı yazar (örneğin sınıf rehberliği etkinliği, risk haritası, RİBA ya da bir formun uygulanması). Tarihi geçmiş çalışmalar işaretsiz gelir. İstemediklerinizin işaretini kaldırın, gerekirse Enter ile tarihini değiştirin ve "İşaretlileri takvime aktar"a basın. Takvimde tarih olarak çalışmanın son günü yazılır.
+
+Planınız değişirse yeni hâlini yine yükleyin: program aynı çalışmaları ikinci kez eklemez, yalnızca yenileri ve tarihi değişenleri işaretli getirir; eski planda olup yenisinde olmayan çalışmaları takvimden kaldırmayı önerir.
+
+Şubelerden istenebilecek bir çalışmada Enter'a basınca İş Takibi'nde yeni iş açılır: türü, plandaki sınıflara uyan şubeler ve (form kodu yazıyorsa) kütüphanedeki form hazır gelir. Öğretmenlere mesaj ancak siz gönderdiğinizde gider.
+"""),
+    ("6. Hatırlatmalar (size yaklaşan işler)", """\
+Program yaklaşan işlerinizi size Windows bildirimiyle hatırlatır. Ayarlar: Dosya > Hatırlatma ayarları (ya da bildirim alanındaki simgeye sağ tıklayıp "Hatırlatma ayarları").
+- Ne zaman: 2 hafta, 1 hafta, 3 gün, 2 gün, 1 gün önce ve işin günü seçeneklerinden istediklerinizi işaretleyin; günün hangi saatinde hatırlatılacağını seçin. Varsayılan: 3 gün önce ve işin günü, saat 08:30.
+- Tarihi geçen işler: isterseniz tamamlandı işaretleyene kadar her gün hatırlatılır (yıllık plandan gelenler bir kez).
+- Hangi işler: RAM takvimi, kendi eklediğiniz işler, İş Takibi'ndeki işler, yıllık plandan şubelerden istenebilecek çalışmalar ya da plandaki bütün çalışmalar.
+
+Program Windows açılınca kendiliğinden, pencere açmadan saatin yanındaki bildirim alanında başlar. Pencerenin kapatma düğmesi programı kapatmaz, bildirim alanına gönderir; hatırlatmalar sürer. Programı tamamen kapatmak için simgeye sağ tıklayıp "Çıkış"ı (ya da Dosya > Çıkış) seçin; o zaman hatırlatma yapılamaz. Klavyeyle bildirim alanına Windows+B tuşlarıyla ulaşabilirsiniz.
+
+Bildirim ekranda siz kapatana kadar kalır. "Gördüm" düğmesi hatırlatmayı kapatır; "Hatırlatmaları aç" listeyi açar. Görmediğiniz hatırlatma kaybolmaz: birkaç saatte bir yeniden gösterilir ve program her açıldığında "Hatırlatmalar" penceresi çıkar. Bilgisayar hatırlatma saatinde kapalıysa hatırlatma bilgisayar açılınca gelir. Hatırlatmalar penceresinde "Gördüm", "Hepsini gördüm", "Tamamlandı olarak işaretle" ve "İşe git" düğmeleri vardır.
+
+Bildirim gelmiyorsa: Ayarlar penceresindeki "Deneme bildirimi göster" ile deneyin; Windows'un "Rahatsız etmeyin" (Odak yardımı) modunun kapalı olduğunu ve Windows Ayarlar > Sistem > Bildirimler bölümünde "Rehberlik İş Takip"in açık olduğunu kontrol edin. Program bildirim gösteremezse bildirim alanı balonuyla ve pencereyle haber verir.
+
+İsterseniz hatırlatma kendi telefonunuza WhatsApp mesajı olarak da gelir (bilgisayar başında değilken işe yarar). Bunun için bilgisayarda WhatsApp masaüstü uygulaması açık olmalıdır. Program gönderim sırasında fareyi ve klavyeyi kullandığı için mesaj yalnızca bilgisayarı birkaç dakikadır kullanmıyorsanız gönderilir; gönderim, Gönderim Geçmişi'ne de yazılır.
+"""),
+    ("7. Öğretmenlere hatırlatma ve WhatsApp", """\
 Bilgisayarınızda WhatsApp masaüstü uygulaması kurulu ve oturumu açık olmalıdır. (Microsoft Store'dan "WhatsApp" uygulamasını kurup telefonunuzdaki WhatsApp ile QR kodunu okutarak oturum açabilirsiniz.)
 
-"Hatırlatma gönder" düğmesi teslim etmeyen şubelerin öğretmenlerini seçili olarak getirir. İsterseniz kişileri değiştirebilir, mesaj metnini düzenleyebilirsiniz. Mesajda şu ifadeler kendiliğinden doldurulur:
-  {ad} öğretmenin adı, {sube} şube, {form} formun adı, {son_tarih} son teslim tarihi, {okul} okulun adı, {rehber} sizin adınız.
+"Hatırlatma gönder" düğmesi işi tamamlamayan şubelerin öğretmenlerini seçili olarak getirir. İsterseniz kişileri değiştirebilir, mesaj metnini düzenleyebilirsiniz. Mesajda şu ifadeler kendiliğinden doldurulur:
+  {ad} öğretmenin adı, {sube} şube, {form} formun ya da işin adı, {son_tarih} son tarih, {okul} okulun adı, {rehber} sizin adınız, {aciklama} işe yazdığınız açıklama.
 
 Gönderim sırasında:
 - Fareye ve klavyeye dokunmayın; program WhatsApp penceresini kendisi kullanır.
 - Durdurmak için "Durdur" düğmesine basın ya da fareyi ekranın sol üst köşesine götürün.
 - Mesajlar arasında birkaç saniye beklenir. Çok sayıda mesajı art arda göndermek WhatsApp hesabının kısıtlanmasına yol açabileceği için bekleme süresini çok kısaltmayın.
 """),
-    ("6. Gönderim raporu", """\
+    ("8. Gönderim raporu", """\
 Her gönderimin sonucu kaydedilir. Gönderim bitince kaç mesajın gittiği ve kimlere gidemediği bir özet penceresinde gösterilir.
 
 Gönderim Geçmişi sayfasında bütün gönderimleri öğretmene, mesaj türüne ve sonuca göre süzebilir, bir satırı seçerek gönderilen mesajın tam metnini görebilirsiniz.
@@ -78,8 +132,8 @@ Sonuç türleri:
 - Atlandı: öğretmenin telefonu yok ya da hatalı
 Not: WhatsApp'ta dosyanın gittiği program tarafından doğrulanamaz.
 """),
-    ("7. Risk haritası", """\
-1) "Yeni toplama" ile "Sınıf Risk Haritası (veri girişli)" formunu seçin.
+    ("9. Risk haritası", """\
+1) İş Takibi sayfasında "Yeni iş" ile hazır işlerden "Sınıf Risk Haritası"nı seçin.
 2) "Şube formlarını yazdır" ile her şube için numaralı risk haritası formu yazdırın ve sınıf öğretmenlerine verin.
 3) Kâğıtlar geldikçe "Veri gir" düğmesine basın:
    - Alanlar kâğıttaki sırayla ve aynı numaralarla gelir.
@@ -88,9 +142,12 @@ Not: WhatsApp'ta dosyanın gittiği program tarafından doğrulanamaz.
    - Son alanda Enter'a basınca girilen değerlerin özeti gösterilir; kâğıtla karşılaştırıp onaylayın. Şube kaydedilir ve sıradaki şube açılır.
    - Girişi yarıda bırakabilirsiniz; kaydedilen şubeler kaybolmaz.
 4) Bütün şubeler girilince "RAM'e gönderilecek dosyayı oluştur" düğmesine basın. Program dosyayı nereye kaydedeceğinizi sorar (varsayılan Masaüstü) ve ÖRGM okul risk haritası düzeninde Excel dosyası hazırlar: üstte okul adı, ilçe, toplam öğrenci ve öğretmen sayısı; altında her şube bir satır; en altta toplamlar. Bilgileri girilmemiş şube varsa program uyarır.
-5) Açılan pencerede "RAM'e e-postayla gönder" düğmesine basın. Bilgisayarınızda Outlook varsa e-posta alıcı, konu, metin ve dosya ekli olarak hazırlanır; kontrol edip Gönder'e basmanız yeterlidir. RAM'in e-posta adresi Okul Bilgileri sayfasına bir kez yazılır. Outlook yoksa program dosyanın bulunduğu klasörü açar ve RAM'in adresini panoya kopyalar; kendi e-posta hesabınızdan dosyayı ekleyip gönderirsiniz.
+5) Açılan pencerede "E-postayla gönder (RAM ya da başka yere)" düğmesine basın. Alıcı listesinde Çubuk RAM hazır işaretli gelir; RAM'in e-posta adresi programda kayıtlıdır, sizin bir şey yazmanız gerekmez. E-posta kendi e-posta hesabınızdan gider; okul idaresi üzerinden göndermeniz gerekmez. Dosyayı başka bir yere de (İlçe Milli Eğitim Müdürlüğü, başka bir okul, bir kişi) göndermek isterseniz onu da işaretleyin; listede yoksa "Yeni kişi ya da kurum ekle" düğmesiyle bir kez ekleyin, program hatırlar. Konuyu ve metni pencerede değiştirebilirsiniz. Pencerede "E-postanızı nereden gönderiyorsunuz?" sorusu vardır; seçiminizi program hatırlar:
+   - Outlook: E-posta alıcı, konu, metin ve dosya ekli olarak hazırlanır; kontrol edip Gönder'e basmanız yeterlidir. Outlook'ta birden çok hesabınız varsa "Kimden" alanından seçersiniz.
+   - Gmail, Yahoo Mail ya da Hotmail/Outlook.com: Tarayıcıda yeni bir e-posta açılır; alıcı, konu ve metin hazır yazılıdır. Dosyanın tam yolu panoya kopyalanır: e-postada "Dosya ekle" (ataç) düğmesine basın, "Dosya adı" kutusuna yapıştırıp (Ctrl+V) Enter'a basın, sonra Gönder'e basın. Bu siteler, güvenlik gereği dosyanın kendiliğinden eklenmesine izin vermez.
+   - Diğer: Bilgisayarınızdaki e-posta programı (ör. Thunderbird) alıcı, konu ve metin hazır açılır. Böyle bir program yoksa program adresi panoya kopyalar ve adım adım ne yapacağınızı gösterir; adresi, konuyu, metni ve dosya yolunu düğmelerle kopyalayıp hangi e-postayı kullanıyorsanız oraya yapıştırırsınız.
 """),
-    ("8. RİBA (Rehberlik İhtiyacı Belirleme Anketi)", """\
+    ("10. RİBA (Rehberlik İhtiyacı Belirleme Anketi)", """\
 RİBA'da ÖRGM'nin resmi Excel çizelgeleri kullanılır. Form Kütüphanesi'ne dört kademenin "RİBA ... Sınıf Sonuç Çizelgesi" ve "RİBA ... Okul Sonuç Çizelgesi" dosyalarını ÖRGM form haritasından indirebilirsiniz. Kütüphanede ayrıca "Örnek (dolu)" adıyla her kademe için doldurulmuş birer örnek bulunur; uydurma isimler içerir, öğretmenlere nasıl doldurulacağını göstermek için kullanabilirsiniz.
 
 Yönergeye göre kim neyi girer:
@@ -99,13 +156,13 @@ Yönergeye göre kim neyi girer:
 - Her madde için yalnızca bir seçeneğe 1 verilir; A ve B'nin ikisine birden 1 vermek hatalıdır.
 
 Programda adımlar:
-1) Form Toplama sayfasında "Yeni toplama" ile kademenize uygun "RİBA ... Sınıf Sonuç Çizelgesi" formunu seçin ve şubeleri işaretleyin.
+1) İş Takibi sayfasında "Yeni iş" ile kademenize uygun "RİBA ... Sınıf Sonuç Çizelgesi" formunu seçin ve şubeleri işaretleyin.
 2) "Formu WhatsApp'tan gönder" ile çizelgeyi sınıf rehber öğretmenlerine gönderin. Dosya adını şube adıyla kaydetmelerini isteyin (ör. 4-A RİBA.xlsx); program şubeyi dosya adından tanır.
 3) Gelen dosyaları "Gelen dosyaları al" ile alın. Veli ve öğretmen yanıtlarını siz girdikten sonra dosyayı kaydedin.
 4) "RAM'e gönderilecek dosyayı oluştur" düğmesine basın. Program her sınıf çizelgesini okur ve denetler: boş sayfa, hatalı giriş, hesaplanamayan ASP gibi sorunları tek tek söyler. Sorunlu sınıflar okul sonucuna katılmaz.
 5) Program en yüksek puanlı hedefleri gösterir ve okulun özel hedeflerini sorar. Yönergeye göre özel hedefleri siz belirlersiniz: en yüksek puanı alan hedefler ile yıl içindeki gözlem ve görüşme sonuçlarını birlikte değerlendirin. Yazdıklarınız çizelgenin Yönerge sayfasındaki "OKULUN ÖZEL HEDEFLERİ" tablosuna işlenir.
 6) Program resmi Okul Sonuç Çizelgesi'ni doldurur: her sınıfın ASP değerleri SINIFLAR başlığı altına sırayla, değer olarak yazılır; sütun başlığında şube adı görünür. Ortalama ve sıra çizelgenin kendi formülleriyle hesaplanır.
-7) "RAM'e e-postayla gönder" düğmesi Outlook'ta dosya ekli bir e-posta hazırlar; kontrol edip Gönder'e basarsınız. Gönderim, gönderim raporuna yazılır.
+7) "E-postayla gönder (RAM ya da başka yere)" düğmesi Outlook'ta dosya ekli bir e-posta hazırlar. RAM hazır işaretli gelir; başka kişi ya da kurumları da işaretleyebilirsiniz. Kontrol edip Gönder'e basarsınız. Gönderim, gönderim raporuna yazılır.
 
 Google Forms ile toplamak isterseniz (ayrıntılı açıklama Dosya menüsündeki "RİBA Google Form şablonları" penceresinde de var):
 1) Dosya menüsündeki "RİBA Google Form şablonları" penceresinden kademenize uygun öğrenci, veli ve öğretmen şablonlarını seçip "Kopyasını oluştur" deyin. Şablonlar resmi RİBA formlarıyla birebir aynıdır; her formun başında sınıf/şube sorusu vardır. Kopyanın başlığına okul adını ekleyebilirsiniz ama soru başlıklarını ve seçenekleri değiştirmeyin.
@@ -115,7 +172,7 @@ Google Forms ile toplamak isterseniz (ayrıntılı açıklama Dosya menüsündek
 5) Program her şube için resmi RİBA sınıf sonuç çizelgesini doldurur (Çıktılar klasöründe) ve isterseniz hemen okul sonuç çizelgesini hazırlar.
 
 Toplama yapmadan da kullanabilirsiniz: Dosya menüsündeki "RİBA okul sonuç çizelgesi oluştur (dosyaları seçerek)" ile sınıf çizelgelerini kendiniz seçersiniz. Farklı kademelerin dosyalarını birlikte seçerseniz her kademe için ayrı okul çizelgesi hazırlanır."""),
-    ("9. Yedekleme", """\
+    ("11. Yedekleme", """\
 Program kendiliğinden yedek alır: her kapatıldığında, açık kaldığı her gün bir kez ve geri yükleme gibi büyük işlemlerden önce.
 
 Yedekler iki yerde tutulur: programın klasöründeki "Yedekler" klasörü ve sizin seçtiğiniz ikinci yer (flash bellek, başka disk ya da OneDrive / Google Drive klasörü). İkinci yere birkaç gündür yedek yazılamazsa program açılışta uyarır.
@@ -131,9 +188,9 @@ Yedekleme sayfasındaki düğmeler:
 
 Öğrenci bilgilerinin korunması rehber öğretmenin sorumluluğundadır.
 """),
-    ("10. Sık sorulan sorular", """\
+    ("12. Sık sorulan sorular", """\
 Dosyalarım nerede?
-  Hepsi programın (OkulFormToplama.exe) bulunduğu klasörde. Programı kendi klasörüne koyup oradan açmanız önerilir:
+  Hepsi programın (RehberlikIsTakip.exe) bulunduğu klasörde. Programı kendi klasörüne koyup oradan açmanız önerilir:
   - Çıktılar: RAM'e gönderilecek dosyalar, yazdırılan şube formları, Excel şablonları
   - Gönderim Raporları: kime, ne zaman, hangi mesajın gönderildiğini gösteren Excel raporu
   - Veriler: programın bilgileri, form kütüphanesi ve öğretmenlerden gelen dosyalar
@@ -156,7 +213,7 @@ Bilgisayarım değişti.
   Eski bilgisayarda "Başka bilgisayara taşı" ile dosya oluşturun ya da ikinci yedek yerindeki son yedeği kullanın. Yeni bilgisayarda programı açıp "Yedekten geri yükle" ile bu dosyayı seçin.
 
 Klavye kısayolları
-  F1 Kullanım kılavuzu, F5 Sayfayı yenile, Boşluk (teslim listesinde) Teslim alındı / geri al, Enter (form listesinde) Formu aç, Delete (form listesinde) Formu sil.
+  F1 Kullanım kılavuzu, F5 Sayfayı yenile, Boşluk (iş listesinde) Tamamlandı / geri al, Enter (Yaklaşan İşler'de) Takip başlat ya da işe git, Enter (form listesinde) Formu aç, Delete (form listesinde) Formu sil.
 """),
 ]
 
@@ -193,14 +250,55 @@ Dosya menüsünden "RİBA: Google Forms yanıtlarını al" deyin ve indirdiğini
 - her şube için resmi RİBA Sınıf Sonuç Çizelgesini doldurur (Çıktılar klasörüne).
 
 5) RAM'E GÖNDERİN
-Program ardından RİBA Okul Sonuç Çizelgesini hazırlar. En yüksek puanlı hedefleri görüp okulunuzun özel hedeflerini yazarsınız. "RAM'e e-postayla gönder" düğmesi dosya ekli e-postayı hazırlar; kontrol edip gönderirsiniz.
+Program ardından RİBA Okul Sonuç Çizelgesini hazırlar. En yüksek puanlı hedefleri görüp okulunuzun özel hedeflerini yazarsınız. "E-postayla gönder (RAM ya da başka yere)" düğmesi dosya ekli e-postayı hazırlar; kontrol edip gönderirsiniz.
 
-Kâğıtla uygulayanlar da sınıf çizelgelerini teslim aldıktan sonra Form Toplama sayfasından ya da Dosya menüsündeki "RİBA okul sonuç çizelgesi oluştur (dosyaları seçerek)" ile okul sonuç çizelgesini aynı şekilde hazırlayabilir."""
+Kâğıtla uygulayanlar da sınıf çizelgelerini teslim aldıktan sonra İş Takibi sayfasından ya da Dosya menüsündeki "RİBA okul sonuç çizelgesi oluştur (dosyaları seçerek)" ile okul sonuç çizelgesini aynı şekilde hazırlayabilir."""
 
 
 # Sürüm notları: en yeni en üstte. Program yeni bir sürümle ilk kez açıldığında, kullanıcının
 # önceki sürümünden sonraki bütün notlar gösterilir. GitHub'daki sürüm açıklaması da buradan üretilir.
 YENILIKLER = [
+    ("1.4.0", "05.12.2026", [
+        "Programın adı 'Rehberlik İş Takip' oldu. Program artık yalnız form toplamak için değil, rehber öğretmenin "
+        "diğer işleri için de kullanılıyor. Bilgileriniz, formlarınız ve yedekleriniz olduğu gibi duruyor.",
+        "Yeni 'Yaklaşan İşler' sayfası: RAM'in takvimi, sizin eklediğiniz işler ve süren işlerin son tarihleri tek "
+        "listede, tarih sırasıyla. Tarihi geçenler kırmızı, 14 gün içinde olanlar sarı görünür. Takvimdeki bir iş "
+        "için tek tuşla şubelerden takip başlatabilirsiniz.",
+        "'Form Toplama' sayfasının adı 'İş Takibi' oldu. Yeni iş açarken türünü seçiyorsunuz: form toplama, "
+        "plan / rapor toplama (sınıf rehberlik planı, dönem sonu ve yıl sonu faaliyet raporu), etkinlik uygulama "
+        "takibi ya da diğer işler. Formu olmayan işler de takip edilebiliyor; öğretmenlere yalnızca mesaj gider.",
+        "Hazır işler: Sınıf Rehberlik Planı, 1. Dönem Sonu ve Yıl Sonu Sınıf Rehberlik Faaliyet Raporu, Sınıf Risk "
+        "Haritası ve Sınıf Rehberlik Etkinliği seçildiğinde türü, formu ve adı program dolduruyor.",
+        "İşe bir açıklama yazarsanız WhatsApp mesajlarına ve hatırlatmalara kendiliğinden ekleniyor.",
+        "Yıllık planı yükle: okulunuzun e-Rehberlik'ten indirdiğiniz ya da Yıllık Çerçeve Plan şablonuyla "
+        "hazırladığınız Excel planındaki çalışmalar tarihleriyle takvime gelir. Önizlemede istediklerinizi seçersiniz; "
+        "sınıf öğretmenlerinden istenebilecek çalışmalar (etkinlik, risk haritası, RİBA, form uygulamaları) belirtilir "
+        "ve tek tuşla şubeleri hazır bir iş olarak takibe alınır. Plan değişince yeniden yükleyebilirsiniz.",
+        "Hatırlatmalar: yaklaşan işler size Windows bildirimiyle hatırlatılır. Ne zaman (kaç gün önce, hangi saatte) "
+        "ve hangi işlerin hatırlatılacağını siz seçersiniz. Program Windows açılınca bildirim alanında başlar; pencereyi "
+        "kapatınca orada çalışmayı sürdürür. Görmediğiniz hatırlatma kaybolmaz; isterseniz telefonunuza WhatsApp "
+        "mesajı olarak da gelir.",
+                "Takvimdeki her işin tarihini değiştirebilirsiniz (RAM'den ve yıllık plandan gelenler dahil); değiştirdiğiniz "
+        "tarih RAM takvimi güncellense de korunur.",
+        "Form Kütüphanesi'ne dört kademe için Yıllık Çerçeve Plan şablonları eklendi (rehber öğretmeni olmayan ya da "
+        "planını e-Rehberlik'e işleyemeyen okullar için).",
+    ]),
+    ("1.3.3", "05.12.2026", [
+        "E-postayla gönderme artık yalnız RAM'e değil: dosyayı istediğiniz kişi ya da kuruma (İlçe Milli Eğitim "
+        "Müdürlüğü, başka bir okul, bir öğretmen...) gönderebilirsiniz. Alıcılar bir kez eklenir, program hatırlar; "
+        "birden çok alıcı seçilebilir, konu ve metin gönderilmeden önce değiştirilebilir.",
+        "Çubuk RAM'in e-posta adresi programda kayıtlı geliyor: risk haritası ve RİBA sonuç dosyalarını hiçbir adres "
+        "yazmadan, okul idaresine gerek kalmadan kendi e-postanızdan RAM'e gönderebilirsiniz. RAM hazır işaretli gelir; "
+        "isterseniz başka alıcılar da eklersiniz.",
+        "Hangi e-postayı kullanırsanız kullanın gönderebilirsiniz: Outlook'ta dosya kendiliğinden eklenir; Gmail, "
+        "Yahoo Mail ve Hotmail/Outlook.com tarayıcıda alıcı, konu ve metin hazır açılır, dosyanın yolu panoya kopyalanır; "
+        "başka bir e-posta programı ya da site için adım adım yol gösterilir. Seçiminizi program hatırlar.",
+        "Form Kütüphanesi'ne 'E-postayla gönder' düğmesi eklendi: seçili formu kişi ya da kuruma e-postayla gönderir.",
+        "Yardım menüsüne 'Hata ya da eksik bildir' eklendi: program yöneticisinin iletişim bilgileri burada yazar; "
+        "ne olduğunu kısaca yazıp hata kaydıyla birlikte e-postayla ya da WhatsApp'tan gönderebilirsiniz. Program "
+        "beklenmedik bir hata verdiğinde de bildirmek isteyip istemediğinizi sorar.",
+        "Dosya menüsüne 'Bir dosyayı e-postayla gönder' eklendi: bilgisayarınızdaki herhangi bir dosyayı gönderebilirsiniz.",
+    ]),
     ("1.3.2", "05.12.2026", [
         "Program ÖRGM'deki formların güncelliğini her gün kendiliğinden denetliyor: form haritası yenilenirse, "
         "bir formun yeni hâli yayımlanırsa ya da bir form kaldırılırsa haber verir ve tek tıkla günceller. "

@@ -1,5 +1,5 @@
 {
- "aciklama": "Okul Form Toplama programının exe değiştirmeden aldığı küçük veri güncellemesi. Program her gün bir kez okur.",
+ "aciklama": "Rehberlik İş Takip programının exe değiştirmeden aldığı küçük veri güncellemesi. Program her gün bir kez okur.",
  "en_dusuk_program_surumu": "1.3.0",
  "google_form_sablonlari": {
   "Okul Öncesi|Veli": "https://docs.google.com/forms/d/1o7bp02l_1TmtvMh51mBI0KWInxJmJLhddgvZFswCSNA/copy",
@@ -13,5 +13,19 @@
   "Lise|Öğrenci": "https://docs.google.com/forms/d/1ua6abUnDt-e1lwOqRkDj6BnfKZQbO4X75lbUwPnYpWI/copy",
   "Lise|Veli": "https://docs.google.com/forms/d/19JMd4tJXJSPIIVyxZPjABRTeOiOrfOtKXXrf4jai4Xo/copy",
   "Lise|Öğretmen": "https://docs.google.com/forms/d/1rEKETZXplmcVENDZmLUk5DimLTlp2_qs43_F0v-PSr8/copy"
- }
+ },
+ "takvim": [
+  {
+   "anahtar": "2026-2027-riba-sonuc",
+   "ad": "RİBA sonuçlarının RAM'e gönderilmesi",
+   "tarih": "2027-05-31",
+   "aciklama": "RİBA okullarda mayıs ayında uygulanır. Okul sonuç çizelgesini ay sonuna kadar Çubuk RAM'e e-postayla gönderin (İş Takibi > RAM'e gönderilecek dosyayı oluştur)."
+  },
+  {
+   "anahtar": "2026-2027-yil-sonu-raporu",
+   "ad": "Yıl sonu rehberlik hizmetleri faaliyet raporu",
+   "tarih": "2027-06-30",
+   "aciklama": "Haziran ayında hazırlanır; ay sonuna kadar tamamlanmalıdır."
+  }
+ ]
 }

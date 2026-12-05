@@ -1,9 +1,9 @@
 # -*- coding: utf-8 -*-
 """
-Okul Form Toplama 1.0
-Okul rehber öğretmenlerinin sınıf öğretmenlerinden form toplamasını kolaylaştırır:
-form kütüphanesi (ÖRGM form haritası), teslim takibi, WhatsApp hatırlatması, risk haritası veri girişi,
-gönderim raporu ve otomatik yedekleme.
+Rehberlik İş Takip (1.4.0 öncesi adı: Okul Form Toplama)
+Okul rehber öğretmenlerinin sınıf öğretmenlerinden form, plan ve rapor toplamasını, etkinlik uygulamalarını
+izlemesini ve yıl içindeki işleri takvimle takip etmesini kolaylaştırır: form kütüphanesi (ÖRGM form haritası),
+teslim takibi, WhatsApp hatırlatması, risk haritası veri girişi, gönderim raporu ve otomatik yedekleme.
 Hazırlayan: Çubuk Rehberlik ve Araştırma Merkezi
 """
 import os
@@ -18,6 +18,8 @@ import wx
 import wx.adv
 
 import oft_cekirdek as C
+import oft_plan as PL
+import oft_hatirlatma as H
 import oft_riba as R
 import oft_guncelle as GN
 import oft_yayimla as YA
@@ -240,7 +242,7 @@ class OkulSayfasi(wx.Panel):
                                      ("rehber_adi", "Rehber öğretmenin adı soyadı:", 220),
                                      ("toplam_ogrenci", "Toplam öğrenci:", 80),
                                      ("toplam_ogretmen", "Toplam öğretmen:", 80),
-                                     ("ram_eposta", "RAM'in e-posta adresi:", 260)):
+                                     ("ram_eposta", "RAM'in e-posta adresi (hazır gelir):", 260)):
             ust.Add(wx.StaticText(k, label=etiket), 0, wx.ALIGN_CENTER_VERTICAL)
             t = wx.TextCtrl(k, size=(gen, -1))
             ust.Add(t, 0)
@@ -284,7 +286,7 @@ class OkulSayfasi(wx.Panel):
 
     def yenile(self):
         for a, t in self.alanlar.items():
-            t.SetValue(self.veri.ayar(a))
+            t.SetValue(C.ram_eposta(self.veri) if a == "ram_eposta" else self.veri.ayar(a))
         self.ogretmenler = self.veri.ogretmenler()
         subeleri = {}
         for s in self.veri.subeler():
@@ -303,7 +305,10 @@ class OkulSayfasi(wx.Panel):
             self.alanlar["ram_eposta"].SetFocus()
             return
         for a, t in self.alanlar.items():
-            self.veri.ayar_yaz(a, t.GetValue().strip())
+            deger = t.GetValue().strip()
+            if a == "ram_eposta" and deger.lower() == C.RAM_EPOSTA.lower():
+                deger = ""  # gömülü adres: ileride güncellenirse kendiliğinden yenisi kullanılır
+            self.veri.ayar_yaz(a, deger)
         self.ana.baslik_guncelle()
         self.ana.durum("Okul bilgileri kaydedildi.")
 
@@ -549,6 +554,8 @@ class FormSayfasi(wx.Panel):
             dugme(self, self.dugmeler, "Aç / Düzenle", self.ac),
             dugme(self, self.dugmeler, "Yazdır", self.yazdir),
             dugme(self, self.dugmeler, "WhatsApp'tan gönder", self.gonder),
+            dugme(self, self.dugmeler, "E-postayla gönder", self.eposta,
+                  "Formu bir kişiye ya da kuruma (RAM, İlçe MEM, başka okul...) dosya ekli e-postayla gönderir"),
             dugme(self, self.dugmeler, "Dosyasını değiştir", self.degistir,
                   "Formun yeni sürümünü yükler; eski dosya Silinen Formlar'da saklanır"),
             dugme(self, self.dugmeler, "Sil", self.sil),
@@ -638,6 +645,17 @@ class FormSayfasi(wx.Panel):
             return
         modal(GonderDialog(self, "Form gönder: %s" % f["ad"], alicilar, C.VARSAYILAN_FORM_MESAJI,
                      {"form": f["ad"], "son_tarih": ""}, [yol], "Form gönderimi", None, self.ana))
+        self.ana.tum_yenile()
+
+    def eposta(self, e):
+        f = self._secili()
+        yol = f and self._yol(f)
+        if not yol:
+            return
+        okul = self.veri.ayar("okul_adi") or ""
+        govde = ("Merhaba,\n\n%s ektedir.\n\nİyi çalışmalar dilerim.\n\n%s\nRehber Öğretmen\n%s"
+                 % (f["ad"], self.veri.ayar("rehber_adi"), okul))
+        eposta_ile_gonder(self, self.ana, [yol], f["ad"], govde)
         self.ana.tum_yenile()
 
     def degistir(self, e):
@@ -740,7 +758,7 @@ def alici_yok_uyarisi(parent, alicilar, toplama_mi=False):
     """Gönderim penceresi açılmadan önce: alıcı yoksa ya da kimsenin telefonu yoksa açıklar. Dönüş: devam edilsin mi."""
     if not alicilar:
         if toplama_mi:
-            hata(parent, "Gönderilecek öğretmen yok. Bu toplamadaki şubelere Okul Bilgileri sayfasında sınıf "
+            hata(parent, "Gönderilecek öğretmen yok. Bu işteki şubelere Okul Bilgileri sayfasında sınıf "
                          "öğretmeni atayın ya da bütün şubeler formu zaten teslim etmiş olabilir.")
         else:
             hata(parent, "Henüz öğretmen eklenmedi. Önce Okul Bilgileri sayfasında öğretmenlerin ad soyad ve cep "
@@ -910,23 +928,451 @@ class GonderDialog(wx.Dialog):
 
 
 # ================================================================
-# FORM TOPLAMA SAYFASI
+# YAKLAŞAN İŞLER (takvim)
+# ================================================================
+class TakvimDialog(wx.Dialog):
+    def __init__(self, parent, kayit=None):
+        super().__init__(parent, title="Takvim kaydını düzenle" if kayit else "Takvime iş ekle", size=(520, 340))
+        s = wx.BoxSizer(wx.VERTICAL)
+        self.ad = etiketli(self, s, "İşin adı:", lambda: wx.TextCtrl(self), genislik=340)
+        self.tarih = etiketli(self, s, "Tarih:", lambda: wx.adv.DatePickerCtrl(
+            self, style=wx.adv.DP_DROPDOWN | wx.adv.DP_SHOWCENTURY))
+        self.aciklama = etiketli(self, s, "Açıklama (isteğe bağlı):",
+                                 lambda: wx.TextCtrl(self, style=wx.TE_MULTILINE, size=(-1, 70)), genislik=340)
+        self.kaynaga_don = False
+        if kayit:
+            self.ad.SetValue(kayit["ad"])
+            t = datetime.date.fromisoformat(kayit["tarih"])
+            self.tarih.SetValue(wx.DateTime.FromDMY(t.day, t.month - 1, t.year))
+            self.aciklama.SetValue(kayit.get("aciklama") or "")
+            if kayit.get("kaynak") == "RAM" and kayit.get("ram_tarihi"):
+                self.ram_tarihi = datetime.date.fromisoformat(kayit["ram_tarihi"])
+                st = wx.StaticText(self, label="RAM'in belirlediği tarih: %s. Tarihi değiştirirseniz RAM takvimi "
+                                               "güncellense de sizin tarihiniz korunur."
+                                               % C.okunur_tarih(kayit["ram_tarihi"], saatli=False))
+                st.Wrap(480)
+                s.Add(st, 0, wx.ALL, 8)
+                dugme(self, s, "RAM'in tarihine dön", self.ram_tarihine_don,
+                      "Kayıt yeniden RAM takvimini izler")
+        else:
+            self.tarih.SetValue(wx.DateTime.Now().Add(wx.DateSpan(days=7)))
+        s.Add(self.CreateButtonSizer(wx.OK | wx.CANCEL), 0, wx.EXPAND | wx.ALL, 8)
+        self.SetSizer(s)
+        self.Bind(wx.EVT_BUTTON, self.tamam, id=wx.ID_OK)
+        self.ad.SetFocus()
+
+    def ram_tarihine_don(self, e):
+        t = self.ram_tarihi
+        self.tarih.SetValue(wx.DateTime.FromDMY(t.day, t.month - 1, t.year))
+        self.kaynaga_don = True
+        self.tarih.SetFocus()
+
+    def tamam(self, e):
+        if not self.ad.GetValue().strip():
+            return hata(self, "İşin adını yazın.")
+        e.Skip()
+
+    def degerler(self):
+        t = self.tarih.GetValue()
+        return (self.ad.GetValue().strip(), datetime.date(t.GetYear(), t.GetMonth() + 1, t.GetDay()).isoformat(),
+                self.aciklama.GetValue().strip())
+
+
+class PlanTarihDialog(wx.Dialog):
+    def __init__(self, parent, ad, tarih):
+        super().__init__(parent, title="Tarihi değiştir", size=(480, 200))
+        s = wx.BoxSizer(wx.VERTICAL)
+        st = wx.StaticText(self, label=ad)
+        st.Wrap(440)
+        s.Add(st, 0, wx.ALL, 8)
+        self.tarih = etiketli(self, s, "Son tarih:", lambda: wx.adv.DatePickerCtrl(
+            self, style=wx.adv.DP_DROPDOWN | wx.adv.DP_SHOWCENTURY))
+        self.tarih.SetValue(wx.DateTime.FromDMY(tarih.day, tarih.month - 1, tarih.year))
+        s.Add(self.CreateButtonSizer(wx.OK | wx.CANCEL), 0, wx.EXPAND | wx.ALL, 8)
+        self.SetSizer(s)
+        self.tarih.SetFocus()
+
+    def deger(self):
+        t = self.tarih.GetValue()
+        return datetime.date(t.GetYear(), t.GetMonth() + 1, t.GetDay())
+
+
+class PlanOnizlemeDialog(wx.Dialog):
+    """Plandan okunan çalışmaları gösterir; öğretmen işaretlediklerini takvime aktarır."""
+
+    def __init__(self, parent, sonuc, dosya_adi):
+        super().__init__(parent, title="Yıllık planı takvime aktar", size=(1060, 700),
+                         style=wx.DEFAULT_DIALOG_STYLE | wx.RESIZE_BORDER | wx.MAXIMIZE_BOX)
+        self.sonuc = sonuc
+        self.kayitlar = sonuc["kayitlar"]
+        bugun = datetime.date.today()
+        s = wx.BoxSizer(wx.VERTICAL)
+        yeni = sum(1 for k in self.kayitlar if k["durum"] == "Yeni")
+        degisen = sum(1 for k in self.kayitlar if k["durum"] == "Tarihi değişti")
+        oneri = sum(1 for k in self.kayitlar if k["oneri"])
+        bilgi = ("%s: %s%s, %d - %d eğitim yılı. %d çalışma okundu: %d yeni, %d tanesinin tarihi değişmiş, "
+                 "%d tanesi takviminizde zaten var. %d çalışma sınıf öğretmenlerinden istenebilecek işlere benziyor."
+                 % (dosya_adi, sonuc["bicim"], (" (%s)" % sonuc["okul"]) if sonuc["okul"] else "",
+                    sonuc["donem"][0], sonuc["donem"][1], len(self.kayitlar), yeni, degisen,
+                    len(self.kayitlar) - yeni - degisen, oneri))
+        st = wx.StaticText(self, label=bilgi)
+        st.Wrap(1000)
+        s.Add(st, 0, wx.ALL, 8)
+        st2 = wx.StaticText(self, label="Takvime aktarılacak çalışmaları işaretleyin (Boşluk tuşu). Tarihi geçmiş "
+                                        "çalışmalar işaretsiz gelir. Takvimde tarih olarak çalışmanın son günü yazılır.")
+        st2.Wrap(1000)
+        s.Add(st2, 0, wx.LEFT | wx.RIGHT, 8)
+        self.liste = wx.ListCtrl(self, style=wx.LC_REPORT | wx.BORDER_SUNKEN)
+        self.liste.EnableCheckBoxes(True)
+        for i, (ad, gen) in enumerate((("Çalışma", 380), ("Son tarih", 150), ("Şubelerden istenebilir mi?", 190),
+                                       ("Sınıflar", 170), ("Durum", 130))):
+            self.liste.InsertColumn(i, ad, width=gen)
+        for i, k in enumerate(self.kayitlar):
+            self.liste.InsertItem(i, k["calisma"])
+            self._satir_yaz(i)
+            self.liste.CheckItem(i, k["durum"] in ("Yeni", "Tarihi değişti") and k["bitis"] >= bugun)
+        s.Add(self.liste, 1, wx.EXPAND | wx.ALL, 8)
+        d = wx.WrapSizer()
+        dugme(self, d, "Tümünü işaretle", lambda e: self._isaretle(lambda k: True))
+        dugme(self, d, "Hiçbirini işaretleme", lambda e: self._isaretle(lambda k: False))
+        dugme(self, d, "Yalnız yeni ve değişenler", lambda e: self._isaretle(lambda k: k["durum"] in ("Yeni", "Tarihi değişti")))
+        dugme(self, d, "Tarihi geçmişleri de işaretle",
+              lambda e: [self.liste.CheckItem(i, True) for i, k in enumerate(self.kayitlar) if k["bitis"] < bugun])
+        dugme(self, d, "Seçilinin tarihini değiştir", self.tarih_degistir)
+        if sonuc["uyarilar"]:
+            dugme(self, d, "Uyarıları göster (%d)" % len(sonuc["uyarilar"]),
+                  lambda e: modal(MetinDialog(self, "Plan okunurken görülenler", "\n".join(sonuc["uyarilar"]))))
+        s.Add(d, 0, wx.LEFT | wx.RIGHT, 4)
+        alt = wx.StdDialogButtonSizer()
+        tamam = wx.Button(self, wx.ID_OK, "İşaretlileri takvime aktar")
+        alt.AddButton(tamam)
+        alt.AddButton(wx.Button(self, wx.ID_CANCEL, "Vazgeç"))
+        alt.Realize()
+        s.Add(alt, 0, wx.EXPAND | wx.ALL, 8)
+        self.SetSizer(s)
+        self.liste.Bind(wx.EVT_LIST_ITEM_ACTIVATED, self.tarih_degistir)
+        if self.kayitlar:
+            self.liste.Select(0)
+            self.liste.Focus(0)
+        self.liste.SetFocus()
+
+    def _satir_yaz(self, i):
+        k = self.kayitlar[i]
+        durum = k["durum"]
+        if durum in ("Tarihi değişti", "Siz değiştirmiştiniz") and k.get("eski_tarih"):
+            durum += " (takviminizde %s)" % C.okunur_tarih(k["eski_tarih"], saatli=False)
+        if k.get("tahmini"):
+            durum += ", tarih tahmini"
+        for j, v in enumerate((C.okunur_tarih(k["bitis"].isoformat(), saatli=False),
+                               k["oneri"] or "Hayır, kendi işiniz", k["siniflar"] or "-", durum), start=1):
+            self.liste.SetItem(i, j, v)
+
+    def _isaretle(self, kosul):
+        for i, k in enumerate(self.kayitlar):
+            self.liste.CheckItem(i, bool(kosul(k)))
+
+    def tarih_degistir(self, e):
+        i = self.liste.GetFirstSelected()
+        if i < 0:
+            return hata(self, "Önce listeden bir çalışma seçin.")
+        k = self.kayitlar[i]
+        with PlanTarihDialog(self, k["calisma"], k["bitis"]) as d:
+            if d.ShowModal() != wx.ID_OK:
+                return
+            k["bitis"] = d.deger()
+        if k.get("baslangic") and k["baslangic"] > k["bitis"]:
+            k["baslangic"] = k["bitis"]
+        k["tahmini"] = False
+        if k["durum"] == "Takvimde var":
+            k["durum"] = "Tarihi değişti"
+            k["eski_tarih"] = k.get("eski_tarih") or ""
+        self._satir_yaz(i)
+        self.liste.CheckItem(i, True)
+
+    def secilenler(self):
+        return [k for i, k in enumerate(self.kayitlar) if self.liste.IsItemChecked(i)]
+
+
+def plan_yukle(parent, ana):
+    """Yıllık planı seçtirir, okur, önizlemede gösterir ve onaylananları takvime aktarır."""
+    with wx.FileDialog(parent, "Yıllık rehberlik planını seçin (Excel)",
+                       wildcard="Excel dosyaları (*.xlsx;*.xlsm)|*.xlsx;*.xlsm|Bütün dosyalar (*.*)|*.*",
+                       style=wx.FD_OPEN | wx.FD_FILE_MUST_EXIST) as fd:
+        if fd.ShowModal() != wx.ID_OK:
+            return
+        yol = fd.GetPath()
+    try:
+        wx.BeginBusyCursor()
+        try:
+            sonuc = PL.plani_oku(yol)
+        finally:
+            wx.EndBusyCursor()
+    except PL.PlanOkunamadi as e:
+        return hata(parent, "Plan okunamadı.\n\n%s" % e)
+    except Exception as e:
+        C.log_yaz("Plan okunamadı: %s\n%s" % (yol, traceback.format_exc()), "HATA")
+        return hata(parent, "Plan okunurken beklenmedik bir sorun çıktı: %s" % e)
+    veri = ana.veri
+    okul = veri.ayar("okul_adi")
+    if sonuc["okul"] and okul and C.katla(sonuc["okul"])[:12] != C.katla(okul)[:12] and not evet_mi(
+            parent, "Bu plan '%s' okuluna ait görünüyor; programdaki okulunuz '%s'.\n\nYine de devam edilsin mi?"
+                    % (sonuc["okul"], okul)):
+        return
+    cikanlar = C.plan_karsilastir(veri, sonuc["kayitlar"])
+    with PlanOnizlemeDialog(parent, sonuc, os.path.basename(yol)) as d:
+        if d.ShowModal() != wx.ID_OK:
+            return
+        secilen = d.secilenler()
+    kaldir = []
+    if cikanlar and evet_mi(parent, "Daha önce yüklediğiniz plandaki %d çalışma yeni planda yok:\n\n%s%s\n\n"
+                                    "Bunlar takvimden kaldırılsın mı? (Tamamlandı işaretlediğiniz ve takibini "
+                                    "başlattığınız işler etkilenmez.)"
+                                    % (len(cikanlar), "\n".join("- " + m["ad"] for m in cikanlar[:12]),
+                                       "\n- ..." if len(cikanlar) > 12 else ""), "Plandan çıkan çalışmalar"):
+        kaldir = [m for m in cikanlar if not m["toplama_id"]]
+    if not secilen and not kaldir:
+        return mesaj(parent, "Takvimde bir değişiklik yapılmadı.")
+    ana.yedekleyici.yedek_al("plan yükleme öncesi")
+    eklenen, guncellenen, kaldirilan = C.plan_aktar(veri, secilen, kaldir)
+    ana.yaklasan.yenile()
+    ana.nb.SetSelection(ana.nb.FindPage(ana.yaklasan))
+    m = "Yıllık plan takvime aktarıldı: %d çalışma eklendi, %d çalışmanın bilgisi güncellendi" % (eklenen, guncellenen)
+    if kaldirilan:
+        m += ", %d çalışma kaldırıldı" % kaldirilan
+    m += (".\n\nYaklaşan İşler sayfasında 'Göster' kutusundan 'Şubelerden istenebilecek işler'i seçerek sınıf "
+          "öğretmenlerinden isteyeceğiniz çalışmaları görebilir, Enter ile takibini başlatabilirsiniz.")
+    mesaj(parent, m)
+
+
+class YaklasanSayfasi(wx.Panel):
+    """Takvimdeki işler (RAM'in gönderdikleri, yıllık plandan gelenler ve öğretmenin ekledikleri) ile açık işlerin
+    son tarihleri."""
+    YAKIN_GUN = 14
+    SUZGECLER = ["Bekleyen bütün işler", "Önümüzdeki 30 gün ve tarihi geçenler", "Yalnızca tarihi geçenler",
+                 "Şubelerden istenebilecek işler", "Tamamlananlar dahil hepsi"]
+    KAYNAK_ADI = {"Plan": "Yıllık plan", "Kullanıcı": "Kendi kaydım"}
+
+    def __init__(self, parent, ana):
+        super().__init__(parent)
+        self.ana = ana
+        self.veri = ana.veri
+        self.satirlar = []
+        s = wx.BoxSizer(wx.VERTICAL)
+        self.ozet = wx.StaticText(self, label="")
+        f = self.ozet.GetFont()
+        f.SetWeight(wx.FONTWEIGHT_BOLD)
+        self.ozet.SetFont(f)
+        s.Add(self.ozet, 0, wx.ALL, 8)
+        self.suzgec = etiketli(self, s, "Göster:", lambda: wx.Choice(self, choices=self.SUZGECLER))
+        self.suzgec.SetSelection(0)
+        self.suzgec.Bind(wx.EVT_CHOICE, lambda e: self.yenile())
+        self.liste = liste_olustur(self, [("İş", 330), ("Tarih", 150), ("Kalan", 110), ("Durum", 250),
+                                          ("Kaynak", 90)], tekli=True)
+        self.liste.Bind(wx.EVT_LIST_ITEM_ACTIVATED, lambda e: self.takip_baslat(None))
+        self.liste.Bind(wx.EVT_LIST_ITEM_SELECTED, self.secildi)
+        s.Add(self.liste, 1, wx.EXPAND | wx.ALL, 6)
+        self.aciklama = wx.StaticText(self, label="")
+        s.Add(self.aciklama, 0, wx.ALL, 8)
+        d = wx.WrapSizer()
+        self.takip_b = dugme(self, d, "Bu iş için takip başlat", self.takip_baslat,
+                             "Şubelerden istenecek bir işse İş Takibi'nde yeni iş açar (Enter)")
+        dugme(self, d, "Tamamlandı / tamamlanmadı", self.tamam, "Takvim kaydını tamamlandı olarak işaretler")
+        dugme(self, d, "Takvime iş ekle", self.ekle)
+        dugme(self, d, "Yıllık planı yükle", lambda e: plan_yukle(self, self.ana),
+              "e-Rehberlik'ten indirilen ya da Yıllık Çerçeve Plan şablonuyla hazırlanan Excel planı takvime aktarır")
+        self.duzenle_b = dugme(self, d, "Düzenle", self.duzenle)
+        self.sil_b = dugme(self, d, "Takvimden kaldır", self.sil)
+        s.Add(d, 0, wx.ALL, 4)
+        self.SetSizer(s)
+        self.yenile()
+
+    def yenile(self):
+        secili = self._secili(sessiz=True)
+        tumu = C.yaklasan_isler(self.veri)
+        self.satirlar = [r for r in tumu if self._suzgecten_gecer(r)]
+        satir_doldur(self.liste, [(r["ad"], C.okunur_tarih(r["tarih"], saatli=False),
+                                   "" if r["tamam"] else C.kalan_metni(r["kalan_gun"]), self._durum_metni(r),
+                                   self.KAYNAK_ADI.get(r["kaynak"], r["kaynak"]))
+                                  for r in self.satirlar])
+        for i, r in enumerate(self.satirlar):
+            if r["tamam"]:
+                self.liste.SetItemBackgroundColour(i, RENK_TESLIM)
+            elif r["kalan_gun"] < 0:
+                self.liste.SetItemBackgroundColour(i, RENK_GECIKTI)
+            elif r["kalan_gun"] <= self.YAKIN_GUN:
+                self.liste.SetItemBackgroundColour(i, RENK_BEKLIYOR)
+        acik = [r for r in tumu if not r["tamam"]]
+        gecen = sum(1 for r in acik if r["kalan_gun"] < 0)
+        yakin = sum(1 for r in acik if 0 <= r["kalan_gun"] <= self.YAKIN_GUN)
+        if not acik:
+            self.ozet.SetLabel("Bekleyen iş yok. 'Takvime iş ekle' ile yıl içindeki işlerinizi ekleyebilirsiniz.")
+        else:
+            self.ozet.SetLabel("%d iş bekliyor: %d tanesinin tarihi geçti, %d tanesi önümüzdeki %d gün içinde."
+                               % (len(acik), gecen, yakin, self.YAKIN_GUN))
+        for i, r in enumerate(self.satirlar):
+            if secili and (r["tur"], r["id"]) == (secili["tur"], secili["id"]):
+                self.liste.Select(i)
+                self.liste.Focus(i)
+        self.secildi(None)
+
+    def _suzgecten_gecer(self, r):
+        i = self.suzgec.GetSelection()
+        if i == 4:
+            return True
+        if r["tamam"]:
+            return False
+        if i == 1:
+            return r["kalan_gun"] <= 30
+        if i == 2:
+            return r["kalan_gun"] < 0
+        if i == 3:
+            return bool(r.get("oneri")) and not r["toplama_id"]
+        return True
+
+    @staticmethod
+    def _durum_metni(r):
+        if r["durum"]:
+            return r["durum"]
+        if r.get("oneri"):
+            return "Şubelerden istenebilir (%s)" % r["oneri"].lower()
+        return ""
+
+    def secili_yap(self, tur, kid):
+        """Hatırlatmadan gelince ilgili satırı seçer (süzgeç gerekirse 'hepsi' yapılır)."""
+        for deneme in range(2):
+            for i, r in enumerate(self.satirlar):
+                if (r["tur"], r["id"]) == (tur, kid):
+                    self.liste.Select(i)
+                    self.liste.Focus(i)
+                    self.liste.EnsureVisible(i)
+                    self.liste.SetFocus()
+                    self.secildi(None)
+                    return
+            self.suzgec.SetSelection(4)
+            self.yenile()
+
+    def ozet_metni(self):
+        """Açılışta durum çubuğuna yazılır."""
+        return self.ozet.GetLabel()
+
+    def _secili(self, sessiz=False):
+        i = self.liste.GetFirstSelected() if hasattr(self, "liste") else -1
+        if 0 <= i < len(self.satirlar):
+            return self.satirlar[i]
+        if not sessiz:
+            hata(self, "Önce listeden bir iş seçin.")
+        return None
+
+    def secildi(self, e):
+        r = self._secili(sessiz=True)
+        takvim = bool(r and r["tur"] == "takvim")
+        self.duzenle_b.Enable(takvim)
+        self.duzenle_b.SetLabel("Düzenle / tarihi değiştir")
+        self.sil_b.Enable(takvim)
+        self.takip_b.SetLabel("İşe git" if (r and r["toplama_id"]) else "Bu iş için takip başlat")
+        metin = (r["aciklama"] if r else "") or ""
+        self.aciklama.SetLabel(("Açıklama: " + metin) if metin else "")
+        self.aciklama.Wrap(900)
+        self.Layout()
+        if e is not None:
+            e.Skip()
+
+    def takip_baslat(self, e):
+        r = self._secili()
+        if not r:
+            return
+        if r["toplama_id"] and self.veri.toplama(r["toplama_id"]):
+            self.ana.ise_git(r["toplama_id"])
+            return
+        tarih = datetime.date.fromisoformat(r["tarih"])
+        if tarih < datetime.date.today():
+            tarih = datetime.date.today() + datetime.timedelta(days=7)
+        subeler = PL.subeleri_esle(r.get("siniflar"), self.veri.subeler_sirali())
+        tid = self.ana.toplama.yeni_is(r["ad"], tarih, "", r["id"] if r["tur"] == "takvim" else None,
+                                       tur=r.get("oneri") or None, sube_idleri=subeler)
+        if tid:
+            self.yenile()
+            self.ana.ise_git(tid)
+
+    def tamam(self, e):
+        r = self._secili()
+        if not r:
+            return
+        if r["tur"] != "takvim":
+            return mesaj(self, "Bu satır İş Takibi'ndeki bir iş. Bütün şubeler tamamlayınca kendiliğinden "
+                               "listeden çıkar. İşi açmak için 'İşe git' düğmesine basın.")
+        self.veri.takvim_tamam(r["id"], not r["tamam"])
+        self.yenile()
+
+    def ekle(self, e):
+        with TakvimDialog(self) as d:
+            if d.ShowModal() != wx.ID_OK:
+                return
+            ad, tarih, aciklama = d.degerler()
+        self.veri.takvim_kaydet(ad, tarih, aciklama)
+        self.yenile()
+
+    def duzenle(self, e):
+        r = self._secili()
+        if not r or r["tur"] != "takvim":
+            return
+        k = self.veri.takvim_kaydi(r["id"])
+        with TakvimDialog(self, k) as d:
+            if d.ShowModal() != wx.ID_OK:
+                return
+            ad, tarih, aciklama = d.degerler()
+            kaynaga_don = d.kaynaga_don and k.get("ram_tarihi") == tarih
+        self.veri.takvim_kaydet(ad, tarih, aciklama, kid=r["id"])
+        if kaynaga_don:
+            self.veri.calistir("UPDATE takvim SET elle=0 WHERE id=?", (r["id"],))
+            C.ram_takvimini_uygula(self.veri)
+        self.yenile()
+
+    def sil(self, e):
+        r = self._secili()
+        if not r or r["tur"] != "takvim":
+            return
+        if evet_mi(self, "'%s' takvimden kaldırılsın mı?" % r["ad"]):
+            self.veri.takvim_sil(r["id"])
+            self.yenile()
+
+
+# ================================================================
+# İŞ TAKİBİ SAYFASI
 # ================================================================
 class YeniToplamaDialog(wx.Dialog):
-    def __init__(self, parent, formlar, subeler):
-        super().__init__(parent, title="Yeni form toplama", size=(560, 600),
+    """Yeni iş: form toplama, plan/rapor toplama, etkinlik uygulama takibi ya da başka bir iş."""
+    BOS_IS = "(Hazır iş seçmeden kendim yazacağım)"
+    FORMSUZ = "(Form yok - yalnızca mesajla istenecek)"
+
+    def __init__(self, parent, formlar, subeler, ad="", tarih=None, aciklama="", tur=None, sube_idleri=None):
+        super().__init__(parent, title="Yeni iş", size=(600, 720),
                          style=wx.DEFAULT_DIALOG_STYLE | wx.RESIZE_BORDER)
         self.formlar = formlar
         self.subeler = subeler
+        self.turler = list(C.IS_TURLERI)
         s = wx.BoxSizer(wx.VERTICAL)
-        self.form = etiketli(self, s, "Toplanacak form:", lambda: wx.Choice(self, choices=[
+        self.hazir = etiketli(self, s, "Hazır iş:", lambda: wx.Choice(
+            self, choices=[self.BOS_IS] + [h[0] for h in C.HAZIR_ISLER]))
+        self.hazir.Bind(wx.EVT_CHOICE, self.hazir_secildi)
+        self.tur = etiketli(self, s, "İşin türü:", lambda: wx.Choice(self, choices=self.turler))
+        self.tur.Bind(wx.EVT_CHOICE, self.tur_secildi)
+        self.tur_bilgi = wx.StaticText(self, label="")
+        s.Add(self.tur_bilgi, 0, wx.LEFT | wx.RIGHT, 12)
+        self.form = etiketli(self, s, "Form (isteğe bağlı):", lambda: wx.Choice(self, choices=[self.FORMSUZ] + [
             ("%s %s" % (f["kod"], f["ad"])).strip() for f in formlar]))
         self.form.Bind(wx.EVT_CHOICE, self.form_secildi)
-        self.ad = etiketli(self, s, "Toplamanın adı:", lambda: wx.TextCtrl(self), genislik=320)
-        self.tarih = etiketli(self, s, "Son teslim tarihi:", lambda: wx.adv.DatePickerCtrl(
+        self.ad = etiketli(self, s, "İşin adı:", lambda: wx.TextCtrl(self), genislik=360)
+        self.tarih = etiketli(self, s, "Son tarih:", lambda: wx.adv.DatePickerCtrl(
             self, style=wx.adv.DP_DROPDOWN | wx.adv.DP_SHOWCENTURY))
-        self.tarih.SetValue(wx.DateTime.Now().Add(wx.DateSpan(days=7)))
-        s.Add(wx.StaticText(self, label="Formu verecek şubeler:"), 0, wx.LEFT | wx.TOP, 8)
+        if tarih:
+            self.tarih.SetValue(wx.DateTime.FromDMY(tarih.day, tarih.month - 1, tarih.year))
+        else:
+            self.tarih.SetValue(wx.DateTime.Now().Add(wx.DateSpan(days=7)))
+        self.aciklama = etiketli(self, s, "Mesaja eklenecek açıklama (isteğe bağlı):",
+                                 lambda: wx.TextCtrl(self, style=wx.TE_MULTILINE, size=(-1, 60)), genislik=360)
+        self.aciklama.SetValue(aciklama)
+        s.Add(wx.StaticText(self, label="İşin istendiği şubeler:"), 0, wx.LEFT | wx.TOP, 8)
         self.liste = wx.CheckListBox(self, choices=["%s - %s" % (x["ad"], x.get("ogretmen") or "öğretmen seçilmedi")
                                                     for x in subeler])
         for i in range(len(subeler)):
@@ -939,27 +1385,102 @@ class YeniToplamaDialog(wx.Dialog):
         s.Add(self.CreateButtonSizer(wx.OK | wx.CANCEL), 0, wx.EXPAND | wx.ALL, 8)
         self.SetSizer(s)
         self.Bind(wx.EVT_BUTTON, self.tamam, id=wx.ID_OK)
-        if formlar:
-            self.form.SetSelection(0)
-            self.form_secildi(None)
-        self.form.SetFocus()
+        self.hazir.SetSelection(0)
+        self.tur.SetSelection(0)
+        self.form.SetSelection(0)
+        self.tur_secildi(None)
+        if ad:
+            self.ad.SetValue(ad)
+            self._ada_gore_hazir_sec(ad)
+        if tur in self.turler:
+            self.tur.SetSelection(self.turler.index(tur))
+            self.tur_secildi(None)
+            if self.form.GetSelection() <= 0:
+                fi = self._koda_gore_form(ad)
+                if fi >= 0:
+                    self.form.SetSelection(fi + 1)
+        if sube_idleri:
+            for i, x in enumerate(subeler):
+                self.liste.Check(i, x["id"] in sube_idleri)
+        self.hazir.SetFocus()
+
+    def _koda_gore_form(self, ad):
+        """'S.İ.4.a.1 - Sınıf Risk Haritası' gibi plan adlarındaki form koduyla kütüphanedeki formu bulur."""
+        m = re.search(r"([BS])\s*\.\s*([A-ZÇĞİÖŞÜ]{1,2})\s*\.\s*(?:([A-ZÇĞİÖŞÜ])\s*\.\s*)?(\d+)\s*\.\s*([abc])",
+                      ad or "", re.I)
+        if not m:
+            return -1
+        kod = ".".join(x for x in m.groups() if x).upper()
+        kod = kod[:-1] + kod[-1].lower()
+        adaylar = [i for i, f in enumerate(self.formlar) if C.katla(f.get("kod") or "") == C.katla(kod)]
+        for i in adaylar:  # risk haritasında programın veri girişli formu öncelikli
+            if self.formlar[i].get("veri_turu") == "risk_program":
+                return i
+        if C.katla(kod) == C.katla("S.İ.4.a"):
+            for i, f in enumerate(self.formlar):
+                if f.get("veri_turu") == "risk_program":
+                    return i
+        return adaylar[0] if adaylar else -1
+
+    def _ada_gore_hazir_sec(self, ad):
+        """Takvimden gelen işin adı hazır işlerden birine benziyorsa türünü ve formunu seçer (ad korunur)."""
+        k = C.katla(ad)
+        for i, h in enumerate(C.HAZIR_ISLER):
+            if C.katla(h[0]) in k:
+                self.hazir.SetSelection(i + 1)
+                self.hazir_secildi(None, ad_yaz=False)
+                return
+
+    def _form_bul(self, aranan):
+        if not aranan:
+            return -1
+        for i, f in enumerate(self.formlar):
+            if f.get("veri_turu") == aranan or C.katla(aranan) in C.katla(f["ad"]):
+                return i
+        return -1
+
+    def hazir_secildi(self, e, ad_yaz=True):
+        i = self.hazir.GetSelection()
+        if i <= 0:
+            return
+        ad, tur, form, _ = C.HAZIR_ISLER[i - 1]
+        self.tur.SetSelection(self.turler.index(tur))
+        self.tur_secildi(None)
+        fi = self._form_bul(form)
+        self.form.SetSelection(fi + 1)
+        if ad_yaz:
+            self.ad.SetValue("%s %s" % (ad, C.egitim_yili()))
+
+    def tur_secildi(self, e):
+        self.tur_bilgi.SetLabel(C.IS_TURLERI[self.turler[self.tur.GetSelection()]]["aciklama"])
+        self.tur_bilgi.Wrap(540)
+        self.Layout()
 
     def form_secildi(self, e):
-        f = self.formlar[self.form.GetSelection()]
-        self.ad.SetValue("%s %s" % (f["ad"].replace(" (veri girişli)", ""), C.egitim_yili()))
+        i = self.form.GetSelection()
+        if i > 0 and (not self.ad.GetValue().strip() or self.hazir.GetSelection() <= 0):
+            f = self.formlar[i - 1]
+            self.ad.SetValue("%s %s" % (f["ad"].replace(" (veri girişli)", ""), C.egitim_yili()))
 
     def tamam(self, e):
-        if self.form.GetSelection() < 0:
-            return hata(self, "Bir form seçin.")
+        if not self.ad.GetValue().strip():
+            return hata(self, "İşin adını yazın.")
+        tur = self.turler[self.tur.GetSelection()]
+        if tur == "Form toplama" and self.form.GetSelection() <= 0:
+            return hata(self, "Form toplamada bir form seçin. Formu olmayan işler için türü "
+                              "'Plan / rapor toplama' ya da 'Diğer iş' yapın.")
         if not self.liste.GetCheckedItems():
             return hata(self, "En az bir şube işaretleyin.")
         e.Skip()
 
     def degerler(self):
+        """(form_id ya da None, ad, son tarih, şube id'leri, tür, açıklama)"""
         t = self.tarih.GetValue()
         tarih = datetime.date(t.GetYear(), t.GetMonth() + 1, t.GetDay()).isoformat()
-        return (self.formlar[self.form.GetSelection()]["id"], self.ad.GetValue().strip(), tarih,
-                [self.subeler[i]["id"] for i in self.liste.GetCheckedItems()])
+        i = self.form.GetSelection()
+        return (self.formlar[i - 1]["id"] if i > 0 else None, self.ad.GetValue().strip(), tarih,
+                [self.subeler[i]["id"] for i in self.liste.GetCheckedItems()],
+                self.turler[self.tur.GetSelection()], self.aciklama.GetValue().strip())
 
 
 class RiskVeriDialog(wx.Dialog):
@@ -1096,7 +1617,7 @@ class RiskVeriDialog(wx.Dialog):
             self.sube_yukle()
             self.uyari.SetLabel("%s kaydedildi. Sıradaki şube: %s" % (t["sube"], self.liste[sonraki]["sube"]))
         else:
-            mesaj(self, "%s kaydedildi. Bütün şubelerin bilgileri girildi. Form Toplama sayfasında "
+            mesaj(self, "%s kaydedildi. Bütün şubelerin bilgileri girildi. İş Takibi sayfasında "
                         "'RAM\'e gönderilecek dosyayı oluştur' düğmesine basabilirsiniz." % t["sube"])
             self.EndModal(wx.ID_OK)
 
@@ -1113,7 +1634,7 @@ class GelenDosyaDialog(wx.Dialog):
         s = wx.BoxSizer(wx.VERTICAL)
         st = wx.StaticText(self, label="Toplama başladıktan sonra gelen dosyalar. Adında şube yazan dosyaların şubesi "
                                        "önceden seçildi; kontrol edin. Bir dosyayı seçip ait olduğu şubeyi seçin. "
-                                       "Bu toplamaya ait olmayan dosyaları boş bırakın.")
+                                       "Bu işe ait olmayan dosyaları boş bırakın.")
         st.Wrap(720)
         s.Add(st, 0, wx.ALL, 8)
         self.liste = liste_olustur(self, [("Dosya", 380), ("Geliş zamanı", 180), ("Şube", 120)], tekli=True)
@@ -1171,12 +1692,12 @@ class ToplamaSayfasi(wx.Panel):
         self.satirlar = []
         s = wx.BoxSizer(wx.VERTICAL)
         ust = wx.BoxSizer(wx.HORIZONTAL)
-        ust.Add(wx.StaticText(self, label="Form toplama:"), 0, wx.ALIGN_CENTER_VERTICAL | wx.ALL, 4)
-        self.secim = wx.Choice(self, size=(420, -1))
+        ust.Add(wx.StaticText(self, label="İş:"), 0, wx.ALIGN_CENTER_VERTICAL | wx.ALL, 4)
+        self.secim = wx.Choice(self, size=(460, -1))
         self.secim.Bind(wx.EVT_CHOICE, lambda e: self.liste_yenile())
         ust.Add(self.secim, 0, wx.ALL, 4)
-        dugme(self, ust, "Yeni toplama", self.yeni)
-        dugme(self, ust, "Toplamayı sil", self.sil)
+        dugme(self, ust, "Yeni iş", self.yeni)
+        dugme(self, ust, "İşi sil", self.sil)
         s.Add(ust, 0, wx.EXPAND | wx.ALL, 4)
         self.ozet = wx.StaticText(self, label="")
         f = self.ozet.GetFont()
@@ -1184,23 +1705,23 @@ class ToplamaSayfasi(wx.Panel):
         self.ozet.SetFont(f)
         s.Add(self.ozet, 0, wx.ALL, 8)
         self.liste = liste_olustur(self, [("Şube", 70), ("Sınıf öğretmeni", 170), ("Durum", 150),
-                                          ("Teslim tarihi", 170), ("Nasıl", 90), ("Hatırlatma", 80),
+                                          ("Tarih", 170), ("Nasıl", 90), ("Hatırlatma", 80),
                                           ("Son hatırlatma", 170)])
         self.liste.Bind(wx.EVT_KEY_DOWN, self.tus)
         self.liste.Bind(wx.EVT_LIST_ITEM_ACTIVATED, lambda e: self.veri_gir(None) if self._risk_mi() else None)
         s.Add(self.liste, 1, wx.EXPAND | wx.ALL, 6)
         d = wx.WrapSizer()
-        dugme(self, d, "Teslim alındı", self.teslim, "Kâğıtla gelen form (Boşluk tuşu)")
-        dugme(self, d, "Teslimi geri al", self.geri_al)
+        self.teslim_b = dugme(self, d, "Teslim alındı", self.teslim, "Seçili şubeleri tamamlandı işaretler (Boşluk tuşu)")
+        self.geri_b = dugme(self, d, "Teslimi geri al", self.geri_al)
         self.veri_b = dugme(self, d, "Veri gir", self.veri_gir, "Risk haritası kâğıtlarındaki sayıları girin")
         dugme(self, d, "Gelen dosyaları al", self.gelen)
         dugme(self, d, "Şube formlarını yazdır", self.yazdir)
-        dugme(self, d, "Formu WhatsApp'tan gönder", self.form_gonder)
+        self.gonder_b = dugme(self, d, "Formu WhatsApp'tan gönder", self.form_gonder)
         dugme(self, d, "Hatırlatma gönder", self.hatirlat)
         self.sablon_b = dugme(self, d, "Excel şablonlarını oluştur", self.sablonlar,
                               "Bilgisayarda dolduracak öğretmenler için kilitli Excel dosyaları")
         self.sonuc_b = dugme(self, d, "RAM'e gönderilecek dosyayı oluştur", self.sonuc_dosyasi,
-                             "Risk haritası ya da RİBA okul sonuç çizelgesi; RAM'e e-postayla gönderilebilir")
+                             "Risk haritası ya da RİBA okul sonuç çizelgesi; RAM'e ya da başka bir yere e-postayla gönderilebilir")
         dugme(self, d, "Çıktılar klasörünü aç", lambda e: C.dosyayi_ac(self.veri.yollar.ciktilar))
         s.Add(d, 0, wx.ALL, 4)
         self.SetSizer(s)
@@ -1209,8 +1730,9 @@ class ToplamaSayfasi(wx.Panel):
     def yenile(self):
         eski = self._toplama()
         self.toplamalar = self.veri.toplamalar()
-        self.secim.Set(["%s (son teslim %s)" % (t["ad"], C.okunur_tarih(t["son_tarih"], saatli=False))
-                        for t in self.toplamalar] or ["Henüz toplama yok - 'Yeni toplama' düğmesine basın"])
+        self.secim.Set(["%s (%s, son tarih %s)" % (t["ad"], (t.get("tur") or "Form toplama").lower(),
+                                                   C.okunur_tarih(t["son_tarih"], saatli=False))
+                        for t in self.toplamalar] or ["Henüz iş yok - 'Yeni iş' düğmesine basın"])
         sec = 0
         if eski:
             for i, t in enumerate(self.toplamalar):
@@ -1222,6 +1744,19 @@ class ToplamaSayfasi(wx.Panel):
     def _toplama(self):
         i = self.secim.GetSelection() if hasattr(self, "secim") else -1
         return self.toplamalar[i] if 0 <= i < len(self.toplamalar) else None
+
+    def toplamayi_sec(self, tid):
+        """Yaklaşan İşler sayfasından bir işe geçerken kullanılır."""
+        self.yenile()
+        for i, t in enumerate(self.toplamalar):
+            if t["id"] == tid:
+                self.secim.SetSelection(i)
+        self.liste_yenile()
+
+    @staticmethod
+    def _isaret_yolu(t):
+        """Elle işaretlemede 'Nasıl' sütununa yazılan: formlu işlerde kâğıt, diğerlerinde elle."""
+        return "kağıt" if t and t.get("form_id") else "elle"
 
     def _risk_mi(self):
         t = self._toplama()
@@ -1237,6 +1772,12 @@ class ToplamaSayfasi(wx.Panel):
         for b in (self.veri_b, self.sablon_b):
             b.Enable(risk)
         self.sonuc_b.Enable(risk or self._riba_mi())
+        it = C.is_turu(t)
+        teslim_mi = it["tamam"] == "Teslim edildi"
+        self.teslim_b.SetLabel("Teslim alındı" if teslim_mi else "%s olarak işaretle" % it["tamam"])
+        self.geri_b.SetLabel("Teslimi geri al" if teslim_mi else "%s olarak işaretle" % it["bekliyor"])
+        self.gonder_b.SetLabel("Formu WhatsApp'tan gönder" if (t and t.get("form_id")) else "İşi WhatsApp'tan duyur")
+        self.Layout()
         if not t:
             self.satirlar = []
             self.liste.DeleteAllItems()
@@ -1248,7 +1789,7 @@ class ToplamaSayfasi(wx.Panel):
         gecti = t["son_tarih"] and t["son_tarih"] < bugun
         satir_doldur(self.liste, [(
             r["sube"], r["ogretmen"] or "(seçilmedi)",
-            "Teslim edildi" if r["durum"] == "teslim" else ("Bekliyor - süresi geçti" if gecti else "Bekliyor"),
+            it["tamam"] if r["durum"] == "teslim" else (it["bekliyor"] + " - süresi geçti" if gecti else it["bekliyor"]),
             C.okunur_tarih(r["teslim_tarihi"]) if r["teslim_tarihi"] else "", r["yol"],
             r["hatirlatma_sayisi"] or "", C.okunur_tarih(r["son_hatirlatma"]) if r["son_hatirlatma"] else "")
             for r in self.satirlar])
@@ -1256,8 +1797,8 @@ class ToplamaSayfasi(wx.Panel):
             self.liste.SetItemBackgroundColour(i, RENK_TESLIM if r["durum"] == "teslim" else
                                                (RENK_GECIKTI if gecti else RENK_BEKLIYOR))
         teslim = sum(1 for r in self.satirlar if r["durum"] == "teslim")
-        self.ozet.SetLabel("%s: %d şubeden %d tanesi teslim etti, %d tanesi bekliyor. Son teslim tarihi %s."
-                           % (t["form_adi"] or t["ad"], len(self.satirlar), teslim, len(self.satirlar) - teslim,
+        self.ozet.SetLabel("%s: %d şubeden %d tanesi %s, %d tanesi bekliyor. Son tarih %s."
+                           % (t["ad"], len(self.satirlar), teslim, it["fiil"], len(self.satirlar) - teslim,
                               C.okunur_tarih(t["son_tarih"], saatli=False)))
         if 0 <= secili < len(self.satirlar):
             self.liste.Select(secili)
@@ -1277,43 +1818,48 @@ class ToplamaSayfasi(wx.Panel):
                 t = self._toplama()
                 yeni = not all(r["durum"] == "teslim" for r in secili)
                 for r in secili:
-                    self.veri.teslim_isaretle(t["id"], r["sube_id"], yeni)
+                    self.veri.teslim_isaretle(t["id"], r["sube_id"], yeni, self._isaret_yolu(t))
                 self.liste_yenile()
-                self.ana.durum("%s: %s" % (", ".join(r["sube"] for r in secili),
-                                           "teslim alındı" if yeni else "bekliyor olarak işaretlendi"))
+                it = C.is_turu(t)
+                self.ana.durum("%s: %s olarak işaretlendi" % (", ".join(r["sube"] for r in secili),
+                                                              it["tamam"] if yeni else it["bekliyor"]))
         else:
             e.Skip()
 
     def yeni(self, e):
+        self.yeni_is()
+
+    def yeni_is(self, ad="", tarih=None, aciklama="", takvim_id=None, tur=None, sube_idleri=None):
+        """Yeni iş penceresi. Yaklaşan İşler sayfasından takvim kaydıyla da çağrılır. Dönüş: iş id'si ya da None."""
         subeler = self.veri.subeler_sirali()
         if not subeler:
-            return hata(self, "Önce Okul Bilgileri sayfasında şubeleri ekleyin.")
+            hata(self, "Önce Okul Bilgileri sayfasında şubeleri ekleyin.")
+            return None
         formlar = [f for f in self.veri.formlar() if f["veri_turu"] == "risk_program"] + \
                   [f for f in self.veri.formlar() if f["veri_turu"] != "risk_program"]
-        with YeniToplamaDialog(self, formlar, subeler) as d:
+        with YeniToplamaDialog(self, formlar, subeler, ad, tarih, aciklama, tur, sube_idleri) as d:
             if d.ShowModal() != wx.ID_OK:
-                return
-            fid, ad, tarih, sube_idleri = d.degerler()
-        tid = self.veri.toplama_olustur(fid, ad, tarih, sube_idleri)
-        self.yenile()
-        for i, t in enumerate(self.toplamalar):
-            if t["id"] == tid:
-                self.secim.SetSelection(i)
-        self.liste_yenile()
-        self.ana.durum("Yeni toplama oluşturuldu: %s" % ad)
+                return None
+            fid, ad, tarih, sube_idleri, tur, aciklama = d.degerler()
+        tid = self.veri.toplama_olustur(fid, ad, tarih, sube_idleri, aciklama, tur)
+        if takvim_id:
+            self.veri.takvim_ise_bagla(takvim_id, tid)
+        self.toplamayi_sec(tid)
+        self.ana.durum("Yeni iş oluşturuldu: %s" % ad)
+        return tid
 
     def sil(self, e):
         t = self._toplama()
-        if t and evet_mi(self, "'%s' toplaması silinsin mi? Teslim kayıtları ve girilen veriler silinir "
+        if t and evet_mi(self, "'%s' işi silinsin mi? Teslim kayıtları ve girilen veriler silinir "
                                "(silmeden önce yedek alınır)." % t["ad"]):
-            self.ana.yedekleyici.yedek_al("toplama silme öncesi")
+            self.ana.yedekleyici.yedek_al("iş silme öncesi")
             self.veri.toplama_sil(t["id"])
             self.yenile()
 
     def teslim(self, e):
         t = self._toplama()
         for r in self._secili():
-            self.veri.teslim_isaretle(t["id"], r["sube_id"], True, "kağıt")
+            self.veri.teslim_isaretle(t["id"], r["sube_id"], True, self._isaret_yolu(t))
         self.liste_yenile()
 
     def geri_al(self, e):
@@ -1407,7 +1953,7 @@ class ToplamaSayfasi(wx.Panel):
         subeler = [{"id": r["sube_id"], "ad": r["sube"], "mevcut": r["mevcut"], "ogretmen": r["ogretmen"]}
                    for r in self.satirlar]
         if not subeler:
-            return hata(self, "Bu toplamada şube kalmamış. Okul Bilgileri sayfasından şubeleri kontrol edin.")
+            return hata(self, "Bu işte şube kalmamış. Okul Bilgileri sayfasından şubeleri kontrol edin.")
         if self._risk_mi():
             with YazdirDialog(self, t["ad"], True, subeler, varsayilan_subeli=True) as d:
                 d.subeli.Disable()
@@ -1423,10 +1969,12 @@ class ToplamaSayfasi(wx.Panel):
             C.sinif_risk_formu_pdf(self.veri, t, secilen, hedef)
             self.ana.yazdir(hedef, kopya, [])
             return
+        if not t.get("form_id"):
+            return mesaj(self, "Bu işe bağlı bir form yok; yazdırılacak bir şey bulunmuyor.")
         f = self.veri.form(t["form_id"])
         yol = self.veri.form_dosya_yolu(f) if f else ""
         if not yol or not os.path.exists(yol):
-            return hata(self, "Bu toplamanın formunun dosyası kütüphanede bulunamadı.")
+            return hata(self, "Bu işin formunun dosyası kütüphanede bulunamadı.")
         with YazdirDialog(self, t["ad"], yol.lower().endswith(".pdf"), subeler, varsayilan_subeli=True) as d:
             for i, s in enumerate(subeler):
                 d.liste.Check(i, any(x["sube_id"] == s["id"] for x in secili))
@@ -1454,18 +2002,18 @@ class ToplamaSayfasi(wx.Panel):
             hedef = os.path.join(self.veri.yollar.ciktilar, C.dosya_adi_temizle("%s - boş form.pdf" % t["ad"]))
             C.sinif_risk_formu_pdf(self.veri, t, [{"ad": "........", "mevcut": None, "ogretmen": ""}], hedef)
             dosyalar = [hedef]
-        else:
+        elif t.get("form_id"):
             f = self.veri.form(t["form_id"])
             yol = self.veri.form_dosya_yolu(f) if f else ""
             if not yol or not os.path.exists(yol):
-                return hata(self, "Bu toplamanın formunun dosyası kütüphanede bulunamadı.")
+                return hata(self, "Bu işin formunun dosyası kütüphanede bulunamadı.")
             dosyalar = [yol]
         alicilar = self._alicilar(True)
         if not alici_yok_uyarisi(self, alicilar, True):
             return
-        modal(GonderDialog(self, "Formu gönder: %s" % t["ad"], alicilar, C.VARSAYILAN_FORM_MESAJI,
-                     {"form": t["form_adi"] or t["ad"], "son_tarih": C.okunur_tarih(t["son_tarih"], saatli=False)},
-                     dosyalar, "Form gönderimi", t["id"], self.ana))
+        modal(GonderDialog(self, ("Formu gönder: %s" if dosyalar else "İşi duyur: %s") % t["ad"], alicilar,
+                           C.is_turu(t)["mesaj"], C.is_mesaj_alanlari(t), dosyalar,
+                           "Form gönderimi" if dosyalar else "Duyuru", t["id"], self.ana))
         self.liste_yenile()
 
     def _sablon_gonder(self, t):
@@ -1477,7 +2025,7 @@ class ToplamaSayfasi(wx.Panel):
         for a in alicilar:
             a["dosya"] = os.path.join(klasor, C.dosya_adi_temizle("%s Sınıf Risk Haritası.xlsx" % a["sube"].replace("/", "-")))
         d = GonderDialog(self, "Excel şablonlarını gönder: %s" % t["ad"], alicilar, C.VARSAYILAN_FORM_MESAJI,
-                         {"form": t["form_adi"] or t["ad"], "son_tarih": C.okunur_tarih(t["son_tarih"], saatli=False)},
+                         C.is_mesaj_alanlari(t),
                          ["(her öğretmene kendi şubesinin dosyası)"], "Form gönderimi", t["id"], self.ana)
         d.dosyalar = []
 
@@ -1533,12 +2081,11 @@ class ToplamaSayfasi(wx.Panel):
             return
         alicilar = self._alicilar(True)
         if not self.satirlar or all(r["durum"] == "teslim" for r in self.satirlar):
-            return mesaj(self, "Bütün şubeler formu teslim etmiş. Hatırlatma gerekmiyor.")
+            return mesaj(self, "Bütün şubeler bu işi %s. Hatırlatma gerekmiyor." % C.is_turu(t)["fiil"])
         if not alici_yok_uyarisi(self, alicilar, True):
             return
-        modal(GonderDialog(self, "Hatırlatma gönder: %s" % t["ad"], alicilar, C.VARSAYILAN_HATIRLATMA,
-                     {"form": t["form_adi"] or t["ad"], "son_tarih": C.okunur_tarih(t["son_tarih"], saatli=False)},
-                     [], "Hatırlatma", t["id"], self.ana))
+        modal(GonderDialog(self, "Hatırlatma gönder: %s" % t["ad"], alicilar, C.is_turu(t)["hatirlatma"],
+                           C.is_mesaj_alanlari(t), [], "Hatırlatma", t["id"], self.ana))
         self.liste_yenile()
 
     def sonuc_dosyasi(self, e):
@@ -1577,11 +2124,11 @@ class ToplamaSayfasi(wx.Panel):
         if eksik:
             m += ("\n\nDİKKAT: Şu şubelerin bilgileri henüz girilmedi, dosyada boş görünür:\n%s\n"
                   "Göndermeden önce bu şubelerin bilgilerini girip dosyayı yeniden oluşturun." % ", ".join(eksik))
-        m += "\n\nAşağıdaki düğmelerle dosyayı açabilir ya da RAM'e e-postayla gönderebilirsiniz."
+        m += "\n\nAşağıdaki düğmelerle dosyayı açabilir ya da RAM'e veya başka bir kişi ya da kuruma e-postayla gönderebilirsiniz."
         modal(MetinDialog(self, "RAM'e gönderilecek dosya", m, [
             ("Dosyayı aç", lambda ev: C.dosyayi_ac(hedef)),
             ("Klasörü aç", lambda ev: C.dosyayi_ac(os.path.dirname(hedef))),
-            ("RAM'e e-postayla gönder", lambda ev: self.rama_eposta(t, hedef, eksik)),
+            ("E-postayla gönder (RAM ya da başka yere)...", lambda ev: self.rama_eposta(t, hedef, eksik)),
         ]))
 
     def riba_sonuc(self, t):
@@ -1597,7 +2144,7 @@ class ToplamaSayfasi(wx.Panel):
                 dosyasiz.append(r["sube"])
         bekleyen = [r["sube"] for r in self.satirlar if r["durum"] != "teslim"]
         if not dosyalar:
-            if not evet_mi(self, "Bu toplamada dosyayla (Excel) teslim edilmiş RİBA sınıf sonuç çizelgesi yok.\n"
+            if not evet_mi(self, "Bu işte dosyayla (Excel) teslim edilmiş RİBA sınıf sonuç çizelgesi yok.\n"
                                  "Öğretmenlerden gelen dosyaları önce 'Gelen dosyaları al' düğmesiyle alabilirsiniz.\n\n"
                                  "Çizelge dosyalarını şimdi kendiniz seçmek ister misiniz?"):
                 return
@@ -1613,47 +2160,377 @@ class ToplamaSayfasi(wx.Panel):
         riba_okul_sonucu(self, self.ana, dosyalar, t)
 
     def rama_eposta(self, t, dosya, eksik, konu=None, govde=None):
-        adres = self.veri.ayar("ram_eposta")
-        if not adres:
-            with wx.TextEntryDialog(self, "RAM'in e-posta adresini yazın (bir kez yazmanız yeterli, program hatırlar):",
-                                    "RAM e-posta adresi") as td:
-                if td.ShowModal() != wx.ID_OK:
-                    return
-                adres = td.GetValue().strip()
-            if not C.eposta_gecerli_mi(adres):
-                return hata(self, "E-posta adresi hatalı görünüyor: %s" % adres)
-            self.veri.ayar_yaz("ram_eposta", adres)
-            self.ana.okul.yenile()
+        """Okul sonuç dosyasını e-postayla gönderir: RAM hazır seçili gelir, başka kişi ya da kurum da seçilebilir."""
         if eksik and not evet_mi(self, "Şu şubelerin bilgileri girilmedi: %s\nYine de gönderilsin mi?" % ", ".join(eksik)):
             return
         okul = self.veri.ayar("okul_adi") or "Okulumuz"
-        dosyalar = dosya if isinstance(dosya, (list, tuple)) else [dosya]
         if konu is None:
             konu = "%s Okul Risk Haritası %s" % (okul, C.egitim_yili())
         if govde is None:
             govde = ("Sayın Yetkili,\n\n%s %s eğitim öğretim yılı okul risk haritası ektedir.\n\nBilgilerinize arz ederim."
                      "\n\n%s\nRehber Öğretmen\n%s" % (okul, C.egitim_yili(), self.veri.ayar("rehber_adi"), okul))
-        ok, aciklama = C.outlook_taslak(adres, konu, govde, dosyalar)
-        kayit = C.gonderim_kaydi({"ad": "RAM (%s)" % adres, "telefon": "", "sube": ""}, "RAM'e e-posta",
-                                 t["ad"] if t else konu, konu, dosyalar, t["id"] if t else None)
+        eposta_ile_gonder(self, self.ana, dosya, konu, govde, t, ram_secili=True)
+
+
+# ================================================================
+# E-POSTA İLE GÖNDERME (RAM ya da başka bir kişi / kurum)
+# ================================================================
+class AliciEkleDialog(wx.Dialog):
+    def __init__(self, parent):
+        super().__init__(parent, title="Yeni kişi ya da kurum ekle")
+        s = wx.BoxSizer(wx.VERTICAL)
+        self.tur = wx.RadioBox(self, label="Alıcı türü", choices=list(C.ALICI_TURLERI), majorDimension=2)
+        s.Add(self.tur, 0, wx.EXPAND | wx.ALL, 6)
+        self.ad = etiketli(self, s, "Adı (ör. İlçe Milli Eğitim Müdürlüğü, Ayşe Yılmaz):",
+                           lambda: wx.TextCtrl(self), genislik=320)
+        self.adres = etiketli(self, s, "E-posta adresi:", lambda: wx.TextCtrl(self), genislik=320)
+        alt = wx.BoxSizer(wx.HORIZONTAL)
+        tamam = wx.Button(self, wx.ID_OK, "Ekle")
+        tamam.Bind(wx.EVT_BUTTON, self._tamam)
+        alt.Add(tamam, 0, wx.ALL, 3)
+        alt.Add(wx.Button(self, wx.ID_CANCEL, "Vazgeç"), 0, wx.ALL, 3)
+        s.Add(alt, 0, wx.ALIGN_RIGHT | wx.ALL, 6)
+        self.SetSizerAndFit(s)
+        tamam.SetDefault()
+        self.ad.SetFocus()
+
+    def _tamam(self, e):
+        if not C.eposta_gecerli_mi(self.adres.GetValue()):
+            hata(self, "E-posta adresi hatalı görünüyor. Örnek: ad@meb.gov.tr")
+            self.adres.SetFocus()
+            return
+        self.EndModal(wx.ID_OK)
+
+    def degerler(self):
+        return (self.ad.GetValue().strip(), self.adres.GetValue().strip(),
+                C.ALICI_TURLERI[self.tur.GetSelection()])
+
+
+class EpostaDialog(wx.Dialog):
+    """Dosya ekli e-posta: alıcılar kayıtlı kişi/kurum listesinden seçilir, konu ve metin düzenlenebilir."""
+
+    def __init__(self, parent, veri, dosyalar, konu, govde, ram_secili=False, ozel_alicilar=None):
+        super().__init__(parent, title="E-postayla gönder", size=(720, 720),
+                         style=wx.DEFAULT_DIALOG_STYLE | wx.RESIZE_BORDER)
+        self.veri = veri
+        self.ozel = ozel_alicilar
+        self.dosyalar = dosyalar
+        s = wx.BoxSizer(wx.VERTICAL)
+        s.Add(wx.StaticText(self, label="Kime gönderilsin? (Boşluk tuşuyla işaretleyin; birden çok seçebilirsiniz):"),
+              0, wx.LEFT | wx.TOP, 8)
+        self.liste = wx.CheckListBox(self, size=(-1, 150))
+        s.Add(self.liste, 0, wx.EXPAND | wx.ALL, 6)
+        ld = wx.BoxSizer(wx.HORIZONTAL)
+        if not ozel_alicilar:
+            dugme(self, ld, "Yeni kişi ya da kurum ekle...", self.ekle)
+            dugme(self, ld, "Seçili alıcıyı listeden çıkar", self.cikar)
+            s.Add(ld, 0, wx.LEFT, 4)
+        self.yol = wx.RadioBox(self, label="E-postanızı nereden gönderiyorsunuz?",
+                               choices=[ad for _, ad in C.EPOSTA_YOLLARI], majorDimension=1, style=wx.RA_SPECIFY_COLS)
+        kodlar = [k for k, _ in C.EPOSTA_YOLLARI]
+        onceki = veri.ayar("eposta_yolu")
+        if onceki not in kodlar:
+            onceki = "outlook" if C.outlook_kurulu_mu() else "gmail"
+        self.yol.SetSelection(kodlar.index(onceki))
+        s.Add(self.yol, 0, wx.EXPAND | wx.ALL, 6)
+        self.konu = etiketli(self, s, "Konu:", lambda: wx.TextCtrl(self, value=konu))
+        s.Add(wx.StaticText(self, label="E-posta metni:"), 0, wx.LEFT, 8)
+        self.govde = wx.TextCtrl(self, value=govde, style=wx.TE_MULTILINE)
+        s.Add(self.govde, 1, wx.EXPAND | wx.ALL, 6)
+        s.Add(wx.StaticText(self, label="Ekli dosyalar:"), 0, wx.LEFT, 8)
+        s.Add(wx.TextCtrl(self, value="\n".join(os.path.basename(d) for d in dosyalar),
+                          style=wx.TE_MULTILINE | wx.TE_READONLY, size=(-1, 60)), 0, wx.EXPAND | wx.ALL, 6)
+        alt = wx.BoxSizer(wx.HORIZONTAL)
+        tamam = wx.Button(self, wx.ID_OK, "E-postayı hazırla")
+        tamam.Bind(wx.EVT_BUTTON, self._tamam)
+        alt.Add(tamam, 0, wx.ALL, 3)
+        alt.Add(wx.Button(self, wx.ID_CANCEL, "Vazgeç"), 0, wx.ALL, 3)
+        s.Add(alt, 0, wx.ALIGN_RIGHT | wx.ALL, 6)
+        self.SetSizer(s)
+        ilk = set()
+        if ram_secili:
+            hepsi = C.eposta_alicilari(veri)
+            ilk = {a["adres"].lower() for a in hepsi if a.get("ram")} or \
+                  {a["adres"].lower() for a in hepsi if re.search(r"\bRAM\b", a["ad"])}
+        if ozel_alicilar:
+            ilk = {a["adres"].lower() for a in ozel_alicilar}
+        self.yenile(isaretli=ilk)
+        self.liste.SetFocus()
+
+    def yenile(self, isaretli=None):
+        if isaretli is None:
+            isaretli = {a["adres"].lower() for a in self.secilenler()}
+        self.alicilar = list(self.ozel) if self.ozel else C.eposta_alicilari(self.veri)
+        self.liste.Set(["%s - %s (%s)" % (a["ad"], a["adres"], a["tur"]) for a in self.alicilar] or
+                       ["(Henüz kayıtlı alıcı yok. 'Yeni kişi ya da kurum ekle' düğmesine basın.)"])
+        for i, a in enumerate(self.alicilar):
+            if a["adres"].lower() in isaretli:
+                self.liste.Check(i)
+        if self.alicilar:
+            self.liste.SetSelection(0)
+
+    def secilenler(self):
+        return [self.alicilar[i] for i in self.liste.GetCheckedItems() if i < len(getattr(self, "alicilar", []))]
+
+    def ekle(self, e):
+        with AliciEkleDialog(self) as d:
+            if d.ShowModal() != wx.ID_OK:
+                return
+            ad, adres, tur = d.degerler()
+        isaretli = {a["adres"].lower() for a in self.secilenler()} | {adres.lower()}
+        C.eposta_alicisi_ekle(self.veri, ad, adres, tur)
+        self.yenile(isaretli)
+        for i, a in enumerate(self.alicilar):
+            if a["adres"].lower() == adres.lower():
+                self.liste.SetSelection(i)
+        self.liste.SetFocus()
+
+    def cikar(self, e):
+        i = self.liste.GetSelection()
+        if i == wx.NOT_FOUND or i >= len(self.alicilar):
+            return hata(self, "Önce listeden bir alıcı seçin.")
+        a = self.alicilar[i]
+        if a.get("ram"):
+            return hata(self, "RAM'in adresi Okul Bilgileri sayfasından gelir; orada değiştirebilir ya da silebilirsiniz.")
+        if evet_mi(self, "'%s - %s' listeden çıkarılsın mı?" % (a["ad"], a["adres"])):
+            C.eposta_alicisi_sil(self.veri, a["adres"])
+            self.yenile()
+            self.liste.SetFocus()
+
+    def _tamam(self, e):
+        if not self.secilenler():
+            hata(self, "Kime gönderileceğini işaretlemediniz. Listede yoksa 'Yeni kişi ya da kurum ekle' düğmesine basın.")
+            self.liste.SetFocus()
+            return
+        if not self.konu.GetValue().strip():
+            hata(self, "Konu boş olmasın.")
+            self.konu.SetFocus()
+            return
+        self.veri.ayar_yaz("eposta_yolu", self.secilen_yol())
+        self.EndModal(wx.ID_OK)
+
+    def secilen_yol(self):
+        return C.EPOSTA_YOLLARI[self.yol.GetSelection()][0]
+
+
+def panoya(metin):
+    try:
+        if wx.TheClipboard.Open():
+            wx.TheClipboard.SetData(wx.TextDataObject(metin))
+            wx.TheClipboard.Close()
+            return True
+    except Exception:
+        pass
+    return False
+
+
+def eposta_ile_gonder(parent, ana, dosya, konu, govde, toplama=None, ram_secili=False, ozel_alicilar=None):
+    """Dosyayı (ya da dosyaları) seçilen kişi/kurumlara Outlook'ta ekli e-posta olarak hazırlar."""
+    veri = ana.veri
+    dosyalar = list(dosya) if isinstance(dosya, (list, tuple)) else [dosya]
+    with EpostaDialog(parent, veri, dosyalar, konu, govde, ram_secili, ozel_alicilar) as d:
+        if d.ShowModal() != wx.ID_OK:
+            return
+        alicilar = d.secilenler()
+        konu = d.konu.GetValue().strip()
+        govde = d.govde.GetValue()
+        yol = d.secilen_yol()
+    adresler = [a["adres"] for a in alicilar]
+    kime = ", ".join(a["ad"] for a in alicilar)
+    ok, aciklama = False, ""
+    if yol == "outlook":
+        ok, aciklama = C.outlook_taslak(adresler, konu, govde, dosyalar)
+        if not ok:
+            yol = "diger"  # Outlook yoksa varsayılan e-posta programı ya da elle gönderme
+    acildi = ok or C.eposta_ac(yol, adresler, konu, govde)
+    form_adi = toplama["ad"] if toplama else konu
+    kayitlar = []
+    for a in alicilar:
+        k = C.gonderim_kaydi({"ad": "%s (%s)" % (a["ad"], a["adres"]), "telefon": "", "sube": ""},
+                             "E-posta", form_adi, konu, dosyalar, toplama["id"] if toplama else None)
         if ok:
-            kayit.update(mesaj_durumu="E-POSTA HAZIRLANDI (Outlook'ta)", dosya_durumu="EKLENDİ",
-                         sonuc="DOĞRULANAMADI", aciklama="Outlook'ta Gönder'e basılması gerekir")
-            C.rapor_yaz(self.veri, [kayit])
-            mesaj(self, "E-posta Outlook'ta hazırlandı: alıcı, konu, metin ve dosya ekli.\n\nOutlook penceresinde "
-                        "kontrol edip Gönder düğmesine basın.")
+            k.update(mesaj_durumu="E-POSTA HAZIRLANDI (Outlook'ta)", dosya_durumu="EKLENDİ",
+                     sonuc="DOĞRULANAMADI", aciklama="Outlook'ta Gönder'e basılması gerekir")
+        elif acildi:
+            k.update(mesaj_durumu="E-POSTA AÇILDI (%s)" % C.EPOSTA_YOLU_ADI[yol], dosya_durumu="ELLE EKLENECEK",
+                     sonuc="DOĞRULANAMADI", aciklama="Dosyanın eklenip Gönder'e basılması gerekir")
         else:
-            try:
-                if wx.TheClipboard.Open():
-                    wx.TheClipboard.SetData(wx.TextDataObject(adres))
-                    wx.TheClipboard.Close()
-            except Exception:
-                pass
-            C.dosyayi_ac(os.path.dirname(dosyalar[0]))
-            mesaj(self, "Bu bilgisayarda Outlook ile e-posta hazırlanamadı (%s).\n\nKendi e-posta hesabınızdan "
-                        "(ör. MEB e-posta) yeni bir e-posta açın:\n- Alıcı: %s (adres panoya kopyalandı, yapıştırabilirsiniz)\n"
-                        "- Konu: %s\n- Ek: açılan klasördeki %s" % (
-                            aciklama, adres, konu, ", ".join("'%s'" % os.path.basename(d) for d in dosyalar)))
+            k.update(mesaj_durumu="E-POSTA ELLE YAZILACAK", dosya_durumu="ELLE EKLENECEK",
+                     sonuc="DOĞRULANAMADI", aciklama=aciklama or "E-posta programı açılamadı")
+        kayitlar.append(k)
+    try:
+        C.rapor_yaz(veri, kayitlar)
+    except Exception as e:
+        C.log_yaz("E-posta gönderim kaydı yazılamadı: %s" % e, "UYARI")
+    if ok:
+        mesaj(parent, "E-posta Outlook'ta hazırlandı.\nAlıcı: %s\nKonu, metin ve dosya ekli.\n\nOutlook penceresinde "
+                      "kontrol edip Gönder düğmesine basın. Birden çok hesabınız varsa 'Kimden' alanından "
+                      "göndermek istediğiniz hesabı seçebilirsiniz." % kime)
+        return
+    klasor = os.path.dirname(dosyalar[0])
+    C.dosyayi_ac(klasor)
+    ilk_yol = os.path.abspath(dosyalar[0])
+    if acildi:
+        panoya(ilk_yol)
+        m = ("%s yeni bir e-postayla açıldı. Alıcı (%s), konu ve metin hazır yazılı.\n\n"
+             "Size kalan iki adım:\n"
+             "1) E-postada 'Dosya ekle' (ataç) düğmesine basın. Açılan pencerede 'Dosya adı' kutusuna yapıştırın "
+             "(Ctrl+V) ve Enter'a basın. Dosyanın tam yolu panoya kopyalandı.\n"
+             "2) Gönder'e basın.\n\n" % (C.EPOSTA_YOLU_ADI[yol], kime))
+        if yol in ("gmail", "yahoo", "outlookcom"):
+            m += ("Tarayıcıda e-posta hesabınız açık değilse önce oturum açın; e-posta sonra hazır gelir.\n\n")
+    else:
+        panoya("; ".join(adresler))
+        m = ("Bu bilgisayarda kendiliğinden açılabilen bir e-posta programı bulunamadı. Kendi e-posta hesabınızdan "
+             "(Gmail, Yahoo, MEB e-posta...) şöyle gönderebilirsiniz:\n"
+             "1) Yeni bir e-posta açın. Alıcı kutusuna yapıştırın (Ctrl+V): alıcı adresi panoya kopyalandı.\n"
+             "2) Konuyu yazın (aşağıda). Aşağıdaki düğmelerle konuyu ve metni de kopyalayabilirsiniz.\n"
+             "3) 'Dosya ekle' (ataç) düğmesine basın; 'Dosya yolunu kopyala' düğmesiyle kopyaladığınız yolu "
+             "'Dosya adı' kutusuna yapıştırıp Enter'a basın.\n"
+             "4) Gönder'e basın.\n\n")
+    m += "Alıcı: %s\nKonu: %s\nEklenecek dosya:\n%s" % (
+        "; ".join("%s <%s>" % (a["ad"], a["adres"]) for a in alicilar), konu,
+        "\n".join(os.path.abspath(x) for x in dosyalar))
+    dugmeler = [("Alıcı adresini kopyala", lambda ev: panoya("; ".join(adresler)))]
+    for i, x in enumerate(dosyalar):
+        etiket = "Dosya yolunu kopyala" if len(dosyalar) == 1 else "%d. dosyanın yolunu kopyala" % (i + 1)
+        dugmeler.append((etiket, lambda ev, x=x: panoya(os.path.abspath(x))))
+    dugmeler += [("Konuyu kopyala", lambda ev: panoya(konu)), ("Metni kopyala", lambda ev: panoya(govde)),
+                 ("Klasörü aç", lambda ev: C.dosyayi_ac(klasor))]
+    modal(MetinDialog(parent, "E-postayı tamamlayın", m, dugmeler))
+
+
+class HataBildirDialog(wx.Dialog):
+    """Eksik ya da hata bildirimi: program yöneticisinin iletişim bilgileri ve hata kaydını gönderme."""
+
+    def __init__(self, parent, ana, aciklama=""):
+        super().__init__(parent, title="Hata ya da eksik bildir", size=(700, 600),
+                         style=wx.DEFAULT_DIALOG_STYLE | wx.RESIZE_BORDER)
+        self.ana = ana
+        s = wx.BoxSizer(wx.VERTICAL)
+        s.Add(wx.StaticText(self, label="Programda bir hata ya da eksik gördüyseniz program yöneticisine bildirin:"),
+              0, wx.ALL, 8)
+        self.bilgi = wx.TextCtrl(self, value=C.yonetici_bilgisi(), style=wx.TE_MULTILINE | wx.TE_READONLY,
+                                 size=(-1, 110))
+        s.Add(self.bilgi, 0, wx.EXPAND | wx.LEFT | wx.RIGHT, 8)
+        s.Add(wx.StaticText(self, label="Ne oldu? Hangi sayfada, hangi düğmeye bastığınızda ne oldu? Kısaca yazın:"),
+              0, wx.LEFT | wx.TOP, 8)
+        self.aciklama = wx.TextCtrl(self, value=aciklama, style=wx.TE_MULTILINE)
+        s.Add(self.aciklama, 1, wx.EXPAND | wx.ALL, 8)
+        self.log = wx.CheckBox(self, label="Hata kaydını (log) da gönder (sorunun bulunmasını kolaylaştırır)")
+        self.log.SetValue(True)
+        s.Add(self.log, 0, wx.LEFT, 8)
+        alt = wx.WrapSizer()
+        dugme(self, alt, "E-postayla gönder", self.eposta, "Hata raporu dosya olarak e-postaya eklenir")
+        dugme(self, alt, "WhatsApp'tan yaz", self.whatsapp, "Program yöneticisiyle WhatsApp sohbeti açılır")
+        dugme(self, alt, "İletişim bilgilerini kopyala", self.kopyala)
+        alt.Add(wx.Button(self, wx.ID_CANCEL, "Kapat"), 0, wx.ALL, 3)
+        s.Add(alt, 0, wx.ALL, 6)
+        self.SetSizer(s)
+        self.aciklama.SetFocus()
+
+    def kopyala(self, e):
+        if panoya(C.yonetici_bilgisi()):
+            mesaj(self, "İletişim bilgileri panoya kopyalandı.")
+
+    def _rapor(self):
+        try:
+            return C.hata_raporu_olustur(self.ana.veri, self.aciklama.GetValue(), self.log.GetValue())
+        except Exception as e:
+            hata(self, "Hata raporu hazırlanamadı: %s" % e)
+            return None
+
+    def eposta(self, e):
+        y = C.YONETICI
+        if not y["eposta"]:
+            return hata(self, "Program yöneticisinin e-posta adresi programda kayıtlı değil.")
+        rapor = self._rapor()
+        if not rapor:
+            return
+        okul = self.ana.veri.ayar("okul_adi") or ""
+        konu = "%s %s - hata bildirimi%s" % (C.PROGRAM_ADI, C.SURUM, (" (%s)" % okul) if okul else "")
+        govde = ("Merhaba,\n\n%s programında bir sorunla karşılaştım.\n\n%s\n\nHata raporu ektedir.\n\n%s\n%s"
+                 % (C.PROGRAM_ADI, self.aciklama.GetValue().strip() or "(Açıklama yazılmadı)",
+                    self.ana.veri.ayar("rehber_adi"), okul))
+        eposta_ile_gonder(self, self.ana, [rapor], konu, govde,
+                          ozel_alicilar=[{"ad": "%s (program yöneticisi)" % (y["ad"] or "Program yöneticisi"),
+                                          "adres": y["eposta"], "tur": "Kişi", "ram": False}])
+
+    def whatsapp(self, e):
+        tel = C.numara_temizle(C.YONETICI["telefon"])
+        if not tel:
+            return hata(self, "Program yöneticisinin telefonu programda kayıtlı değil.")
+        rapor = self._rapor()
+        if not rapor:
+            return
+        metin = "Merhaba, %s %s programında bir sorun: %s" % (
+            C.PROGRAM_ADI, C.SURUM, self.aciklama.GetValue().strip() or "(açıklama)")
+        from urllib.parse import quote
+        import webbrowser
+        if C.whatsapp_kurulu_mu():
+            webbrowser.open("whatsapp://send?phone=%s&text=%s" % (tel, quote(metin)))
+        else:
+            webbrowser.open("https://wa.me/%s?text=%s" % (tel, quote(metin)))
+        panoya(os.path.abspath(rapor))
+        C.dosyayi_ac(os.path.dirname(rapor))
+        mesaj(self, "WhatsApp'ta program yöneticisiyle sohbet açıldı, mesajınız yazılı. Göndermek için Enter'a basın.\n\n"
+                    "Hata raporunu da eklemek için: sohbette ataç (Ekle) düğmesine basıp 'Belge'yi seçin, 'Dosya adı' "
+                    "kutusuna yapıştırın (Ctrl+V) ve Enter'a basın. Raporun tam yolu panoya kopyalandı:\n%s" % rapor)
+
+
+class YoneticiBilgiDialog(wx.Dialog):
+    """Yalnız geliştirici (py) kipinde: program yöneticisinin iletişim bilgilerini girer; bilgiler Program
+    klasöründeki yonetici.json'a yazılır ve yayımlanınca herkesin programına gider."""
+
+    def __init__(self, parent):
+        super().__init__(parent, title="Program yöneticisi bilgileri")
+        s = wx.BoxSizer(wx.VERTICAL)
+        s.Add(wx.StaticText(self, label="Bu bilgiler 'Hata ya da eksik bildir' penceresinde herkese görünür."),
+              0, wx.ALL, 8)
+        self.alanlar = {}
+        for k, ad in C.YONETICI_ALANLARI:
+            self.alanlar[k] = etiketli(self, s, ad + ":", lambda k=k: wx.TextCtrl(self, value=C.YONETICI[k]),
+                                       genislik=340)
+        alt = wx.BoxSizer(wx.HORIZONTAL)
+        tamam = wx.Button(self, wx.ID_OK, "Kaydet")
+        tamam.Bind(wx.EVT_BUTTON, self._tamam)
+        alt.Add(tamam, 0, wx.ALL, 3)
+        alt.Add(wx.Button(self, wx.ID_CANCEL, "Vazgeç"), 0, wx.ALL, 3)
+        s.Add(alt, 0, wx.ALIGN_RIGHT | wx.ALL, 6)
+        self.SetSizerAndFit(s)
+        self.alanlar["ad"].SetFocus()
+
+    def _tamam(self, e):
+        ep = self.alanlar["eposta"].GetValue().strip()
+        if ep and not C.eposta_gecerli_mi(ep):
+            hata(self, "E-posta adresi hatalı görünüyor.")
+            return self.alanlar["eposta"].SetFocus()
+        try:
+            C.yonetici_kaydet({k: t.GetValue() for k, t in self.alanlar.items()})
+        except OSError as h:
+            return hata(self, "Kaydedilemedi: %s" % h)
+        mesaj(self, "Kaydedildi. Bir sonraki yayımla bütün kullanıcıların programına gider.")
+        if self.IsModal():
+            self.EndModal(wx.ID_OK)
+
+
+def hata_bildir(parent, ana, aciklama=""):
+    modal(HataBildirDialog(parent, ana, aciklama))
+
+
+def dosya_secip_eposta(parent, ana):
+    """Dosya menüsü: herhangi bir dosyayı (ya da dosyaları) e-postayla gönderir."""
+    with wx.FileDialog(parent, "E-postayla gönderilecek dosyaları seçin (birden çok seçebilirsiniz)",
+                       defaultDir=ana.veri.yollar.ciktilar, wildcard="Tüm dosyalar (*.*)|*.*",
+                       style=wx.FD_OPEN | wx.FD_FILE_MUST_EXIST | wx.FD_MULTIPLE) as fd:
+        if fd.ShowModal() != wx.ID_OK:
+            return
+        dosyalar = fd.GetPaths()
+    okul = ana.veri.ayar("okul_adi") or ""
+    konu = os.path.splitext(os.path.basename(dosyalar[0]))[0] if len(dosyalar) == 1 else "%s - Dosyalar" % (okul or "Okul")
+    govde = ("Merhaba,\n\nEkte gönderiyorum.\n\nİyi çalışmalar dilerim.\n\n%s\nRehber Öğretmen\n%s"
+             % (ana.veri.ayar("rehber_adi"), okul))
+    eposta_ile_gonder(parent, ana, dosyalar, konu, govde)
 
 
 # ================================================================
@@ -1816,14 +2693,14 @@ def _riba_devam(parent, ana, veri, sonuclar, toplama):
     if disarida:
         m += "\n\nDİKKAT, okul sonucuna katılmayan sınıflar:\n" + "\n".join(disarida)
     m += ("\n\nOrtalama ve sıra, resmi çizelgenin kendi formülleriyle Excel'de yeniden hesaplanır. Aşağıdaki "
-          "düğmelerle dosyayı açabilir ya da RAM'e e-postayla gönderebilirsiniz.")
+          "düğmelerle dosyayı açabilir ya da RAM'e veya başka bir kişi ya da kuruma e-postayla gönderebilirsiniz.")
     konu = "%s RİBA Okul Sonuç Çizelgesi %s" % (okul, C.egitim_yili())
     govde = ("Sayın Yetkili,\n\n%s %s eğitim öğretim yılı RİBA okul sonuç çizelgesi ektedir.\n\nBilgilerinize arz "
              "ederim.\n\n%s\nRehber Öğretmen\n%s" % (okul, C.egitim_yili(), veri.ayar("rehber_adi"), okul))
     modal(MetinDialog(parent, "RİBA okul sonuç çizelgesi", m, [
         ("Dosyayı aç", lambda ev: [C.dosyayi_ac(y) for y in olusan]),
         ("Klasörü aç", lambda ev: C.dosyayi_ac(os.path.dirname(olusan[0]))),
-        ("RAM'e e-postayla gönder", lambda ev: ana.toplama.rama_eposta(toplama, olusan, [], konu, govde)),
+        ("E-postayla gönder (RAM ya da başka yere)...", lambda ev: ana.toplama.rama_eposta(toplama, olusan, [], konu, govde)),
     ]))
 
 
@@ -2060,7 +2937,7 @@ class GecmisSayfasi(wx.Panel):
         s = wx.BoxSizer(wx.VERTICAL)
         ust = wx.BoxSizer(wx.HORIZONTAL)
         self.f_ogr = self._secim(ust, "Öğretmen:", ["Tümü"])
-        self.f_tur = self._secim(ust, "Mesaj türü:", ["Tümü", "Hatırlatma", "Form gönderimi"])
+        self.f_tur = self._secim(ust, "Mesaj türü:", ["Tümü", "Hatırlatma", "Form gönderimi", "Duyuru"])
         self.f_sonuc = self._secim(ust, "Sonuç:", ["Tümü", "Başarılı olanlar", "Sorunlu olanlar"])
         dugme(self, ust, "Raporu Excel'de aç", self.rapor)
         s.Add(ust, 0, wx.ALL, 4)
@@ -2176,7 +3053,7 @@ class YedekSayfasi(wx.Panel):
         bulut = C.bulut_klasorleri()
         yol = None
         if bulut:
-            secenekler = [os.path.join(b, "Okul Form Toplama Yedekleri") for b in bulut] + ["Başka bir klasör seç..."]
+            secenekler = [os.path.join(b, "Rehberlik İş Takip Yedekleri") for b in bulut] + ["Başka bir klasör seç..."]
             with wx.SingleChoiceDialog(self, "Bilgisayarınızda şu bulut klasörleri bulundu. Yedekler bu klasörlerde "
                                              "internete de kaydedilir.", "İkinci yedek yeri", secenekler) as sd:
                 if sd.ShowModal() != wx.ID_OK:
@@ -2260,7 +3137,7 @@ class YedekSayfasi(wx.Panel):
         mesaj(self, m) if ok else hata(self, m)
 
     def tasi(self, e):
-        ad = C.dosya_adi_temizle("Okul Form Toplama Taşıma - %s - %s.zip" % (
+        ad = C.dosya_adi_temizle("Rehberlik İş Takip Taşıma - %s - %s.zip" % (
             self.veri.ayar("okul_adi") or "okul", C.okunur_tarih()))
         with wx.FileDialog(self, "Taşıma dosyasını nereye kaydedeyim? (ör. flash bellek)", defaultFile=ad,
                            wildcard="Yedek (*.zip)|*.zip", style=wx.FD_SAVE | wx.FD_OVERWRITE_PROMPT) as fd:
@@ -2305,7 +3182,7 @@ class KilavuzDialog(wx.Dialog):
         self.metin.SetInsertionPoint(0)
 
     def pdf(self, e):
-        hedef = os.path.join(C.YOLLAR.ciktilar, "Okul Form Toplama Kullanım Kılavuzu.pdf")
+        hedef = os.path.join(C.YOLLAR.ciktilar, "Rehberlik İş Takip Kullanım Kılavuzu.pdf")
         try:
             kilavuz_pdf(hedef)
             C.dosyayi_ac(hedef)
@@ -2323,19 +3200,19 @@ def kilavuz_pdf(hedef):
     normal = ParagraphStyle("n", parent=st["Normal"], fontName=font, fontSize=10.5, leading=14)
     baslik = ParagraphStyle("b", parent=st["Heading2"], fontName=kalin, fontSize=13, spaceBefore=10)
     ana = ParagraphStyle("a", parent=st["Title"], fontName=kalin, fontSize=17)
-    parcalar = [Paragraph("Okul Form Toplama %s - Kullanım Kılavuzu" % C.SURUM, ana), Spacer(1, 8)]
+    parcalar = [Paragraph("Rehberlik İş Takip %s - Kullanım Kılavuzu" % C.SURUM, ana), Spacer(1, 8)]
     for b, m in KILAVUZ:
         parcalar.append(Paragraph(escape(b), baslik))
         for p in m.split("\n\n"):
             parcalar.append(Paragraph(escape(p).replace("\n", "<br/>"), normal))
             parcalar.append(Spacer(1, 5))
     SimpleDocTemplate(hedef, pagesize=A4, leftMargin=50, rightMargin=50, topMargin=45, bottomMargin=45,
-                      title="Okul Form Toplama Kullanım Kılavuzu").build(parcalar)
+                      title="Rehberlik İş Takip Kullanım Kılavuzu").build(parcalar)
     return hedef
 
 
 HOSGELDIN = """\
-Okul Form Toplama programına hoş geldiniz.
+Rehberlik İş Takip programına hoş geldiniz.
 
 Programı kullanmaya başlamak için şu adımları bir kez yapın:
 
@@ -2345,6 +3222,8 @@ Programı kullanmaya başlamak için şu adımları bir kez yapın:
 
 3) Form Kütüphanesi sayfasında "ÖRGM formlarını indir" düğmesine basın.
 
+Program her açıldığında önce Yaklaşan İşler sayfası görünür: RAM'in takvimi, kendi eklediğiniz işler ve süren işleriniz tarih sırasıyla burada durur. Bu sayfadaki "Yıllık planı yükle" düğmesiyle okulunuzun yıllık rehberlik planını (Excel) yüklerseniz plandaki çalışmalar da takvime gelir. Öğretmenlerden form, plan, rapor isteme ya da etkinlik uygulatma işlerini İş Takibi sayfasında "Yeni iş" ile başlatırsınız.
+
 ÖNEMLİ: Öğretmenlere WhatsApp mesajı gönderebilmek için bu bilgisayarda WhatsApp masaüstü uygulaması kurulu ve oturumu açık olmalıdır. Microsoft Store'dan "WhatsApp" uygulamasını kurup telefonunuzdaki WhatsApp ile QR kodunu okutarak oturum açabilirsiniz.
 
 Ayrıntılı bilgi için istediğiniz zaman F1 tuşuna basarak Kullanım Kılavuzu'nu açabilirsiniz.
@@ -2352,15 +3231,294 @@ Ayrıntılı bilgi için istediğiniz zaman F1 tuşuna basarak Kullanım Kılavu
 
 
 # ================================================================
+# HATIRLATMALAR (bildirim alanı, hatırlatma penceresi, ayarlar)
+# ================================================================
+class HatirlatmaDialog(wx.Dialog):
+    """Görülmemiş hatırlatmalar. 'Gördüm' denen hatırlatma bir daha gösterilmez (işin bir sonraki
+    hatırlatma zamanı gelirse yenisi çıkar)."""
+
+    def __init__(self, parent, ana):
+        super().__init__(parent, title="Hatırlatmalar - %s" % C.PROGRAM_ADI, size=(900, 520),
+                         style=wx.DEFAULT_DIALOG_STYLE | wx.RESIZE_BORDER | wx.STAY_ON_TOP)
+        self.ana = ana
+        self.veri = ana.veri
+        self.liste_h = []
+        s = wx.BoxSizer(wx.VERTICAL)
+        self.ozet = wx.StaticText(self, label="")
+        s.Add(self.ozet, 0, wx.ALL, 8)
+        self.liste = liste_olustur(self, [("İş", 400), ("Durum", 190), ("Son tarih", 160), ("Kaynak", 110)])
+        self.liste.Bind(wx.EVT_LIST_ITEM_ACTIVATED, self.ise_git)
+        s.Add(self.liste, 1, wx.EXPAND | wx.ALL, 8)
+        d = wx.WrapSizer()
+        dugme(self, d, "Gördüm", self.gordum, "Seçili hatırlatmaları görüldü sayar")
+        dugme(self, d, "Hepsini gördüm", self.hepsi)
+        dugme(self, d, "Tamamlandı olarak işaretle", self.tamamlandi,
+              "Takvim kaydını tamamlandı yapar; o iş bir daha hatırlatılmaz")
+        dugme(self, d, "İşe git", self.ise_git, "Enter")
+        dugme(self, d, "Hatırlatma ayarları", lambda e: self.ana.hatirlatma_ayarlari())
+        kapat = wx.Button(self, wx.ID_CANCEL, "Kapat")
+        d.Add(kapat, 0, wx.ALL, 3)
+        s.Add(d, 0, wx.ALL, 4)
+        self.SetSizer(s)
+        self.yenile()
+        self.liste.SetFocus()
+
+    def yenile(self):
+        self.liste_h = H.bekleyenler(self.veri)[0]
+        satir_doldur(self.liste, [(h["ad"], h["neden"], C.okunur_tarih(h["tarih"], saatli=False),
+                                   YaklasanSayfasi.KAYNAK_ADI.get(h["satir"]["kaynak"], h["satir"]["kaynak"]))
+                                  for h in self.liste_h])
+        for i, h in enumerate(self.liste_h):
+            self.liste.SetItemBackgroundColour(i, RENK_GECIKTI if h["kalan"] < 0 else RENK_BEKLIYOR)
+        self.ozet.SetLabel("%d hatırlatma görülmeyi bekliyor." % len(self.liste_h) if self.liste_h
+                           else "Bekleyen hatırlatma yok.")
+        if self.liste_h:
+            self.liste.Select(0)
+            self.liste.Focus(0)
+
+    def _secili(self):
+        idx = secili_indeksler(self.liste)
+        if not idx:
+            hata(self, "Önce listeden bir hatırlatma seçin.")
+        return [self.liste_h[i] for i in idx]
+
+    def gordum(self, e):
+        secili = self._secili()
+        if secili:
+            H.goruldu_isaretle(self.veri, [h["anahtar"] for h in secili])
+            self._sonra()
+
+    def hepsi(self, e):
+        H.goruldu_isaretle(self.veri, [h["anahtar"] for h in self.liste_h])
+        self._sonra()
+
+    def tamamlandi(self, e):
+        secili = self._secili()
+        if not secili:
+            return
+        is_var = False
+        for h in secili:
+            if h["satir"]["tur"] == "takvim":
+                self.veri.takvim_tamam(h["satir"]["id"], True)
+            else:
+                is_var = True
+            H.goruldu_isaretle(self.veri, [h["anahtar"]])
+        if is_var:
+            mesaj(self, "İş Takibi'ndeki işler şubeler tamamladıkça kendiliğinden kapanır. Bu hatırlatma görüldü "
+                        "sayıldı; işin durumunu İş Takibi sayfasında güncelleyebilirsiniz.")
+        self._sonra()
+
+    def ise_git(self, e):
+        secili = self._secili()
+        if not secili:
+            return
+        h = secili[0]
+        H.goruldu_isaretle(self.veri, [h["anahtar"]])
+        self.ana.goster()
+        r = h["satir"]
+        if r["toplama_id"]:
+            self.ana.ise_git(r["toplama_id"])
+        else:
+            self.ana.nb.SetSelection(self.ana.nb.FindPage(self.ana.yaklasan))
+            self.ana.yaklasan.secili_yap(r["tur"], r["id"])
+        self.EndModal(wx.ID_OK)
+
+    def _sonra(self):
+        self.yenile()
+        self.ana.hatirlatma_durumu()
+        if not self.liste_h:
+            self.EndModal(wx.ID_OK)
+
+
+class HatirlatmaAyarDialog(wx.Dialog):
+    def __init__(self, parent, ana):
+        super().__init__(parent, title="Hatırlatma ayarları", size=(620, 720),
+                         style=wx.DEFAULT_DIALOG_STYLE | wx.RESIZE_BORDER)
+        self.ana = ana
+        self.veri = ana.veri
+        ay = H.ayarlar(self.veri)
+        s = wx.BoxSizer(wx.VERTICAL)
+        self.acik = wx.CheckBox(self, label="Yaklaşan işleri bana hatırlat")
+        self.acik.SetValue(ay["acik"])
+        s.Add(self.acik, 0, wx.ALL, 8)
+        s.Add(wx.StaticText(self, label="Ne zaman hatırlatılsın? (birden çok seçebilirsiniz)"), 0, wx.LEFT | wx.TOP, 8)
+        self.gunler = wx.CheckListBox(self, choices=[ad for _, ad in H.GUN_SECENEKLERI])
+        for i, (g, _) in enumerate(H.GUN_SECENEKLERI):
+            self.gunler.Check(i, g in ay["gunler"])
+        s.Add(self.gunler, 0, wx.EXPAND | wx.ALL, 8)
+        saatler = ["%02d:%02d" % (h, m) for h in range(6, 23) for m in (0, 15, 30, 45)]
+        self.saat = etiketli(self, s, "Günün hangi saatinde:", lambda: wx.Choice(self, choices=saatler))
+        mevcut = ay["saat"].strftime("%H:%M")
+        if mevcut not in saatler:
+            saatler.append(mevcut)
+            self.saat.Append(mevcut)
+        self.saat.SetStringSelection(mevcut)
+        self.gecikmis = wx.CheckBox(self, label="Tarihi geçen işleri, tamamlandı işaretleyene kadar her gün hatırlat")
+        self.gecikmis.SetValue(ay["gecikmis"])
+        s.Add(self.gecikmis, 0, wx.ALL, 8)
+        s.Add(wx.StaticText(self, label="Hangi işler hatırlatılsın?"), 0, wx.LEFT | wx.TOP, 8)
+        self.kaynaklar = wx.CheckListBox(self, choices=[ad for _, ad in H.KAYNAK_SECENEKLERI])
+        for i, (k, _) in enumerate(H.KAYNAK_SECENEKLERI):
+            self.kaynaklar.Check(i, k in ay["kaynaklar"])
+        s.Add(self.kaynaklar, 0, wx.EXPAND | wx.ALL, 8)
+        self.oto = wx.CheckBox(self, label="Windows açılınca programı bildirim alanında başlat")
+        self.oto.SetValue(ay["oto_baslat"])
+        s.Add(self.oto, 0, wx.LEFT | wx.RIGHT | wx.TOP, 8)
+        self.tepsi = wx.CheckBox(self, label="Pencere kapatılınca bildirim alanında çalışmaya devam et "
+                                             "(kapalıyken hatırlatma yapılamaz)")
+        self.tepsi.SetValue(ay["tepside_calis"])
+        s.Add(self.tepsi, 0, wx.ALL, 8)
+        self.wa = wx.CheckBox(self, label="Hatırlatmayı ayrıca kendi telefonuma WhatsApp mesajı olarak gönder")
+        self.wa.SetValue(ay["whatsapp"])
+        s.Add(self.wa, 0, wx.LEFT | wx.RIGHT | wx.TOP, 8)
+        self.tel = etiketli(self, s, "Cep telefonum:", lambda: wx.TextCtrl(self), genislik=200)
+        self.tel.SetValue(ay["whatsapp_tel"])
+        st = wx.StaticText(self, label="WhatsApp mesajı yalnızca bilgisayarı birkaç dakikadır kullanmıyorsanız "
+                                       "gönderilir; çünkü gönderim sırasında program fareyi ve klavyeyi kullanır.")
+        st.Wrap(560)
+        s.Add(st, 0, wx.ALL, 8)
+        d = wx.BoxSizer(wx.HORIZONTAL)
+        dugme(self, d, "Deneme bildirimi göster", self.deneme)
+        s.Add(d, 0, wx.LEFT, 4)
+        s.Add(self.CreateButtonSizer(wx.OK | wx.CANCEL), 0, wx.EXPAND | wx.ALL, 8)
+        self.SetSizer(s)
+        self.Bind(wx.EVT_BUTTON, self.tamam, id=wx.ID_OK)
+        self.acik.SetFocus()
+
+    def deneme(self, e):
+        wx.BeginBusyCursor()
+        try:
+            tamam, aciklama = H.windows_bildirimi("Rehberlik İş Takip - deneme",
+                                                  ["Hatırlatmalar bu biçimde gelecek."], hatirlatma=False)
+        finally:
+            wx.EndBusyCursor()
+        if tamam:
+            mesaj(self, "Deneme bildirimi gönderildi. Ekranın sağ altında görmediyseniz Windows'un 'Rahatsız etmeyin' "
+                        "(Odak yardımı) modunun kapalı olduğunu ve Ayarlar > Sistem > Bildirimler bölümünde "
+                        "'Rehberlik İş Takip' bildirimlerinin açık olduğunu kontrol edin.")
+        else:
+            hata(self, aciklama)
+
+    def tamam(self, e):
+        if self.wa.GetValue() and not C.numara_temizle(self.tel.GetValue()):
+            return hata(self, "WhatsApp hatırlatması için geçerli bir cep telefonu yazın.")
+        if self.acik.GetValue() and not self.gunler.GetCheckedItems():
+            return hata(self, "En az bir hatırlatma zamanı seçin.")
+        e.Skip()
+
+    def kaydet(self):
+        v = self.veri
+        v.ayar_yaz("hat_acik", "1" if self.acik.GetValue() else "0")
+        v.ayar_yaz("hat_gunler", ",".join(str(H.GUN_SECENEKLERI[i][0]) for i in self.gunler.GetCheckedItems()))
+        v.ayar_yaz("hat_saat", self.saat.GetStringSelection())
+        v.ayar_yaz("hat_gecikmis", "1" if self.gecikmis.GetValue() else "0")
+        v.ayar_yaz("hat_kaynaklar", ",".join(H.KAYNAK_SECENEKLERI[i][0] for i in self.kaynaklar.GetCheckedItems()))
+        v.ayar_yaz("oto_baslat", "1" if self.oto.GetValue() else "0")
+        v.ayar_yaz("tepside_calis", "1" if self.tepsi.GetValue() else "0")
+        v.ayar_yaz("hat_whatsapp", "1" if self.wa.GetValue() else "0")
+        v.ayar_yaz("hat_whatsapp_tel", self.tel.GetValue().strip())
+
+
+class Tepsi(wx.adv.TaskBarIcon):
+    """Bildirim alanındaki (saatin yanındaki) simge."""
+
+    def __init__(self, ana):
+        super().__init__()
+        self.ana = ana
+        self.ikon = wx.ArtProvider.GetIcon(wx.ART_INFORMATION, wx.ART_OTHER, (16, 16))
+        if getattr(sys, "frozen", False):
+            try:
+                ik = wx.Icon(sys.executable, wx.BITMAP_TYPE_ICO)
+                if ik.IsOk():
+                    self.ikon = ik
+            except Exception:
+                pass
+        self.ipucu(C.PROGRAM_ADI)
+        self.Bind(wx.adv.EVT_TASKBAR_LEFT_DCLICK, lambda e: self.ana.goster())
+        self.Bind(wx.adv.EVT_TASKBAR_LEFT_UP, lambda e: self.ana.goster())
+
+    def ipucu(self, metin):
+        self.SetIcon(self.ikon, metin)
+
+    def CreatePopupMenu(self):
+        m = wx.Menu()
+        a = m.Append(wx.ID_ANY, "Programı aç")
+        h = m.Append(wx.ID_ANY, "Hatırlatmalar")
+        y = m.Append(wx.ID_ANY, "Hatırlatma ayarları...")
+        m.AppendSeparator()
+        c = m.Append(wx.ID_ANY, "Çıkış (hatırlatmalar durur)")
+        self.Bind(wx.EVT_MENU, lambda e: self.ana.goster(), a)
+        self.Bind(wx.EVT_MENU, lambda e: self.ana.hatirlatmalari_goster(), h)
+        self.Bind(wx.EVT_MENU, lambda e: (self.ana.goster(), self.ana.hatirlatma_ayarlari()), y)
+        self.Bind(wx.EVT_MENU, lambda e: self.ana.cikis(), c)
+        return m
+
+
+def istek_dosyasi():
+    taban = os.environ.get("APPDATA") or os.path.join(os.path.expanduser("~"), ".config")
+    return os.path.join(taban, "RehberlikIsTakip", "istek.txt")
+
+
+def istek_yaz(komut):
+    """Açık olan programa istek bırakır (ikinci kez açılınca ya da bildirim düğmesine basılınca)."""
+    try:
+        os.makedirs(os.path.dirname(istek_dosyasi()), exist_ok=True)
+        with open(istek_dosyasi(), "a", encoding="utf-8") as f:
+            f.write(komut + "\n")
+    except OSError:
+        pass
+
+
+def istekleri_al():
+    yol = istek_dosyasi()
+    if not os.path.exists(yol):
+        return []
+    try:
+        with open(yol, encoding="utf-8") as f:
+            satirlar = [x.strip() for x in f if x.strip()]
+        os.remove(yol)
+        return satirlar
+    except OSError:
+        return []
+
+
+def protokol_komutu(argv):
+    """'--protokol rehberlikistakip:gordum' -> 'gordum'; '--arkaplan' -> 'arkaplan'; yoksa 'ac'."""
+    if "--protokol" in argv:
+        i = argv.index("--protokol")
+        deger = argv[i + 1] if i + 1 < len(argv) else ""
+        deger = deger.split(":", 1)[-1].strip("/ ")
+        return deger or "ac"
+    if "--arkaplan" in argv:
+        return "arkaplan"
+    return "ac"
+
+
+# ================================================================
 # ANA PENCERE
 # ================================================================
 class AnaPencere(wx.Frame):
-    def __init__(self):
+    def __init__(self, komut="ac"):
         super().__init__(None, title=C.PROGRAM_ADI, size=(1180, 780))
         C.YOLLAR.hazirla()
         self.veri = C.Veri(C.YOLLAR)
+        self.komut = komut
+        self.tepsi = None
+        self._acilis_yapildi = False
+        self._cikis = False
+        H.hazirla(self.veri)
+        try:
+            H.temizle(self.veri)
+            H.bildirim_kaydi()
+            H.acilista_baslat(H.ayarlar(self.veri)["oto_baslat"])  # exe taşınırsa yolu da günceller
+        except Exception as e:
+            C.log_yaz("Hatırlatma hazırlığı: %s" % e, "UYARI")
         GN.eski_kopyayi_temizle()
         GN.veri_uygula(C.YOLLAR)  # önceden indirilmiş küçük veri güncellemesi (RİBA bağlantıları vb.)
+        try:
+            C.ram_takvimini_uygula(self.veri)  # RAM'in gönderdiği takvim (Yaklaşan İşler)
+        except Exception as e:
+            C.log_yaz("RAM takvimi işlenemedi: %s" % e, "UYARI")
         self.yedekleyici = C.Yedekleyici(self.veri)
         self._program_formu_hazirla()
         self.CreateStatusBar()
@@ -2371,9 +3529,11 @@ class AnaPencere(wx.Frame):
         self.okul = OkulSayfasi(self.nb, self)
         self.formlar = FormSayfasi(self.nb, self)
         self.toplama = ToplamaSayfasi(self.nb, self)
+        self.yaklasan = YaklasanSayfasi(self.nb, self)
         self.gecmis = GecmisSayfasi(self.nb, self)
         self.yedek = YedekSayfasi(self.nb, self)
-        for sayfa, ad in ((self.toplama, "Form Toplama"), (self.formlar, "Form Kütüphanesi"),
+        for sayfa, ad in ((self.yaklasan, "Yaklaşan İşler"), (self.toplama, "İş Takibi"),
+                          (self.formlar, "Form Kütüphanesi"),
                           (self.okul, "Okul Bilgileri"), (self.gecmis, "Gönderim Geçmişi"),
                           (self.yedek, "Yedekleme")):
             self.nb.AddPage(sayfa, ad)
@@ -2385,10 +3545,23 @@ class AnaPencere(wx.Frame):
         self.zamanlayici = wx.Timer(self)
         self.Bind(wx.EVT_TIMER, self.saatlik, self.zamanlayici)
         self.zamanlayici.Start(60 * 60 * 1000)
+        self.hat_zaman = wx.Timer(self)
+        self.Bind(wx.EVT_TIMER, self.hatirlatma_denetle, self.hat_zaman)
+        self.hat_zaman.Start(60 * 1000)
+        self.istek_zaman = wx.Timer(self)
+        self.Bind(wx.EVT_TIMER, self.istek_denetle, self.istek_zaman)
+        self.istek_zaman.Start(1500)
+        if H.ayarlar(self.veri)["tepside_calis"] or komut == "arkaplan":
+            self.tepsi_olustur()
         self.Centre()
         if wx.Display().GetClientArea().GetWidth() < 1300:
             self.Maximize()
-        wx.CallLater(600, self.acilis)
+        if komut not in ("arkaplan", "gordum"):
+            wx.CallLater(600, self.acilis_bir_kez)
+        elif self.veri.ayar("son_guncelleme_denetimi") != datetime.date.today().isoformat():
+            # Arka planda başlarken de günde bir kez güncelleme ve RAM takvimi denetlenir
+            wx.CallLater(90 * 1000, lambda: self.guncelleme_denetle(sessiz=True))
+        wx.CallLater(5000, self.hatirlatma_denetle)
 
     def _program_formu_hazirla(self):
         if not self.veri.tek("SELECT id FROM formlar WHERE veri_turu='risk_program'"):
@@ -2410,19 +3583,31 @@ class AnaPencere(wx.Frame):
         rg = dosya.Append(wx.ID_ANY, "RİBA: &Google Forms yanıtlarını al...")
         rs = dosya.Append(wx.ID_ANY, "RİBA Google &Form şablonları...")
         dosya.AppendSeparator()
-        cik = dosya.Append(wx.ID_EXIT, "Çı&kış")
+        yp = dosya.Append(wx.ID_ANY, "Yıllık rehberlik &planını yükle (takvime aktar)...")
+        dosya.AppendSeparator()
+        ep = dosya.Append(wx.ID_ANY, "Bir dosyayı &e-postayla gönder (kişi ya da kurum)...")
+        dosya.AppendSeparator()
+        hm = dosya.Append(wx.ID_ANY, "&Hatırlatmalar...")
+        ha = dosya.Append(wx.ID_ANY, "Hatırlatma &ayarları...")
+        self.Bind(wx.EVT_MENU, lambda e: self.hatirlatmalari_goster(), hm)
+        self.Bind(wx.EVT_MENU, lambda e: self.hatirlatma_ayarlari(), ha)
+        dosya.AppendSeparator()
+        cik = dosya.Append(wx.ID_EXIT, "Çı&kış (hatırlatmalar durur)")
         yardim = wx.Menu()
         kl = yardim.Append(wx.ID_HELP, "&Kullanım kılavuzu\tF1")
         hg = yardim.Append(wx.ID_ANY, "&Başlangıç adımları")
         wa = yardim.Append(wx.ID_ANY, "&WhatsApp hazırlığı")
         log = yardim.Append(wx.ID_ANY, "&Hata kayıtlarını (log) aç")
         vk = yardim.Append(wx.ID_ANY, "Programın &klasörünü aç")
+        hb = yardim.Append(wx.ID_ANY, "&Hata ya da eksik bildir (program yöneticisine)...")
         gd = yardim.Append(wx.ID_ANY, "&Güncellemeleri denetle")
         yn = yardim.Append(wx.ID_ANY, "&Yenilikler (sürüm notları)")
         ya = None
         if YA.kullanilabilir_mi():
             yardim.AppendSeparator()
             ya = yardim.Append(wx.ID_ANY, "GitHub'a &yükle (yeni sürüm yayımla)...")
+            yb = yardim.Append(wx.ID_ANY, "Program &yöneticisi bilgileri...")
+            self.Bind(wx.EVT_MENU, lambda e: modal(YoneticiBilgiDialog(self)), yb)
         hk = yardim.Append(wx.ID_ABOUT, "&Hakkında")
         mb.Append(dosya, "&Dosya")
         mb.Append(yardim, "&Yardım")
@@ -2431,18 +3616,21 @@ class AnaPencere(wx.Frame):
         self.Bind(wx.EVT_MENU, lambda e: riba_dosya_secerek(self, self), rb)
         self.Bind(wx.EVT_MENU, lambda e: riba_google_al(self, self), rg)
         self.Bind(wx.EVT_MENU, lambda e: modal(GoogleSablonDialog(self)), rs)
-        self.Bind(wx.EVT_MENU, lambda e: self.Close(), cik)
+        self.Bind(wx.EVT_MENU, lambda e: plan_yukle(self, self), yp)
+        self.Bind(wx.EVT_MENU, lambda e: dosya_secip_eposta(self, self), ep)
+        self.Bind(wx.EVT_MENU, lambda e: self.cikis(), cik)
         self.Bind(wx.EVT_MENU, self.kilavuz, kl)
         self.Bind(wx.EVT_MENU, lambda e: modal(MetinDialog(self, "Başlangıç adımları", HOSGELDIN)), hg)
         self.Bind(wx.EVT_MENU, lambda e: modal(MetinDialog(self, "WhatsApp hazırlığı", KILAVUZ[4][1])), wa)
         self.Bind(wx.EVT_MENU, lambda e: os.path.exists(C.YOLLAR.log) and C.dosyayi_ac(C.YOLLAR.log), log)
         self.Bind(wx.EVT_MENU, lambda e: C.dosyayi_ac(C.YOLLAR.kok), vk)
+        self.Bind(wx.EVT_MENU, lambda e: hata_bildir(self, self), hb)
         self.Bind(wx.EVT_MENU, lambda e: self.guncelleme_denetle(sessiz=False), gd)
         self.Bind(wx.EVT_MENU, self.yenilikler, yn)
         if ya is not None:
             self.Bind(wx.EVT_MENU, self.github_yukle, ya)
-        self.Bind(wx.EVT_MENU, lambda e: mesaj(self, "%s %s\n\nOkul rehber öğretmenleri için form toplama, teslim "
-                                                     "takibi ve WhatsApp hatırlatma programı.\n\nÇubuk Rehberlik ve "
+        self.Bind(wx.EVT_MENU, lambda e: mesaj(self, "%s %s\n\nOkul rehber öğretmenleri için form, plan ve rapor "
+                                                     "toplama, etkinlik takibi, iş takvimi ve WhatsApp hatırlatma programı.\n\nÇubuk Rehberlik ve "
                                                      "Araştırma Merkezi" % (C.PROGRAM_ADI, C.SURUM), "Hakkında"), hk)
         tablo = wx.AcceleratorTable([(wx.ACCEL_NORMAL, wx.WXK_F1, wx.ID_HELP),
                                      (wx.ACCEL_NORMAL, wx.WXK_F5, wx.ID_REFRESH)])
@@ -2462,7 +3650,7 @@ class AnaPencere(wx.Frame):
             if not ilk:
                 metin = yenilikler_metni(onceki or None)
                 if metin:
-                    modal(MetinDialog(self, "Yenilikler - Okul Form Toplama %s" % C.SURUM,
+                    modal(MetinDialog(self, "Yenilikler - Rehberlik İş Takip %s" % C.SURUM,
                                       "Program güncellendi. Bu sürümde neler değişti:\n\n" + metin))
         if ilk:
             self.veri.ayar_yaz("ilk_acilis", C.simdi_iso())
@@ -2471,13 +3659,15 @@ class AnaPencere(wx.Frame):
                                                                "oluşturulsun mu?", "Masaüstü kısayolu"):
                 if not C.masaustu_kisayolu_olustur():
                     hata(self, "Kısayol oluşturulamadı. Programı exe dosyasına çift tıklayarak açabilirsiniz.")
-            self.nb.SetSelection(2)
+            self.nb.SetSelection(self.nb.FindPage(self.okul))
         else:
             uyari = self.yedekleyici.ikinci_yer_uyarisi()
             if uyari:
                 hata(self, uyari)
         if self.yedekleyici.gun_yedegi_gerekli_mi():
             self.otomatik_yedek("günlük")
+        if not ilk:
+            self.durum(self.yaklasan.ozet_metni())
         # Günde bir kez, sessizce güncelleme denetimi
         if self.veri.ayar("son_guncelleme_denetimi") != datetime.date.today().isoformat():
             wx.CallLater(4000, lambda: self.guncelleme_denetle(sessiz=True))
@@ -2486,7 +3676,7 @@ class AnaPencere(wx.Frame):
 
     def yenilikler(self, e=None):
         from oft_kilavuz import yenilikler_metni
-        modal(MetinDialog(self, "Yenilikler - Okul Form Toplama %s" % C.SURUM, yenilikler_metni()))
+        modal(MetinDialog(self, "Yenilikler - Rehberlik İş Takip %s" % C.SURUM, yenilikler_metni()))
 
     # ------------------------------------------------------------ ÖRGM formlarının güncelliği
     def form_denetle(self, sessiz=True):
@@ -2560,9 +3750,9 @@ class AnaPencere(wx.Frame):
         idler = {d["form"]["id"] for d in degisen}
         suren = [t for t in self.veri.toplamalar(kapali_da=False) if t.get("form_id") in idler]
         if suren:
-            satirlar.append("DİKKAT: Değişen formlarla süren toplamalar var:")
+            satirlar.append("DİKKAT: Değişen formlarla süren işler var:")
             satirlar += ["- %s (%s)" % (t["ad"], t["form_adi"]) for t in suren]
-            satirlar.append("Formun yeni hâlini indirdikten sonra Form Toplama sayfasında 'Formu WhatsApp'tan gönder' "
+            satirlar.append("Formun yeni hâlini indirdikten sonra İş Takibi sayfasında 'Formu WhatsApp'tan gönder' "
                             "ile öğretmenlere yeni hâlini gönderebilirsiniz.\n")
         satirlar.append("Yeni hâller indirilince eski hâller 'Silinen Formlar' klasöründe saklanır; isterseniz geri "
                         "alabilirsiniz. Bir formun dosyasını kendiniz düzenlediyseniz, düzenlediğiniz hâl de orada kalır.")
@@ -2713,6 +3903,14 @@ class AnaPencere(wx.Frame):
         if veri_degisen:
             GN.veri_uygula(C.YOLLAR)
             C.log_yaz("Veri güncellemesi alındı: %s" % ", ".join(veri_degisen))
+            if "takvim" in veri_degisen:
+                try:
+                    n = C.ram_takvimini_uygula(self.veri)
+                    self.yaklasan.yenile()
+                    if n:
+                        self.durum("RAM takviminden %d yeni iş Yaklaşan İşler sayfasına eklendi." % n)
+                except Exception as e:
+                    C.log_yaz("RAM takvimi işlenemedi: %s" % e, "UYARI")
         if hata_ is not None:
             C.log_yaz("Güncelleme denetlenemedi: %s" % hata_, "UYARI")
             if not sessiz:
@@ -2812,12 +4010,176 @@ class AnaPencere(wx.Frame):
         e.Skip()
 
     def tum_yenile(self):
-        for sayfa in (self.okul, self.formlar, self.toplama, self.gecmis, self.yedek):
+        for sayfa in (self.yaklasan, self.okul, self.formlar, self.toplama, self.gecmis, self.yedek):
             try:
                 sayfa.yenile()
             except Exception:
                 C.log_yaz(traceback.format_exc(), "HATA")
         self.baslik_guncelle()
+
+    # ------------------------------------------------------------ bildirim alanı ve hatırlatmalar
+    def tepsi_olustur(self):
+        if self.tepsi is None:
+            try:
+                self.tepsi = Tepsi(self)
+            except Exception as e:
+                C.log_yaz("Bildirim alanı simgesi oluşturulamadı: %s" % e, "UYARI")
+                self.tepsi = None
+
+    def goster(self):
+        if self.IsIconized():
+            self.Iconize(False)
+        self.Show()
+        self.Raise()
+        if not self._acilis_yapildi:
+            wx.CallLater(300, self.acilis_bir_kez)
+
+    def acilis_bir_kez(self):
+        if self._acilis_yapildi:
+            return
+        self._acilis_yapildi = True
+        self.acilis()
+        bekleyen = H.bekleyenler(self.veri)[0]
+        if bekleyen and self.IsShown():
+            wx.CallLater(1500, self.hatirlatmalari_goster)
+
+    def cikis(self):
+        """Programı tamamen kapatır (hatırlatmalar durur)."""
+        self._cikis = True
+        self.Close()
+
+    def hatirlatma_durumu(self):
+        n = len(H.bekleyenler(self.veri)[0])
+        metin = "%s - %s" % (C.PROGRAM_ADI, ("%d bekleyen hatırlatma" % n) if n else "bekleyen hatırlatma yok")
+        if self.tepsi is not None:
+            self.tepsi.ipucu(metin)
+        return n
+
+    def hatirlatmalari_goster(self):
+        if getattr(self, "_hat_dialog", False):
+            return
+        self.goster()
+        self._hat_dialog = True
+        try:
+            with HatirlatmaDialog(self, self) as d:
+                d.ShowModal()
+        finally:
+            self._hat_dialog = False
+        self.hatirlatma_durumu()
+        self.yaklasan.yenile()
+
+    def hatirlatma_ayarlari(self):
+        with HatirlatmaAyarDialog(self, self) as d:
+            if d.ShowModal() != wx.ID_OK:
+                return
+            d.kaydet()
+        ay = H.ayarlar(self.veri)
+        if not H.acilista_baslat(ay["oto_baslat"]) and ay["oto_baslat"] and H.windows_mu() \
+                and getattr(sys, "frozen", False):
+            hata(self, "Windows açılışına eklenemedi. Ayrıntı hata kayıtlarında.")
+        if ay["tepside_calis"]:
+            self.tepsi_olustur()
+        self.hatirlatma_denetle()
+        self.durum("Hatırlatma ayarları kaydedildi.")
+
+    def hatirlatma_denetle(self, e=None):
+        """Dakikada bir: vadesi gelen hatırlatmaları Windows bildirimiyle gösterir."""
+        if getattr(self, "_kapaniyor", False) or getattr(self, "_bildirim_suruyor", False):
+            return
+        try:
+            bekleyen, yeni, tekrar = H.bekleyenler(self.veri)
+        except Exception as ex:
+            C.log_yaz("Hatırlatma denetlenemedi: %s" % ex, "HATA")
+            return
+        self.hatirlatma_durumu()
+        if bekleyen:
+            self.whatsapp_hatirlat(bekleyen)
+        gosterilecek = yeni + [h for h in tekrar if h not in yeni]
+        if not gosterilecek or getattr(self, "_hat_dialog", False):
+            return
+        baslik = ("Hatırlatma: %s" % bekleyen[0]["neden"]) if len(bekleyen) == 1 else \
+            ("%d iş hatırlatması" % len(bekleyen))
+        satirlar = H.ozet_metni(bekleyen) if len(bekleyen) > 1 else [bekleyen[0]["ad"]]
+        self._bildirim_suruyor = True
+
+        def is_():
+            try:
+                tamam, aciklama = H.windows_bildirimi(baslik, satirlar)
+            except Exception as ex:
+                tamam, aciklama = False, str(ex)
+            wx.CallAfter(self._bildirim_sonucu, tamam, aciklama, baslik, satirlar, gosterilecek)
+        threading.Thread(target=is_, daemon=True).start()
+
+    def _bildirim_sonucu(self, tamam, aciklama, baslik, satirlar, gosterilecek):
+        self._bildirim_suruyor = False
+        if getattr(self, "_kapaniyor", False):
+            return
+        H.gosterildi_isaretle(self.veri, gosterilecek)
+        if tamam:
+            return
+        C.log_yaz("Windows bildirimi yerine yedek yol kullanıldı: %s" % aciklama, "UYARI")
+        # Yedek yol: bildirim alanı balonu ve program penceresi
+        if self.tepsi is not None:
+            try:
+                self.tepsi.ShowBalloon(baslik, "\n".join(satirlar[:3]))
+            except Exception:
+                pass
+        if "kapatmış" in aciklama and self.veri.ayar("bildirim_uyarisi") != datetime.date.today().isoformat():
+            self.veri.ayar_yaz("bildirim_uyarisi", datetime.date.today().isoformat())
+            self.goster()
+            hata(self, aciklama)
+        if self.IsShown() or H.windows_mu() is False:
+            self.hatirlatmalari_goster()
+
+    def whatsapp_hatirlat(self, bekleyen):
+        """İsteğe bağlı: öğretmenin kendi telefonuna WhatsApp hatırlatması (yalnız bilgisayar boştayken)."""
+        ay = H.ayarlar(self.veri)
+        tel = C.numara_temizle(ay["whatsapp_tel"])
+        if not (ay["whatsapp"] and tel) or getattr(self, "_wa_suruyor", False):
+            return
+        adaylar = [h for h in bekleyen if not h.get("whatsapp")]
+        if not adaylar or H.bosta_dakika() < H.BOSTA_DAKIKA:
+            return
+        if any(isinstance(w, GonderDialog) and w.IsShown() for w in wx.GetTopLevelWindows()):
+            return
+        metin = H.whatsapp_metni(self.veri, adaylar)
+        self._wa_suruyor = True
+        kayit = C.gonderim_kaydi({"ad": "Kendime (hatırlatma)", "telefon": ay["whatsapp_tel"]},
+                                 "Hatırlatma (kendime)", "Yaklaşan işler", metin, [])
+
+        def is_():
+            try:
+                C.tek_gonderim(kayit, tel, metin, [])
+            except Exception as ex:
+                kayit.update(sonuc="HATALI", aciklama=str(ex))
+            wx.CallAfter(bitti)
+
+        def bitti():
+            self._wa_suruyor = False
+            try:
+                C.rapor_yaz(self.veri, [kayit])
+            except Exception as ex:
+                C.log_yaz("Hatırlatma gönderimi rapora yazılamadı: %s" % ex, "UYARI")
+            H.whatsapp_isaretle(self.veri, [h["anahtar"] for h in adaylar], kayit.get("sonuc") or "?")
+        threading.Thread(target=is_, daemon=True).start()
+
+    def istek_denetle(self, e=None):
+        for k in istekleri_al():
+            if k == "gordum":
+                bekleyen = H.bekleyenler(self.veri)[0]
+                H.goruldu_isaretle(self.veri, [h["anahtar"] for h in bekleyen])
+                self.hatirlatma_durumu()
+                self.yaklasan.yenile()
+            elif k == "ac":
+                self.hatirlatmalari_goster() if H.bekleyenler(self.veri)[0] else self.goster()
+            elif k == "pencere":
+                self.goster()
+
+    def ise_git(self, tid):
+        """İş Takibi sayfasını açıp verilen işi seçer."""
+        self.nb.SetSelection(self.nb.FindPage(self.toplama))
+        self.toplama.toplamayi_sec(tid)
+        self.toplama.liste.SetFocus()
 
     def alici_listesi(self, toplama=None, sadece_bekleyen=False):
         """WhatsApp alıcıları: toplama verilirse şubelerin sınıf öğretmenleri, yoksa bütün öğretmenler."""
@@ -2857,10 +4219,30 @@ class AnaPencere(wx.Frame):
             hata(self, aciklama)
 
     def kapat(self, e):
-        """Kapanırken yedek alır ve programı kesin olarak kapatır (pencerenin kapanması Windows'a bırakılmaz)."""
+        """Kapatma düğmesi: hatırlatmalar için bildirim alanında çalışmayı sürdürür (ayar açıksa).
+        Gerçek kapanışta yedek alır ve programı kesin olarak kapatır."""
         if getattr(self, "_kapaniyor", False):
             return
+        if (e is not None and e.CanVeto() and not self._cikis and self.tepsi is not None
+                and H.ayarlar(self.veri)["tepside_calis"]):
+            self.Hide()
+            if self.veri.ayar("tepsi_bilgisi_verildi") != "1":
+                self.veri.ayar_yaz("tepsi_bilgisi_verildi", "1")
+                self.tepsi.ShowBalloon(C.PROGRAM_ADI, "Program hatırlatmalar için saatin yanındaki bildirim "
+                                                      "alanında çalışmaya devam ediyor. Tamamen kapatmak için "
+                                                      "simgeye sağ tıklayıp Çıkış'ı seçin.")
+            return
         self._kapaniyor = True
+        try:
+            for z in (getattr(self, "hat_zaman", None), getattr(self, "istek_zaman", None)):
+                if z:
+                    z.Stop()
+            if self.tepsi is not None:
+                self.tepsi.RemoveIcon()
+                self.tepsi.Destroy()
+                self.tepsi = None
+        except Exception:
+            pass
         try:
             self.zamanlayici.Stop()
             self.durum("Kapatılıyor, yedek alınıyor...")
@@ -2888,8 +4270,12 @@ def hata_yakala(tur, deger, iz):
     metin = "".join(traceback.format_exception(tur, deger, iz))
     C.log_yaz(metin, "HATA")
     try:
-        wx.MessageBox("Beklenmeyen bir hata oluştu. Ayrıntılar programın klasöründeki Veriler\\log.txt dosyasına yazıldı.\n\n%s" % deger,
-                      "Hata", wx.OK | wx.ICON_ERROR)
+        cevap = wx.MessageBox("Beklenmeyen bir hata oluştu. Ayrıntılar programın klasöründeki Veriler\\log.txt dosyasına "
+                              "yazıldı.\n\n%s\n\nBu hatayı program yöneticisine bildirmek ister misiniz?" % deger,
+                              "Hata", wx.YES_NO | wx.ICON_ERROR)
+        ana = wx.GetApp().GetTopWindow() if wx.GetApp() else None
+        if cevap == wx.YES and ana is not None and hasattr(ana, "veri"):
+            hata_bildir(ana, ana, "Beklenmeyen hata: %s\n\nO sırada şunu yapıyordum: " % deger)
     except Exception:
         pass
 
@@ -2897,9 +4283,13 @@ def hata_yakala(tur, deger, iz):
 def main():
     sys.excepthook = hata_yakala
     app = wx.App(False)
-    tekil = wx.SingleInstanceChecker("OkulFormToplama-%s" % wx.GetUserId())
+    komut = protokol_komutu(sys.argv[1:])
+    tekil = wx.SingleInstanceChecker("RehberlikIsTakip-%s" % wx.GetUserId())
     if tekil.IsAnotherRunning():
-        wx.MessageBox("Program zaten açık.", C.PROGRAM_ADI)
+        # Açık olan programa ilet: pencereyi öne getir ya da bildirimdeki düğmenin isteğini yap
+        if komut != "arkaplan":
+            istek_yaz({"ac": "ac", "gordum": "gordum"}.get(komut, "pencere") if "--protokol" in sys.argv
+                      else "pencere")
         return
     tasima = ""
     onceki = C.onceki_konum_bilgisi(C.YOLLAR)
@@ -2926,11 +4316,16 @@ def main():
         except Exception as e:
             C.log_yaz("Eski konumdan taşınamadı: %s" % e, "HATA")
     C.son_konum_yaz(C.YOLLAR.kok)
-    pencere = AnaPencere()
+    pencere = AnaPencere(komut)
     app.SetTopWindow(pencere)
     if tasima:
         wx.CallLater(1500, lambda: mesaj(pencere, tasima))
-    pencere.Show()
+    if komut == "gordum":
+        istek_yaz("gordum")  # program kapalıyken bildirimdeki 'Gördüm'e basıldı; arka planda başlar
+    elif komut == "ac" and "--protokol" in sys.argv:
+        istek_yaz("ac")
+    if komut not in ("arkaplan", "gordum"):
+        pencere.Show()
     app.MainLoop()
     del tekil
     sys.exit(0)

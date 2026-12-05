@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-Okul Form Toplama - çekirdek işlemler (arayüzden bağımsız).
+Rehberlik İş Takip - çekirdek işlemler (arayüzden bağımsız).
 Veri deposu, yedekleme, form kütüphanesi, risk haritası, WhatsApp gönderimi ve gönderim raporu.
 """
 import os
@@ -22,8 +22,9 @@ import urllib.parse
 # ================================================================
 # KLASÖRLER
 # ================================================================
-SURUM = "1.3.2"
-PROGRAM_ADI = "Okul Form Toplama"
+SURUM = "1.4.0"
+PROGRAM_ADI = "Rehberlik İş Takip"
+ESKI_PROGRAM_ADI = "Okul Form Toplama"  # 1.4.0 öncesi ad
 
 
 def uygulama_dizini():
@@ -60,13 +61,13 @@ def _yazilabilir_mi(klasor):
         return False
 
 
-KLASOR_ADI = "Okul Form Toplama"
+KLASOR_ADI = "Rehberlik İş Takip"
 
 
 def varsayilan_kok():
     """Programın kendi klasörü: Veriler, Çıktılar, Gönderim Raporları ve Yedekler doğrudan exe'nin bulunduğu klasörde
     oluşur; ayrıca yeni bir klasör açılmaz. py dosyası 'Program' klasöründen çalıştırılırsa bir üst klasör
-    (exe'nin konduğu klasör) kullanılır. Klasöre yazılamıyorsa (ör. Program Files) Belgeler\\Okul Form Toplama."""
+    (exe'nin konduğu klasör) kullanılır. Klasöre yazılamıyorsa (ör. Program Files) Belgeler\\Rehberlik İş Takip."""
     kok = uygulama_dizini()
     if not getattr(sys, "frozen", False) and os.path.basename(kok).lower() == "program":
         kok = os.path.dirname(kok)
@@ -77,15 +78,19 @@ def varsayilan_kok():
 
 def _konum_kaydi():
     taban = os.environ.get("APPDATA") or os.path.join(os.path.expanduser("~"), ".config")
-    return os.path.join(taban, "OkulFormToplama", "son_konum.txt")
+    return os.path.join(taban, "RehberlikIsTakip", "son_konum.txt")
 
 
 def son_konum_oku():
-    try:
-        with open(_konum_kaydi(), encoding="utf-8") as f:
-            return f.read().strip()
-    except OSError:
-        return ""
+    # 1.4.0 öncesinde kayıt "OkulFormToplama" klasöründeydi
+    eski = os.path.join(os.path.dirname(os.path.dirname(_konum_kaydi())), "OkulFormToplama", "son_konum.txt")
+    for yol in (_konum_kaydi(), eski):
+        try:
+            with open(yol, encoding="utf-8") as f:
+                return f.read().strip()
+        except OSError:
+            pass
+    return ""
 
 
 def son_konum_yaz(kok):
@@ -101,7 +106,7 @@ def onceki_konum_bilgisi(yollar):
     """Exe taşındıysa: bu klasörde bilgi yok ama daha önce başka klasörde kullanılmışsa o klasörü döndürür."""
     son = son_konum_oku()
     if (son and not _ayni_yol(son, yollar.kok) and not os.path.exists(yollar.db)
-            and os.path.exists(os.path.join(son, "Veriler", "okul_form_toplama.db"))):
+            and any(os.path.exists(os.path.join(son, "Veriler", ad)) for ad in (DB_ADI, ESKI_DB_ADI))):
         return son
     return ""
 
@@ -122,13 +127,31 @@ def klasoru_tasi(eski_kok, yollar):
         pass
 
 
+DB_ADI = "rehberlik_is_takip.db"
+ESKI_DB_ADI = "okul_form_toplama.db"  # 1.4.0 öncesi
+
+
+def eski_veritabanini_tasi(veri_klasoru):
+    """1.4.0 öncesindeki veritabanı dosyasının adını yenisiyle değiştirir (yeni dosya yoksa)."""
+    eski = os.path.join(veri_klasoru, ESKI_DB_ADI)
+    yeni = os.path.join(veri_klasoru, DB_ADI)
+    if os.path.exists(eski) and not os.path.exists(yeni):
+        os.replace(eski, yeni)
+        for ek in ("-journal", "-wal", "-shm"):
+            if os.path.exists(eski + ek):
+                try:
+                    os.replace(eski + ek, yeni + ek)
+                except OSError:
+                    pass
+
+
 class Yollar:
     """Programın klasöründeki dosyalar. Yedek, Veriler klasörünün tamamını alır."""
 
     def __init__(self, kok=None):
         self.kok = kok or varsayilan_kok()
         self.veri = os.path.join(self.kok, "Veriler")
-        self.db = os.path.join(self.veri, "okul_form_toplama.db")
+        self.db = os.path.join(self.veri, DB_ADI)
         self.formlar = os.path.join(self.veri, "Formlar")
         self.silinenler = os.path.join(self.veri, "Silinen Formlar")
         self.gelen = os.path.join(self.veri, "Gelen Dosyalar")
@@ -141,6 +164,7 @@ class Yollar:
     def hazirla(self):
         for k in (self.veri, self.formlar, self.silinenler, self.gelen, self.ciktilar, self.raporlar, self.yedekler):
             os.makedirs(k, exist_ok=True)
+        eski_veritabanini_tasi(self.veri)
 
 
 def eski_konumdan_tasi(yollar):
@@ -165,6 +189,7 @@ def eski_konumdan_tasi(yollar):
             shutil.copytree(kaynak, hedef_klasor, dirs_exist_ok=True)
         else:
             shutil.copy2(kaynak, hedef_klasor)
+    eski_veritabanini_tasi(yollar.veri)
     if os.path.isdir(os.path.join(eski, "Yedekler")):
         shutil.copytree(os.path.join(eski, "Yedekler"), yollar.yedekler, dirs_exist_ok=True)
     try:
@@ -279,7 +304,7 @@ CREATE TABLE IF NOT EXISTS formlar (
     veri_turu TEXT DEFAULT '', eklenme TEXT, guncellenme TEXT, silindi INTEGER DEFAULT 0, silinme TEXT);
 CREATE TABLE IF NOT EXISTS toplamalar (
     id INTEGER PRIMARY KEY, form_id INTEGER, ad TEXT, baslangic TEXT, son_tarih TEXT,
-    aciklama TEXT DEFAULT '', kapali INTEGER DEFAULT 0);
+    aciklama TEXT DEFAULT '', kapali INTEGER DEFAULT 0, tur TEXT DEFAULT 'Form toplama');
 CREATE TABLE IF NOT EXISTS teslimler (
     toplama_id INTEGER, sube_id INTEGER, durum TEXT DEFAULT 'bekliyor', teslim_tarihi TEXT,
     yol TEXT DEFAULT '', dosya TEXT DEFAULT '', notlar TEXT DEFAULT '',
@@ -290,7 +315,18 @@ CREATE TABLE IF NOT EXISTS gonderimler (
     id INTEGER PRIMARY KEY, tarih TEXT, ogretmen TEXT, telefon TEXT, sube TEXT, form TEXT, tur TEXT,
     mesaj TEXT, dosya TEXT, mesaj_durumu TEXT, dosya_durumu TEXT, sonuc TEXT, aciklama TEXT,
     toplama_id INTEGER, ogretmen_id INTEGER);
+CREATE TABLE IF NOT EXISTS takvim (
+    id INTEGER PRIMARY KEY, ad TEXT NOT NULL, tarih TEXT, aciklama TEXT DEFAULT '', kaynak TEXT DEFAULT 'Kullanıcı',
+    anahtar TEXT DEFAULT '', tamam INTEGER DEFAULT 0, tamam_tarihi TEXT, toplama_id INTEGER, gizli INTEGER DEFAULT 0,
+    oneri TEXT DEFAULT '', siniflar TEXT DEFAULT '', baslangic TEXT, elle INTEGER DEFAULT 0,
+    ram_tarihi TEXT);
 """
+
+# Eski veritabanlarına sonradan eklenen sütunlar: (tablo, sütun, tanım)
+EK_SUTUNLAR = [("toplamalar", "tur", "TEXT DEFAULT 'Form toplama'"),
+               ("takvim", "oneri", "TEXT DEFAULT ''"), ("takvim", "siniflar", "TEXT DEFAULT ''"),
+               ("takvim", "baslangic", "TEXT"), ("takvim", "elle", "INTEGER DEFAULT 0"),
+               ("takvim", "ram_tarihi", "TEXT")]
 
 
 class Veri:
@@ -304,6 +340,10 @@ class Veri:
         self.db = sqlite3.connect(self.yollar.db, check_same_thread=False)
         self.db.row_factory = sqlite3.Row
         self.db.executescript(SEMA)
+        for tablo, sutun, tanim in EK_SUTUNLAR:
+            mevcut = {x[1] for x in self.db.execute("PRAGMA table_info(%s)" % tablo).fetchall()}
+            if sutun not in mevcut:
+                self.db.execute("ALTER TABLE %s ADD COLUMN %s %s" % (tablo, sutun, tanim))
         self.db.commit()
 
     def kapat(self):
@@ -401,9 +441,11 @@ class Veri:
         return self.tek("""SELECT t.*, f.ad AS form_adi, f.veri_turu FROM toplamalar t
                            LEFT JOIN formlar f ON f.id=t.form_id WHERE t.id=?""", (tid,))
 
-    def toplama_olustur(self, form_id, ad, son_tarih, sube_idleri, aciklama=""):
-        tid = self.calistir("INSERT INTO toplamalar (form_id, ad, baslangic, son_tarih, aciklama) VALUES (?,?,?,?,?)",
-                            (form_id, ad, simdi_iso(), son_tarih, aciklama)).lastrowid
+    def toplama_olustur(self, form_id, ad, son_tarih, sube_idleri, aciklama="", tur="Form toplama"):
+        """Yeni iş (toplama). form_id None olabilir: formu olmayan plan, rapor, etkinlik ya da başka işler."""
+        tid = self.calistir("INSERT INTO toplamalar (form_id, ad, baslangic, son_tarih, aciklama, tur) "
+                            "VALUES (?,?,?,?,?,?)",
+                            (form_id, ad, simdi_iso(), son_tarih, aciklama, tur or "Form toplama")).lastrowid
         for sid in sube_idleri:
             self.calistir("INSERT OR IGNORE INTO teslimler (toplama_id, sube_id) VALUES (?,?)", (tid, sid))
         return tid
@@ -412,6 +454,45 @@ class Veri:
         for t in ("teslimler", "risk_verileri"):
             self.calistir("DELETE FROM %s WHERE toplama_id=?" % t, (tid,))
         self.calistir("DELETE FROM toplamalar WHERE id=?", (tid,))
+        self.calistir("UPDATE takvim SET toplama_id=NULL WHERE toplama_id=?", (tid,))
+
+    def toplama_ozeti(self, tid):
+        """(şube sayısı, tamamlanan sayısı)"""
+        r = self.tek("SELECT COUNT(*) AS n, SUM(CASE WHEN durum='teslim' THEN 1 ELSE 0 END) AS t "
+                     "FROM teslimler WHERE toplama_id=?", (tid,))
+        return (r["n"] or 0, r["t"] or 0) if r else (0, 0)
+
+    # --- takvim (Yaklaşan İşler)
+    def takvim(self, gizli_de=False):
+        sql = "SELECT * FROM takvim" + ("" if gizli_de else " WHERE gizli=0")
+        return self.sorgu(sql + " ORDER BY tarih, ad")
+
+    def takvim_kaydi(self, kid):
+        return self.tek("SELECT * FROM takvim WHERE id=?", (kid,))
+
+    def takvim_kaydet(self, ad, tarih, aciklama="", kid=None, kaynak="Kullanıcı", anahtar=""):
+        """kid verilirse kaydı düzenler. Öğretmenin düzenlediği RAM ve plan kayıtları 'elle' işaretlenir;
+        RAM takvimi güncellenince ya da plan yeniden yüklenince öğretmenin tarihi korunur."""
+        if kid:
+            self.calistir("UPDATE takvim SET ad=?, tarih=?, aciklama=?, elle=1 WHERE id=?", (ad, tarih, aciklama, kid))
+            return kid
+        return self.calistir("INSERT INTO takvim (ad, tarih, aciklama, kaynak, anahtar) VALUES (?,?,?,?,?)",
+                             (ad, tarih, aciklama, kaynak, anahtar)).lastrowid
+
+    def takvim_tamam(self, kid, tamam=True):
+        self.calistir("UPDATE takvim SET tamam=?, tamam_tarihi=? WHERE id=?",
+                      (1 if tamam else 0, simdi_iso() if tamam else None, kid))
+
+    def takvim_sil(self, kid):
+        """RAM'in gönderdiği kayıtlar silinmez, gizlenir (yoksa bir sonraki güncellemede geri gelirdi)."""
+        k = self.takvim_kaydi(kid)
+        if k and k["kaynak"] == "RAM":
+            self.calistir("UPDATE takvim SET gizli=1 WHERE id=?", (kid,))
+        else:
+            self.calistir("DELETE FROM takvim WHERE id=?", (kid,))
+
+    def takvim_ise_bagla(self, kid, tid):
+        self.calistir("UPDATE takvim SET toplama_id=? WHERE id=?", (tid, kid))
 
     def teslim_listesi(self, tid):
         satirlar = self.sorgu("""SELECT t.*, s.ad AS sube, s.mevcut, s.ogretmen_id, o.ad_soyad AS ogretmen,
@@ -693,15 +774,16 @@ class Yedekleyici:
         try:
             with self._ac(yol, sifre) as zf:
                 adlar = zf.namelist()
-                if os.path.basename(self.yollar.db) not in adlar:
+                if not ({DB_ADI, ESKI_DB_ADI} & set(adlar)):
                     return False, "veritabanı dosyası yedekte yok"
                 bozuk = zf.testzip()
                 if bozuk:
                     return False, "bozuk dosya: %s" % bozuk
                 gecici = tempfile.mkdtemp(prefix="oft_dogrula_")
                 try:
-                    zf.extract(os.path.basename(self.yollar.db), gecici)
-                    c = sqlite3.connect(os.path.join(gecici, os.path.basename(self.yollar.db)))
+                    db_ic = DB_ADI if DB_ADI in adlar else ESKI_DB_ADI
+                    zf.extract(db_ic, gecici)
+                    c = sqlite3.connect(os.path.join(gecici, db_ic))
                     sonuc = c.execute("PRAGMA integrity_check").fetchone()[0]
                     c.close()
                 finally:
@@ -785,6 +867,7 @@ class Yedekleyici:
                 os.remove(os.path.join(gecici, "yedek_bilgisi.json"))
             except OSError:
                 pass
+            eski_veritabanini_tasi(gecici)  # 1.4.0 öncesi yedekler
             self.veri.kapat()
             eski = self.yollar.veri + "_eski_" + datetime.datetime.now().strftime("%Y%m%d%H%M%S")
             os.replace(self.yollar.veri, eski)
@@ -1011,7 +1094,7 @@ def _powershell_indir(url, hedef, zaman_asimi):
 
 
 def indir(url, hedef, zaman_asimi=60, en_az=200):
-    istek = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0) OkulFormToplama"})
+    istek = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0) RehberlikIsTakip"})
     try:
         with urllib.request.urlopen(istek, timeout=zaman_asimi, context=_ssl_baglami()) as yanit:
             veri = yanit.read()
@@ -1146,7 +1229,7 @@ def basliklar(url, zaman_asimi=20):
     """Dosyayı indirmeden sunucunun verdiği bilgileri alır.
     Dönüş: {'durum': 200/404..., 'uzunluk', 'etag', 'tarih'}"""
     istek = urllib.request.Request(url, method="HEAD",
-                                   headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0) OkulFormToplama"})
+                                   headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0) RehberlikIsTakip"})
     try:
         with urllib.request.urlopen(istek, timeout=zaman_asimi, context=_ssl_baglami()) as y:
             h = y.headers
@@ -1774,11 +1857,76 @@ SABLON_ANAHTARLARI = {
     "{son_tarih}": "Son teslim tarihi",
     "{okul}": "Okulun adı",
     "{rehber}": "Rehber öğretmenin adı",
+    "{aciklama}": "İşin açıklaması (yazdıysanız)",
 }
 VARSAYILAN_HATIRLATMA = ("Sayın {ad},\n{sube} şubesine ait \"{form}\" henüz rehberlik servisine ulaşmamıştır. "
-                         "{son_tarih} tarihine kadar teslim etmenizi rica ederim.\n{rehber}\nRehber Öğretmen")
+                         "{son_tarih} tarihine kadar teslim etmenizi rica ederim.\n{aciklama}{rehber}\nRehber Öğretmen")
 VARSAYILAN_FORM_MESAJI = ("Sayın {ad},\n{sube} şubesi için \"{form}\" ekte gönderilmiştir. Doldurup {son_tarih} "
-                          "tarihine kadar rehberlik servisine teslim etmenizi rica ederim.\n{rehber}\nRehber Öğretmen")
+                          "tarihine kadar rehberlik servisine teslim etmenizi rica ederim.\n{aciklama}{rehber}\n"
+                          "Rehber Öğretmen")
+
+# ================================================================
+# İŞ TÜRLERİ (1.4.0): form toplamanın yanında plan/rapor toplama, etkinlik takibi ve diğer işler
+# ================================================================
+IS_TURLERI = {
+    "Form toplama": {
+        "aciklama": "Öğretmenlere bir form verilir, doldurulmuş hâli geri toplanır (RİBA, risk haritası vb.).",
+        "tamam": "Teslim edildi", "bekliyor": "Bekliyor", "fiil": "teslim etti",
+        "mesaj": VARSAYILAN_FORM_MESAJI, "hatirlatma": VARSAYILAN_HATIRLATMA},
+    "Plan / rapor toplama": {
+        "aciklama": "Sınıf öğretmenlerinin hazırladığı plan ya da raporlar toplanır "
+                    "(sınıf rehberlik planı, dönem sonu ya da yıl sonu faaliyet raporu vb.).",
+        "tamam": "Teslim edildi", "bekliyor": "Bekliyor", "fiil": "teslim etti",
+        "mesaj": ("Sayın {ad},\n{sube} şubesinin \"{form}\" belgesini {son_tarih} tarihine kadar rehberlik "
+                  "servisine teslim etmenizi rica ederim.\n{aciklama}{rehber}\nRehber Öğretmen"),
+        "hatirlatma": ("Sayın {ad},\n{sube} şubesinin \"{form}\" belgesi henüz rehberlik servisine "
+                       "ulaşmamıştır. {son_tarih} tarihine kadar teslim etmenizi rica ederim.\n{aciklama}{rehber}\n"
+                       "Rehber Öğretmen")},
+    "Etkinlik uygulama takibi": {
+        "aciklama": "Bir rehberlik etkinliğinin şubelerde uygulanıp uygulanmadığı izlenir.",
+        "tamam": "Uygulandı", "bekliyor": "Uygulanmadı", "fiil": "uyguladı",
+        "mesaj": ("Sayın {ad},\n\"{form}\" etkinliğini {sube} şubesinde {son_tarih} tarihine kadar uygulayıp "
+                  "rehberlik servisine bilgi vermenizi rica ederim.\n{aciklama}{rehber}\nRehber Öğretmen"),
+        "hatirlatma": ("Sayın {ad},\n\"{form}\" etkinliğinin {sube} şubesinde uygulandığına dair bilgi henüz "
+                       "rehberlik servisine ulaşmamıştır. {son_tarih} tarihine kadar uygulayıp bilgi vermenizi rica "
+                       "ederim.\n{aciklama}{rehber}\nRehber Öğretmen")},
+    "Diğer iş": {
+        "aciklama": "Sınıf öğretmenlerinden beklenen başka bir iş (bilgi, liste, belge vb.).",
+        "tamam": "Tamamlandı", "bekliyor": "Bekliyor", "fiil": "tamamladı",
+        "mesaj": ("Sayın {ad},\n{sube} şubesi için \"{form}\" işini {son_tarih} tarihine kadar tamamlayıp "
+                  "rehberlik servisine bilgi vermenizi rica ederim.\n{aciklama}{rehber}\nRehber Öğretmen"),
+        "hatirlatma": ("Sayın {ad},\n{sube} şubesi için \"{form}\" işi henüz tamamlanmamış görünüyor. "
+                       "{son_tarih} tarihine kadar tamamlayıp bilgi vermenizi rica ederim.\n{aciklama}{rehber}\n"
+                       "Rehber Öğretmen")},
+}
+
+
+def is_turu(t):
+    """Toplama kaydının iş türü bilgileri."""
+    return IS_TURLERI.get((t or {}).get("tur") or "Form toplama", IS_TURLERI["Form toplama"])
+
+
+# Yeni iş penceresindeki hazır işler: (ad, tür, kütüphanede aranacak form adı parçası ya da veri_turu, açıklama)
+HAZIR_ISLER = [
+    ("Sınıf Rehberlik Planı", "Plan / rapor toplama", "Sınıf Rehberlik Programı",
+     "Sınıf öğretmenlerinin yıllık sınıf rehberlik planları."),
+    ("1. Dönem Sonu Sınıf Rehberlik Faaliyet Raporu", "Plan / rapor toplama", "",
+     "Birinci dönemde sınıfta yapılan rehberlik çalışmalarının raporu."),
+    ("Yıl Sonu Sınıf Rehberlik Faaliyet Raporu", "Plan / rapor toplama", "",
+     "Yıl boyunca sınıfta yapılan rehberlik çalışmalarının raporu."),
+    ("Sınıf Risk Haritası", "Form toplama", "risk_program", "Şubelerin risk haritası bilgileri (veri girişli)."),
+    ("Sınıf Rehberlik Etkinliği", "Etkinlik uygulama takibi", "",
+     "Etkinliğin adını işin adına yazın; şubelerde uygulanıp uygulanmadığını izleyin."),
+]
+
+
+def is_mesaj_alanlari(t):
+    """Gönderim pencereleri için alanlar: form, son_tarih, aciklama."""
+    aciklama = ((t or {}).get("aciklama") or "").strip()
+    form_mu = ((t or {}).get("tur") or "Form toplama") == "Form toplama" and t.get("form_id")
+    return {"form": (t.get("form_adi") if form_mu else "") or t["ad"],
+            "son_tarih": okunur_tarih(t["son_tarih"], saatli=False) if t.get("son_tarih") else "",
+            "aciklama": (aciklama + "\n") if aciklama else ""}
 
 
 def mesaj_olustur(sablon, alanlar):
@@ -1816,7 +1964,7 @@ def outlook_taslak(alici, konu, govde, ekler):
         pythoncom.CoInitialize()
         outlook = win32com.client.Dispatch("Outlook.Application")
         posta = outlook.CreateItem(0)
-        posta.To = alici
+        posta.To = "; ".join(alici) if isinstance(alici, (list, tuple)) else alici
         posta.Subject = konu
         posta.Body = govde
         for d in ekler:
@@ -1828,13 +1976,222 @@ def outlook_taslak(alici, konu, govde, ekler):
         return False, "Outlook bulunamadı ya da açılamadı"
 
 
+# --- E-posta alıcıları (kişi ya da kurum adres defteri)
+ALICI_TURLERI = ("Kurum", "Kişi")
+
+
+# --- Program yöneticisi ve hata bildirimi
+# İletişim bilgileri değişirse GitHub'daki guncel_veri.json ("yonetici") ile exe değiştirmeden güncellenir.
+YONETICI = {
+    "ad": "", "gorev": "", "eposta": "", "kurum_eposta": "", "telefon": ""}
+YONETICI_ALANLARI = [("ad", "Adı soyadı"), ("gorev", "Görevi ve kurumu"),
+                     ("eposta", "E-posta (hata raporları buraya gider)"), ("kurum_eposta", "Kurum e-postası"),
+                     ("telefon", "Telefon ve WhatsApp")]
+
+
+def yonetici_dosyasi():
+    """Program yöneticisinin iletişim bilgileri: Program klasöründeki (exe'de gömülü) yonetici.json."""
+    kok = getattr(sys, "_MEIPASS", None) or os.path.dirname(os.path.abspath(__file__))
+    return os.path.join(kok, "yonetici.json")
+
+
+def yonetici_yukle():
+    try:
+        with open(yonetici_dosyasi(), encoding="utf-8") as f:
+            d = json.load(f)
+        for k in YONETICI:
+            if str(d.get(k) or "").strip():
+                YONETICI[k] = str(d[k]).strip()
+    except (OSError, ValueError):
+        pass
+
+
+def yonetici_kaydet(degerler):
+    d = {k: str(degerler.get(k) or "").strip() for k in YONETICI}
+    with open(yonetici_dosyasi(), "w", encoding="utf-8") as f:
+        json.dump(d, f, ensure_ascii=False, indent=1)
+    YONETICI.update(d)
+
+
+yonetici_yukle()
+
+
+def yonetici_bilgisi():
+    y = YONETICI
+    if not (y["eposta"] or y["telefon"]):
+        return "Program yöneticisinin iletişim bilgileri henüz girilmedi."
+    satirlar = ["Program yöneticisi: %s" % (y["ad"] or "-")]
+    if y["gorev"]:
+        satirlar.append(y["gorev"])
+    for k, ad in (("eposta", "E-posta"), ("kurum_eposta", "Kurum e-postası"), ("telefon", "Telefon ve WhatsApp")):
+        if y[k]:
+            satirlar.append("%s: %s" % (ad, y[k]))
+    return "\n".join(satirlar)
+
+
+def hata_raporu_olustur(veri, aciklama, log_ekle=True, satir=400):
+    """Programın sürümü, bilgisayar bilgisi, kullanıcının açıklaması ve hata kaydının son satırlarından
+    oluşan bir metin dosyası hazırlar (Çıktılar klasörüne). Dönüş: dosya yolu."""
+    import platform
+    okul = veri.ayar("okul_adi") if veri else ""
+    rehber = veri.ayar("rehber_adi") if veri else ""
+    parcalar = [
+        "%s - HATA BİLDİRİMİ" % PROGRAM_ADI,
+        "Tarih: %s" % datetime.datetime.now().strftime("%d.%m.%Y %H:%M"),
+        "Program sürümü: %s (%s)" % (SURUM, "exe" if getattr(sys, "frozen", False) else "py"),
+        "Bilgisayar: %s %s" % (platform.system(), platform.version()),
+        "Okul: %s" % (okul or "-"),
+        "Gönderen: %s" % (rehber or "-"),
+        "",
+        "KULLANICININ AÇIKLAMASI:",
+        aciklama.strip() or "(yazılmadı)",
+    ]
+    if log_ekle:
+        parcalar += ["", "HATA KAYDI (son %d satır):" % satir]
+        try:
+            with open(YOLLAR.log, encoding="utf-8", errors="replace") as f:
+                parcalar.append("".join(f.readlines()[-satir:]))
+        except OSError:
+            parcalar.append("(Hata kaydı bulunamadı)")
+    hedef_klasor = YOLLAR.ciktilar
+    os.makedirs(hedef_klasor, exist_ok=True)
+    yol = os.path.join(hedef_klasor, dosya_adi_temizle("Hata Raporu %s.txt" % datetime.datetime.now().strftime("%Y-%m-%d %H.%M")))
+    with open(yol, "w", encoding="utf-8") as f:
+        f.write("\n".join(parcalar))
+    return yol
+
+
+# --- E-postayı açma yolları: Outlook (dosya ekli) ya da tarayıcıdaki e-posta / varsayılan e-posta programı
+EPOSTA_YOLLARI = [
+    ("outlook", "Outlook (bilgisayarda kurulu; dosya kendiliğinden eklenir)"),
+    ("gmail", "Gmail (tarayıcıda)"),
+    ("yahoo", "Yahoo Mail (tarayıcıda)"),
+    ("outlookcom", "Hotmail / Outlook.com (tarayıcıda)"),
+    ("diger", "Diğer e-posta programı ya da site"),
+]
+EPOSTA_YOLU_ADI = {"gmail": "Gmail", "yahoo": "Yahoo Mail", "outlookcom": "Outlook.com", "diger": "e-posta programı",
+                   "outlook": "Outlook"}
+
+
+def _kayit_var_mi(yol):
+    if not sys.platform.startswith("win"):
+        return False
+    try:
+        import winreg
+        with winreg.OpenKey(winreg.HKEY_CLASSES_ROOT, yol):
+            return True
+    except OSError:
+        return False
+
+
+def outlook_kurulu_mu():
+    return _kayit_var_mi("Outlook.Application")
+
+
+def varsayilan_eposta_programi_var_mi():
+    """Bilgisayarda 'mailto:' bağlantılarını açan bir e-posta programı tanımlı mı?"""
+    return _kayit_var_mi(r"mailto\shell\open\command")
+
+
+def eposta_baglantisi(yol, alicilar, konu, govde):
+    """Seçilen yol için alıcı, konu ve metni hazır yeni e-posta bağlantısı."""
+    from urllib.parse import quote
+    q = lambda m: quote(m or "", safe="")
+    if yol == "gmail":
+        return "https://mail.google.com/mail/?view=cm&fs=1&to=%s&su=%s&body=%s" % (
+            q(",".join(alicilar)), q(konu), q(govde))
+    if yol == "yahoo":
+        return "https://compose.mail.yahoo.com/?to=%s&subject=%s&body=%s" % (q(",".join(alicilar)), q(konu), q(govde))
+    if yol == "outlookcom":
+        return "https://outlook.live.com/mail/0/deeplink/compose?to=%s&subject=%s&body=%s" % (
+            q(",".join(alicilar)), q(konu), q(govde))
+    return "mailto:%s?subject=%s&body=%s" % (",".join(alicilar), q(konu), q(govde))
+
+
+def eposta_ac(yol, alicilar, konu, govde):
+    """Tarayıcıdaki e-postayı ya da varsayılan e-posta programını açar. Dönüş: açıldı mı."""
+    try:
+        if yol == "diger":
+            if sys.platform.startswith("win") and not varsayilan_eposta_programi_var_mi():
+                return False
+            adres = eposta_baglantisi("diger", alicilar, konu, govde)
+            if sys.platform.startswith("win"):
+                os.startfile(adres)
+                return True
+        import webbrowser
+        return bool(webbrowser.open(eposta_baglantisi(yol, alicilar, konu, govde)))
+    except Exception as e:
+        log_yaz("E-posta açılamadı (%s): %s" % (yol, e), "UYARI")
+        return False
+
+
+# Programa gömülü RAM adresi: öğretmen hiçbir şey yazmadan kendi e-postasından RAM'e gönderebilir.
+# Adres değişirse GitHub'daki guncel_veri.json ile (exe değiştirmeden) güncellenir.
+RAM_ADI = "Çubuk Rehberlik ve Araştırma Merkezi"
+RAM_EPOSTA = "888939@meb.k12.tr"
+
+
+def ram_eposta(veri):
+    """Okul Bilgileri'nde yazılı adres; yazılmamışsa programa gömülü RAM adresi."""
+    return (veri.ayar("ram_eposta") or "").strip() or RAM_EPOSTA
+
+
+def eposta_alicilari(veri):
+    """Kayıtlı e-posta alıcıları. RAM her zaman listenin başındadır.
+    Her biri: {"ad", "adres", "tur", "ram": bool}."""
+    liste = []
+    ram = ram_eposta(veri)
+    liste.append({"ad": RAM_ADI if ram.lower() == RAM_EPOSTA.lower() else "RAM", "adres": ram,
+                  "tur": "Kurum", "ram": True})
+    try:
+        kayitli = json.loads(veri.ayar("eposta_alicilari") or "[]")
+    except ValueError:
+        kayitli = []
+    for a in kayitli:
+        adres = str(a.get("adres", "")).strip()
+        if adres and not any(x["adres"].lower() == adres.lower() for x in liste):
+            liste.append({"ad": str(a.get("ad", "")).strip() or adres, "adres": adres,
+                          "tur": a.get("tur") if a.get("tur") in ALICI_TURLERI else "Kurum", "ram": False})
+    return liste
+
+
+def _alicilari_yaz(veri, liste):
+    veri.ayar_yaz("eposta_alicilari", json.dumps(
+        [{"ad": a["ad"], "adres": a["adres"], "tur": a["tur"]} for a in liste if not a.get("ram")],
+        ensure_ascii=False))
+
+
+def eposta_alicisi_ekle(veri, ad, adres, tur="Kurum"):
+    """Yeni alıcı ekler (aynı adres varsa adını ve türünü günceller). Dönüş: eklenen kayıt."""
+    adres = str(adres or "").strip()
+    if not eposta_gecerli_mi(adres):
+        raise ValueError("E-posta adresi hatalı görünüyor: %s" % adres)
+    ad = str(ad or "").strip() or adres
+    tur = tur if tur in ALICI_TURLERI else "Kurum"
+    liste = [a for a in eposta_alicilari(veri) if not a.get("ram")]
+    for a in liste:
+        if a["adres"].lower() == adres.lower():
+            a.update(ad=ad, tur=tur)
+            break
+    else:
+        liste.append({"ad": ad, "adres": adres, "tur": tur})
+    _alicilari_yaz(veri, liste)
+    return {"ad": ad, "adres": adres, "tur": tur, "ram": False}
+
+
+def eposta_alicisi_sil(veri, adres):
+    liste = [a for a in eposta_alicilari(veri)
+             if not a.get("ram") and a["adres"].lower() != str(adres).strip().lower()]
+    _alicilari_yaz(veri, liste)
+
+
 def masaustu_kisayolu_olustur():
     """Programın masaüstü kısayolunu oluşturur (yalnız exe olarak çalışırken)."""
     if not (sys.platform.startswith("win") and getattr(sys, "frozen", False)):
         return False
     hedef = sys.executable
     komut = ("$s=(New-Object -ComObject WScript.Shell).CreateShortcut("
-             "[Environment]::GetFolderPath('Desktop')+'\\Okul Form Toplama.lnk');"
+             "[Environment]::GetFolderPath('Desktop')+'\\Rehberlik İş Takip.lnk');"
              "$s.TargetPath='%s';$s.WorkingDirectory='%s';$s.Save()"
              % (hedef.replace("'", "''"), os.path.dirname(hedef).replace("'", "''")))
     s = subprocess.run(["powershell", "-NoProfile", "-Command", komut], capture_output=True, timeout=20,
@@ -2161,3 +2518,139 @@ def gonderim_ozeti(kayitlar, iptal=False):
 
 # Yollar en sonda oluşturulur (masaüstü/indirilenler klasörü fonksiyonları yukarıda tanımlı olmalı)
 YOLLAR = Yollar()
+
+
+# ================================================================
+# RAM TAKVİMİ (Yaklaşan İşler)
+# ================================================================
+def ram_takvimini_uygula(veri):
+    """Veriler/guncel_veri.json içindeki "takvim" listesini (RAM'in gönderdiği işler) takvime işler.
+    Her kaydın kalıcı bir "anahtar"ı vardır; aynı anahtar gelirse ad, tarih ve açıklama güncellenir,
+    öğretmenin işaretlediği 'tamamlandı' ve 'gizli' bilgisi korunur. Dönüş: yeni eklenen kayıt sayısı."""
+    yol = os.path.join(veri.yollar.veri, "guncel_veri.json")
+    try:
+        with open(yol, encoding="utf-8") as f:
+            liste = json.load(f).get("takvim") or []
+    except (OSError, ValueError):
+        return 0
+    yeni = 0
+    for k in liste:
+        if not isinstance(k, dict) or not k.get("ad") or not k.get("anahtar"):
+            continue
+        tarih = str(k.get("tarih") or "")[:10]
+        try:
+            datetime.date.fromisoformat(tarih)
+        except ValueError:
+            continue
+        var = veri.tek("SELECT id FROM takvim WHERE kaynak='RAM' AND anahtar=?", (k["anahtar"],))
+        if not var:
+            kid = veri.takvim_kaydet(k["ad"], tarih, k.get("aciklama", ""), kaynak="RAM", anahtar=k["anahtar"])
+            veri.calistir("UPDATE takvim SET ram_tarihi=? WHERE id=?", (tarih, kid))
+            yeni += 1
+            continue
+        if var:
+            # Öğretmen bu kaydı düzenlediyse onun adı, tarihi ve açıklaması korunur
+            veri.calistir("UPDATE takvim SET ad=?, tarih=?, aciklama=?, ram_tarihi=? WHERE id=? AND elle=0",
+                          (k["ad"], tarih, k.get("aciklama", ""), tarih, var["id"]))
+            veri.calistir("UPDATE takvim SET ram_tarihi=? WHERE id=?", (tarih, var["id"]))
+    return yeni
+
+
+def yaklasan_isler(veri, gun=30):
+    """Yaklaşan İşler sayfasının satırları: takvim kayıtları ve açık işlerin son tarihleri, tarihe göre.
+    Her satır: {tur: 'takvim'|'is', id, ad, tarih, kalan_gun, durum, kaynak, aciklama, toplama_id}"""
+    bugun = datetime.date.today()
+    satirlar = []
+    for k in veri.takvim():
+        try:
+            t = datetime.date.fromisoformat(k["tarih"])
+        except (TypeError, ValueError):
+            continue
+        durum = "Tamamlandı" if k["tamam"] else ""
+        if not k["tamam"] and k.get("elle") and k["kaynak"] == "RAM" and k.get("ram_tarihi") \
+                and k["ram_tarihi"] != k["tarih"]:
+            durum = "Tarihi siz değiştirdiniz (RAM: %s)" % okunur_tarih(k["ram_tarihi"], saatli=False)
+        if k["toplama_id"] and not k["tamam"]:
+            n, bitti = veri.toplama_ozeti(k["toplama_id"])
+            durum = "Takipte: %d şubeden %d tanesi tamam" % (n, bitti) if n else "Takipte"
+        satirlar.append({"tur": "takvim", "id": k["id"], "ad": k["ad"], "tarih": k["tarih"],
+                         "kalan_gun": (t - bugun).days, "durum": durum, "kaynak": k["kaynak"],
+                         "aciklama": k["aciklama"] or "", "toplama_id": k["toplama_id"], "tamam": bool(k["tamam"]),
+                         "oneri": k.get("oneri") or "", "siniflar": k.get("siniflar") or ""})
+    bagli = {k["toplama_id"] for k in veri.takvim(gizli_de=True) if k["toplama_id"]}
+    for t in veri.toplamalar(kapali_da=False):
+        if t["id"] in bagli or not t.get("son_tarih"):
+            continue
+        n, bitti = veri.toplama_ozeti(t["id"])
+        if n and bitti >= n:
+            continue
+        try:
+            tarih = datetime.date.fromisoformat(t["son_tarih"])
+        except ValueError:
+            continue
+        satirlar.append({"tur": "is", "id": t["id"], "ad": t["ad"], "tarih": t["son_tarih"],
+                         "kalan_gun": (tarih - bugun).days,
+                         "durum": "%d şubeden %d tanesi tamam" % (n, bitti), "kaynak": "İş takibi",
+                         "aciklama": t.get("aciklama") or "", "toplama_id": t["id"], "tamam": False,
+                         "oneri": "", "siniflar": ""})
+    return sorted(satirlar, key=lambda r: (r["tamam"], r["tarih"], tr_sira(r["ad"])))
+
+
+def kalan_metni(gun):
+    if gun < 0:
+        return "%d gün geçti" % -gun
+    if gun == 0:
+        return "Bugün"
+    if gun == 1:
+        return "Yarın"
+    return "%d gün kaldı" % gun
+
+
+# ================================================================
+# YILLIK PLANDAN TAKVİM (Yaklaşan İşler > Yıllık planı yükle)
+# ================================================================
+def plan_karsilastir(veri, kayitlar):
+    """Plandan okunan kayıtları takvimdeki 'Plan' kayıtlarıyla karşılaştırır.
+    Her kayda 'durum' ekler: 'Yeni', 'Tarihi değişti' ya da 'Takvimde var'.
+    Dönüş: planda artık bulunmayan (tamamlanmamış) takvim kayıtları."""
+    mevcut = {k["anahtar"]: k for k in veri.sorgu("SELECT * FROM takvim WHERE kaynak='Plan'")}
+    for k in kayitlar:
+        m = mevcut.get(k["anahtar"])
+        if not m:
+            k["durum"] = "Yeni"
+        elif m["elle"] and m["tarih"] != k["bitis"].isoformat():
+            k["durum"] = "Siz değiştirmiştiniz"
+            k["eski_tarih"] = m["tarih"]
+        elif m["tarih"] != k["bitis"].isoformat():
+            k["durum"] = "Tarihi değişti"
+            k["eski_tarih"] = m["tarih"]
+        else:
+            k["durum"] = "Takvimde var"
+    yeni_anahtarlar = {k["anahtar"] for k in kayitlar}
+    return [m for a, m in mevcut.items() if a not in yeni_anahtarlar and not m["tamam"] and not m["gizli"]]
+
+
+def plan_aktar(veri, kayitlar, cikanlar=()):
+    """Seçilen plan kayıtlarını takvime ekler ya da tarihlerini günceller; 'cikanlar' takvimden kaldırılır.
+    Dönüş: (eklenen, güncellenen, kaldırılan)."""
+    import oft_plan as P
+    eklenen = guncellenen = 0
+    for k in kayitlar:
+        aciklama = P.kayit_aciklamasi(k)
+        bas = k["baslangic"].isoformat() if k.get("baslangic") else None
+        m = veri.tek("SELECT id FROM takvim WHERE kaynak='Plan' AND anahtar=?", (k["anahtar"],))
+        if m:
+            veri.calistir("UPDATE takvim SET ad=?, tarih=?, aciklama=?, oneri=?, siniflar=?, baslangic=?, gizli=0, "
+                          "elle=0 WHERE id=?", (k["calisma"], k["bitis"].isoformat(), aciklama, k.get("oneri", ""),
+                                         k.get("siniflar", ""), bas, m["id"]))
+            guncellenen += 1
+        else:
+            veri.calistir("INSERT INTO takvim (ad, tarih, aciklama, kaynak, anahtar, oneri, siniflar, baslangic) "
+                          "VALUES (?,?,?,?,?,?,?,?)", (k["calisma"], k["bitis"].isoformat(), aciklama, "Plan",
+                                                       k["anahtar"], k.get("oneri", ""), k.get("siniflar", ""), bas))
+            eklenen += 1
+    for m in cikanlar:
+        veri.calistir("DELETE FROM takvim WHERE id=? AND kaynak='Plan'", (m["id"],))
+    if kayitlar:
+        veri.ayar_yaz("son_plan_yukleme", simdi_iso())
+    return eklenen, guncellenen, len(cikanlar)

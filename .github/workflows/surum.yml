@@ -1,5 +1,5 @@
 # Program/oft_cekirdek.py içindeki SURUM yeni bir değere çıkarılıp main dalına gönderildiğinde
-# Windows'ta OkulFormToplama.exe'yi oluşturur ve "vSURUM" adıyla GitHub sürümü olarak yayımlar.
+# Windows'ta RehberlikIsTakip.exe'yi oluşturur ve "vSURUM" adıyla GitHub sürümü olarak yayımlar.
 # O sürüm zaten yayımlanmışsa hiçbir şey yapmaz. Programlar "Güncellemeleri denetle" ile bu sürümü bulur.
 name: Sürüm oluştur
 
@@ -44,9 +44,10 @@ jobs:
         if: steps.surum.outputs.var == '0'
         working-directory: Program
         run: >
-          python -m PyInstaller --noconfirm --clean --onefile --windowed --name OkulFormToplama
+          python -m PyInstaller --noconfirm --clean --onefile --windowed --name RehberlikIsTakip
           --hidden-import oft_cekirdek --hidden-import oft_katalog --hidden-import oft_kilavuz
           --hidden-import oft_riba --hidden-import oft_riba_maddeler --hidden-import oft_guncelle
+          --hidden-import oft_plan --hidden-import oft_hatirlatma --hidden-import oft_yayimla
           --add-data "Ornekler;Ornekler"
           --hidden-import win32gui --hidden-import win32con --hidden-import win32process --hidden-import pywintypes
           --hidden-import win32com.client --hidden-import pythoncom
@@ -54,14 +55,14 @@ jobs:
           --collect-submodules reportlab --collect-data pdfminer
           --exclude-module matplotlib --exclude-module PyQt6 --exclude-module PyQt5 --exclude-module scipy
           --exclude-module pandas --exclude-module tkinter --exclude-module IPython
-          okul_form_toplama.py
+          rehberlik_is_takip.py
 
       - name: Doğrulama dosyası (SHA-256)
         if: steps.surum.outputs.var == '0'
         shell: pwsh
         run: |
-          $h = (Get-FileHash Program/dist/OkulFormToplama.exe -Algorithm SHA256).Hash.ToLower()
-          Set-Content -Path Program/dist/OkulFormToplama.exe.sha256 -Value "$h  OkulFormToplama.exe" -Encoding ascii -NoNewline
+          $h = (Get-FileHash Program/dist/RehberlikIsTakip.exe -Algorithm SHA256).Hash.ToLower()
+          Set-Content -Path Program/dist/RehberlikIsTakip.exe.sha256 -Value "$h  RehberlikIsTakip.exe" -Encoding ascii -NoNewline
           Get-Item Program/dist/*
 
       - name: Sürüm notu
@@ -74,9 +75,9 @@ jobs:
         with:
           tag_name: v${{ steps.surum.outputs.surum }}
           target_commitish: ${{ github.sha }}
-          name: Okul Form Toplama ${{ steps.surum.outputs.surum }}
+          name: Rehberlik İş Takip ${{ steps.surum.outputs.surum }}
           body_path: SURUM_NOTU.md
           make_latest: true
           files: |
-            Program/dist/OkulFormToplama.exe
-            Program/dist/OkulFormToplama.exe.sha256
+            Program/dist/RehberlikIsTakip.exe
+            Program/dist/RehberlikIsTakip.exe.sha256

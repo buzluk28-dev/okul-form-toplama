@@ -1,42 +1,46 @@
-# Okul Form Toplama
+# Rehberlik İş Takip
 
-Okul rehber öğretmenleri için form toplama, teslim takibi, WhatsApp hatırlatma, risk haritası ve RİBA programı.
-Çubuk Rehberlik ve Araştırma Merkezi tarafından hazırlanmıştır.
+Okul rehber öğretmenleri için iş takibi programı: form, plan ve rapor toplama, etkinlik uygulama takibi,
+yıllık rehberlik planından iş takvimi, yaklaşan işlerin hatırlatılması, WhatsApp ile öğretmenlere duyuru ve
+hatırlatma, risk haritası ve RİBA. (1.4.0 sürümünden önceki adı: Okul Form Toplama.)
+Çubuk Rehberlik ve Araştırma Merkezi tarafından hazırlanmıştır. Program şu an deneme aşamasındadır.
 
 ## İndirme
 
-**[Son sürümü indirin (OkulFormToplama.exe)](https://github.com/buzluk28-dev/okul-form-toplama/releases/latest)**
+**[Son sürümü indirin (RehberlikIsTakip.exe)](https://github.com/buzluk28-dev/okul-form-toplama/releases/latest)**
 
-1. Sayfadaki `OkulFormToplama.exe` dosyasını indirin.
-2. Masaüstünde ya da Belgeler'de "Okul Form Toplama" adlı bir klasör açıp exe'yi oraya koyun.
+1. Sayfadaki `RehberlikIsTakip.exe` dosyasını indirin.
+2. Masaüstünde ya da Belgeler'de "Rehberlik İş Takip" adlı bir klasör açıp exe'yi oraya koyun.
    Programın bütün bilgileri bu klasörde oluşur (Veriler, Çıktılar, Gönderim Raporları, Yedekler).
 3. Exe'ye çift tıklayın. Windows "bilgisayarınızı korudu" uyarısı verirse "Ek bilgi" ve "Yine de çalıştır"ı seçin.
 
-Python ya da başka bir şey kurmanız gerekmez.
+Python ya da başka bir şey kurmanız gerekmez. WhatsApp ile mesaj göndermek için bilgisayarda WhatsApp masaüstü
+uygulaması kurulu ve oturumu açık olmalıdır.
 
 ## Güncelleme
 
-Program yeni sürüm çıkınca açılışta haber verir ve tek tıkla kendini günceller
-(Yardım > Güncellemeleri denetle). Bilgileriniz ve yedekleriniz olduğu gibi kalır.
-Güncellemeden sonraki ilk açılışta yenilikler gösterilir.
+Program yeni sürüm çıkınca haber verir ve tek tıkla kendini günceller (Yardım > Güncellemeleri denetle).
+Bilgileriniz ve yedekleriniz olduğu gibi kalır. Güncellemeden sonraki ilk açılışta yenilikler gösterilir.
 
 ## Neler yapar?
 
-- ÖRGM form haritasındaki formların kütüphanesi: indirme, düzenleme, yazdırma.
-- Öğretmenlerden form toplama ve şube şube teslim takibi.
-- WhatsApp ile hatırlatma ve form gönderme; gönderim raporu.
-- Risk haritası: veri girişi, denetim, RAM'e gönderilecek okul risk haritası.
-- RİBA: resmi sınıf ve okul sonuç çizelgeleri, Google Form şablonları ve Google Forms yanıtlarının okunması.
+- Yaklaşan İşler: RAM takvimi, okulun yıllık rehberlik planından gelen çalışmalar, kendi eklediğiniz işler ve
+  süren işler tek listede, tarih sırasıyla.
+- Yıllık planı yükle: e-Rehberlik'ten indirilen ya da Yıllık Çerçeve Plan şablonuyla hazırlanan Excel planı takvime aktarır.
+- Hatırlatmalar: yaklaşan işler Windows bildirimiyle (isteğe bağlı WhatsApp ile) hatırlatılır; program Windows
+  açılınca bildirim alanında başlar.
+- İş Takibi: form toplama, plan/rapor toplama, etkinlik uygulama takibi; şube şube teslim takibi.
+- WhatsApp ile öğretmenlere form, duyuru ve hatırlatma gönderme; gönderim raporu.
+- Form kütüphanesi (ÖRGM form haritası), risk haritası, RİBA sonuç çizelgeleri, RAM'e e-postayla gönderim.
 - Otomatik yedekleme.
 
 Kullanım kılavuzu program içinde F1 tuşuyla açılır.
 
 ## Geliştirenler için
 
-- `Program/` programın kaynak kodu (Python, wxPython).
-- `veri/guncel_veri.json` exe değiştirmeden programlara giden küçük güncellemeler (RİBA Google Form bağlantıları vb.).
+- `Program/` programın kaynak kodu (Python, wxPython). Giriş dosyası `rehberlik_is_takip.py`.
+- `veri/guncel_veri.json` exe değiştirmeden programlara giden küçük güncellemeler (RAM takvimi, RİBA Google Form
+  bağlantıları vb.). Program her gün bir kez okur.
 - `google/` RİBA Google Form şablonlarını oluşturan Google Apps Script.
 - Yeni sürüm: `Program/oft_cekirdek.py` içindeki `SURUM` ve `Program/oft_kilavuz.py` içindeki `YENILIKLER`
   güncellenip main dalına gönderilir; GitHub Actions exe'yi oluşturup "vSURUM" sürümünü yayımlar.
-
-İletişim: Mustafa Buzluk, Rehber Öğretmen, Çubuk RAM — buzluk28@gmail.com
