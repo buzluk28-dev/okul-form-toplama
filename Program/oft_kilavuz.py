@@ -200,6 +200,9 @@ Kâğıtla uygulayanlar da sınıf çizelgelerini teslim aldıktan sonra Form To
 # Sürüm notları: en yeni en üstte. Program yeni bir sürümle ilk kez açıldığında, kullanıcının
 # önceki sürümünden sonraki bütün notlar gösterilir. GitHub'daki sürüm açıklaması da buradan üretilir.
 YENILIKLER = [
+    ("1.3.1", "05.12.2026", [
+        "Güncelleme sırasında indirilen dosyanın doğrulanmasındaki bir hata düzeltildi.",
+    ]),
     ("1.3.0", "05.12.2026", [
         "Program artık kendi kendini güncelliyor: yeni sürüm çıkınca açılışta haber verir, tek tıkla güncellenir. "
         "Yardım menüsünde 'Güncellemeleri denetle' de var. Bilgileriniz ve yedekleriniz olduğu gibi kalır.",

@@ -20,7 +20,7 @@ import urllib.request
 # ================================================================
 # KLASÖRLER
 # ================================================================
-SURUM = "1.3.0"
+SURUM = "1.3.1"
 PROGRAM_ADI = "Okul Form Toplama"
 
 
@@ -1008,7 +1008,7 @@ def _powershell_indir(url, hedef, zaman_asimi):
         return f.read()
 
 
-def indir(url, hedef, zaman_asimi=60):
+def indir(url, hedef, zaman_asimi=60, en_az=200):
     istek = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0) OkulFormToplama"})
     try:
         with urllib.request.urlopen(istek, timeout=zaman_asimi, context=_ssl_baglami()) as yanit:
@@ -1018,7 +1018,7 @@ def indir(url, hedef, zaman_asimi=60):
             raise
         log_yaz("Python ile indirilemedi (%s), Windows ile deneniyor: %s" % (url, e), "UYARI")
         veri = _powershell_indir(url, hedef, zaman_asimi)
-    if len(veri) < 200:
+    if len(veri) < en_az:
         raise ValueError("indirilen dosya boş görünüyor")
     if hedef.lower().endswith(".pdf") and not veri.startswith(b"%PDF"):
         raise ValueError("sunucu PDF yerine başka bir sayfa gönderdi")

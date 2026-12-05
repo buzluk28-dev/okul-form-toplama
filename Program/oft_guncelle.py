@@ -36,7 +36,7 @@ def _al(url, zaman_asimi=30):
     fd, gecici = tempfile.mkstemp(suffix=".indir")
     os.close(fd)
     try:
-        C.indir(url, gecici, zaman_asimi)
+        C.indir(url, gecici, zaman_asimi, en_az=1)
         with open(gecici, "rb") as f:
             return f.read()
     finally:
