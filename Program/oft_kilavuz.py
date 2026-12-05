@@ -15,6 +15,8 @@ Rehberlik İş Takip, rehber öğretmenin sınıf öğretmenlerinden istediği i
 - Bütün bilgiler kendiliğinden yedeklenir.
 
 Bilgileriniz yalnızca bu bilgisayarda (ve seçtiğiniz yedek yerinde) saklanır, internete gönderilmez.
+
+Program Mustafa Buzluk (rehber öğretmen) tarafından kişisel olarak geliştirilmektedir ve test aşamasındadır. Görüş, öneri ve sorunları Yardım > "Hata ya da eksik bildir" ile iletebilirsiniz.
 """),
     ("2. İlk kurulum (bir kez yapılır)", """\
 1) Okul Bilgileri sayfasında okulun adını, ilçeyi, adınızı, toplam öğrenci ve öğretmen sayısını yazıp "Okul bilgilerini kaydet" düğmesine basın.
@@ -258,6 +260,10 @@ Kâğıtla uygulayanlar da sınıf çizelgelerini teslim aldıktan sonra İş Ta
 # Sürüm notları: en yeni en üstte. Program yeni bir sürümle ilk kez açıldığında, kullanıcının
 # önceki sürümünden sonraki bütün notlar gösterilir. GitHub'daki sürüm açıklaması da buradan üretilir.
 YENILIKLER = [
+    ("1.4.1", "05.12.2026", [
+        "Hakkında penceresinde ve kılavuzda geliştirici bilgisi güncellendi: program Mustafa Buzluk tarafından kişisel "
+        "olarak geliştirilmektedir ve test aşamasındadır.",
+    ]),
     ("1.4.0", "05.12.2026", [
         "Programın adı 'Rehberlik İş Takip' oldu. Program artık yalnız form toplamak için değil, rehber öğretmenin "
         "diğer işleri için de kullanılıyor. Bilgileriniz, formlarınız ve yedekleriniz olduğu gibi duruyor.",

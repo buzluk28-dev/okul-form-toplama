@@ -4,7 +4,7 @@ Rehberlik İş Takip (1.4.0 öncesi adı: Okul Form Toplama)
 Okul rehber öğretmenlerinin sınıf öğretmenlerinden form, plan ve rapor toplamasını, etkinlik uygulamalarını
 izlemesini ve yıl içindeki işleri takvimle takip etmesini kolaylaştırır: form kütüphanesi (ÖRGM form haritası),
 teslim takibi, WhatsApp hatırlatması, risk haritası veri girişi, gönderim raporu ve otomatik yedekleme.
-Hazırlayan: Çubuk Rehberlik ve Araştırma Merkezi
+Geliştiren: Mustafa Buzluk (kişisel olarak geliştirilmektedir)
 """
 import os
 import sys
@@ -3630,8 +3630,10 @@ class AnaPencere(wx.Frame):
         if ya is not None:
             self.Bind(wx.EVT_MENU, self.github_yukle, ya)
         self.Bind(wx.EVT_MENU, lambda e: mesaj(self, "%s %s\n\nOkul rehber öğretmenleri için form, plan ve rapor "
-                                                     "toplama, etkinlik takibi, iş takvimi ve WhatsApp hatırlatma programı.\n\nÇubuk Rehberlik ve "
-                                                     "Araştırma Merkezi" % (C.PROGRAM_ADI, C.SURUM), "Hakkında"), hk)
+                                                     "toplama, etkinlik takibi, iş takvimi ve WhatsApp hatırlatma programı.\n\nGeliştiren: Mustafa "
+                                                     "Buzluk, rehber öğretmen (kişisel olarak geliştirilmektedir)."
+                                                     "\nProgram test aşamasındadır." % (C.PROGRAM_ADI, C.SURUM),
+                                     "Hakkında"), hk)
         tablo = wx.AcceleratorTable([(wx.ACCEL_NORMAL, wx.WXK_F1, wx.ID_HELP),
                                      (wx.ACCEL_NORMAL, wx.WXK_F5, wx.ID_REFRESH)])
         self.SetAcceleratorTable(tablo)

@@ -3,7 +3,7 @@
 Okul rehber öğretmenleri için iş takibi programı: form, plan ve rapor toplama, etkinlik uygulama takibi,
 yıllık rehberlik planından iş takvimi, yaklaşan işlerin hatırlatılması, WhatsApp ile öğretmenlere duyuru ve
 hatırlatma, risk haritası ve RİBA. (1.4.0 sürümünden önceki adı: Okul Form Toplama.)
-Çubuk Rehberlik ve Araştırma Merkezi tarafından hazırlanmıştır. Program şu an deneme aşamasındadır.
+Mustafa Buzluk (rehber öğretmen) tarafından kişisel olarak geliştirilmektedir. Program şu an test aşamasındadır.
 
 ## İndirme
 
