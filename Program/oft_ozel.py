@@ -490,6 +490,7 @@ def _takvim_anahtari(oid, randevu):
     return "edif|%d|%s" % (oid, randevu)
 
 
+@C.otomatik
 def takvimi_esitle(veri):
     """Her öğrenci için takvimde takip kayıtları tutar:
     - edif: RAM randevusu için Eğitsel Değerlendirme İsteği Formu (randevudan önce)

@@ -413,6 +413,7 @@ def tamamla(veri, tid, tamam=True):
         veri.takvim_tamam(k["id"], tamam)
 
 
+@C.otomatik
 def takvimi_esitle(veri, bugun=None):
     """Her toplantı için bir takvim kaydı: tarih = toplantı günü (belirlenmediyse yapılması gereken son gün),
     ilk hatırlatma ON_GUN gün önce. Kapalı kurulların ve atlanan toplantıların kayıtları gizlenir."""

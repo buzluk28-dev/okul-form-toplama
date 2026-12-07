@@ -104,7 +104,31 @@ Planınız değişirse yeni hâlini yine yükleyin: program aynı çalışmalar�
 
 Şubelerden istenebilecek bir çalışmada Enter'a basınca İş Takibi'nde yeni iş açılır: türü, plandaki sınıflara uyan şubeler ve (form kodu yazıyorsa) kütüphanedeki form hazır gelir. Öğretmenlere mesaj ancak siz gönderdiğinizde gider.
 """),
-    ("6. Özel eğitim öğrencileri ve Eğitsel Değerlendirme İsteği Formu", """\
+    ("6. Randevular (öğrenci, veli ve öğretmen görüşmeleri)", """\
+Randevular sayfasında rehberlik servisinde yapacağınız görüşmelerin randevularını tutarsınız.
+
+Önce öğrenci listesi: "Öğrenci listesi" düğmesinden okulunuzun öğrenci listesini Excel olarak yükleyin (e-Okul çıktısı ya da kendi listeniz). Okul numarası, ad soyad, sınıf, veli adı ve veli telefonu, öğrenci telefonu sütunları okunur; başlıkların yazımı farklı olabilir ("Veli Cep Telefonu" gibi). "Örnek Excel" düğmesi doldurabileceğiniz örnek listeyi verir. Öğrencileri tek tek de ekleyebilirsiniz. Öğretmenler Okul Bilgileri sayfasındaki öğretmen listesinden gelir.
+
+"Yeni randevu": önce kiminle görüşüleceğini seçin (Öğrenci, Veli, Öğretmen ya da Diğer). Öğrenci ve veli için arama kutusuna adın, numaranın ya da sınıfın bir kısmını yazın ve listeden öğrenciyi seçin; veli adı ve telefonu kendiliğinden gelir. Listede olmayan öğrenciyi aynı pencereden ekleyebilirsiniz. Tarih, saat, süre, yer ve konuyu girin. Aynı saatte başka randevu varsa program uyarır. "Kaydedince randevu bilgisini WhatsApp ile gönder" işaretliyse mesaj penceresi açılır:
+- Öğrenci randevusunda mesaj veliye ve (sınıfın öğretmeni Okul Bilgileri'nde kayıtlıysa) öğrencinin gelmesi için sınıf öğretmenine gider; öğrencinin telefonu varsa ona da gönderebilirsiniz.
+- Veli, öğretmen ve diğer randevularda mesaj görüşülecek kişiye gider.
+Mesajlara yalnızca tarih, saat ve yer yazılır; konu ve notlar yazılmaz.
+
+Düğmeler:
+- "Yarınki randevuları hatırlat": yarın randevusu olan herkese hatırlatma mesajı.
+- "Bugün gelmedi: yeniden hatırlat": randevu günü kişi gelmezse yeniden hatırlatır; öğrenci randevusunda öğrenciyi göndermesi için sınıf öğretmenine de yazılır.
+- "Ertele": yeni tarih ve saat verir, isterseniz yeni tarihi ilgili kişilere bildirir. Eski tarih notlara yazılır.
+- "İptal et": randevuyu iptal eder, isterseniz iptal bilgisini gönderir.
+- "Görüşme yapıldı" (isteğe bağlı görüşme notuyla), "Gelmedi" ve "Gelmedi: yeni randevu ver".
+- "e-Rehberlik'e işlendi": yapılan görüşmeyi e-Rehberlik'e işleyince basın. "Yapılan görüşmeleri e-Rehberlik'e işleyene kadar hatırlat" işaretliyse işlenmeyen görüşmeler her gün hatırlatılır.
+- "Excel'e aktar": bütün randevuları ve görüşme kayıtlarını (randevu defteri) Excel'e yazar.
+"Göster" kutusundan bugünkü, bu haftaki, yaklaşan, durumu işaretlenmeyen ya da geçmiş randevuları seçebilirsiniz.
+
+Randevular Yaklaşan İşler'de "Randevu" kaynağıyla görünür; bir gün önce ve randevu günü hatırlatılır. Tarihi geçip durumu işaretlenmeyen randevular da hatırlatılır.
+
+Kişisel veriler: öğrenci, veli bilgileri ve görüşme notları yalnızca bu bilgisayarda ve yedeklerinizde saklanır.
+"""),
+    ("7. Özel eğitim öğrencileri ve Eğitsel Değerlendirme İsteği Formu", """\
 Özel Eğitim sayfası, özel eğitim öğrencilerinizin RAM randevularını ve her randevu için e-Rehberlik'ten RAM'e gönderilmesi gereken Eğitsel Değerlendirme İsteği Formunu takip eder.
 
 Öğrencileri iki yolla ekleyebilirsiniz:
@@ -130,7 +154,7 @@ Liste renkleri: sarı form bekleniyor, kırmızı son gün geldi ya da geçti, y
 
 Kişisel verilerin korunması: Bu liste öğrencilerin tanı ve sağlık bilgilerini içerir; bunlar KVKK'ya göre özel nitelikli kişisel veridir. Program bilgileri yalnızca bu bilgisayarda ve yedeklerinizde saklar, internete göndermez. Bilgileri yalnızca görevinizle ilgili amaçla kullanın; bilgisayarı başkalarıyla paylaşıyorsanız Windows oturumunuzu parolayla koruyun ve Yedekleme sayfasından yedek şifrelemeyi açın. Okuldan ayrılan öğrencileri listeden silin.
 """),
-    ("7. Kurul toplantıları ve tutanaklar", """\
+    ("8. Kurul toplantıları ve tutanaklar", """\
 Toplantılar sayfası rehber öğretmenin yürüttüğü üç kurulun toplantılarını izler: Rehberlik ve Psikolojik Danışma Hizmetleri Yürütme Komisyonu, BEP Geliştirme Birimi ve Okul Psikososyal Destek Ekibi. Okulunuzda bulunmayan kurulun işaretini sayfanın üstünden kaldırın.
 
 Her kurul yılda üç kez toplanır: birinci dönemin ilk ayı (en geç 30 Eylül), ikinci dönemin ilk ayı (en geç Şubat sonu) ve ders yılının son ayı (en geç 20 Haziran). Program her eğitim yılının toplantılarını kendiliğinden oluşturur; programı kullanmaya başladığınızda süresi geçmiş olan toplantılar takvime girmez ("Dönemi geçti"), yaptıysanız tutanağını yine girebilirsiniz.
@@ -148,7 +172,7 @@ Toplantılar Yaklaşan İşler'de "Toplantı" kaynağıyla görünür ve bir haf
 
 Programda olmayan bir kurul, komisyon ya da ekip için "Kurul ekle" düğmesine basın: kurulun adını, üyelerin görevlerini (her satıra bir görev), yıl içinde hangi dönemlerde toplanacağını ve varsayılan gündemini yazın. Eklediğiniz kurul hazır kurullar gibi çalışır: üyeleri, davetleri, tutanakları ve hatırlatmaları vardır. "Kurulu düzenle" ve "Kurulu sil" yalnızca sizin eklediğiniz kurullar içindir; önce üstteki kurullar listesinden kurulu seçin.
 """),
-    ("8. Hatırlatmalar (size yaklaşan işler)", """\
+    ("9. Hatırlatmalar (size yaklaşan işler)", """\
 Program yaklaşan işlerinizi size Windows bildirimiyle hatırlatır. Ayarlar: Dosya > Hatırlatma ayarları (ya da bildirim alanındaki simgeye sağ tıklayıp "Hatırlatma ayarları").
 - Ne zaman: 2 hafta, 1 hafta, 3 gün, 2 gün, 1 gün önce ve işin günü seçeneklerinden istediklerinizi işaretleyin; günün hangi saatinde hatırlatılacağını seçin. Varsayılan: 3 gün önce ve işin günü, saat 08:30.
 - Tarihi geçen işler: isterseniz tamamlandı işaretleyene kadar her gün hatırlatılır (yıllık plandan gelenler bir kez).
@@ -162,7 +186,7 @@ Bildirim gelmiyorsa: Ayarlar penceresindeki "Deneme bildirimi göster" ile deney
 
 İsterseniz hatırlatma kendi telefonunuza WhatsApp mesajı olarak da gelir (bilgisayar başında değilken işe yarar). Bunun için bilgisayarda WhatsApp masaüstü uygulaması açık olmalıdır. Program gönderim sırasında fareyi ve klavyeyi kullandığı için mesaj yalnızca bilgisayarı birkaç dakikadır kullanmıyorsanız gönderilir; gönderim, Gönderim Geçmişi'ne de yazılır.
 """),
-    ("9. Öğretmenlere hatırlatma ve WhatsApp", """\
+    ("10. Öğretmenlere hatırlatma ve WhatsApp", """\
 Bilgisayarınızda WhatsApp masaüstü uygulaması kurulu ve oturumu açık olmalıdır. (Microsoft Store'dan "WhatsApp" uygulamasını kurup telefonunuzdaki WhatsApp ile QR kodunu okutarak oturum açabilirsiniz.)
 
 "Hatırlatma gönder" düğmesi işi tamamlamayan şubelerin öğretmenlerini seçili olarak getirir. İsterseniz kişileri değiştirebilir, mesaj metnini düzenleyebilirsiniz. Mesajda şu ifadeler kendiliğinden doldurulur:
@@ -173,7 +197,7 @@ Gönderim sırasında:
 - Durdurmak için "Durdur" düğmesine basın ya da fareyi ekranın sol üst köşesine götürün.
 - Mesajlar arasında birkaç saniye beklenir. Çok sayıda mesajı art arda göndermek WhatsApp hesabının kısıtlanmasına yol açabileceği için bekleme süresini çok kısaltmayın.
 """),
-    ("10. Gönderim raporu", """\
+    ("11. Gönderim raporu", """\
 Her gönderimin sonucu kaydedilir. Gönderim bitince kaç mesajın gittiği ve kimlere gidemediği bir özet penceresinde gösterilir.
 
 Gönderim Geçmişi sayfasında bütün gönderimleri öğretmene, mesaj türüne ve sonuca göre süzebilir, bir satırı seçerek gönderilen mesajın tam metnini görebilirsiniz.
@@ -188,7 +212,7 @@ Sonuç türleri:
 - Atlandı: öğretmenin telefonu yok ya da hatalı
 Not: WhatsApp'ta dosyanın gittiği program tarafından doğrulanamaz.
 """),
-    ("11. Risk haritası", """\
+    ("12. Risk haritası", """\
 1) İş Takibi sayfasında "Yeni iş" ile hazır işlerden "Sınıf Risk Haritası"nı seçin.
 2) "Şube formlarını yazdır" ile her şube için numaralı risk haritası formu yazdırın ve sınıf öğretmenlerine verin.
 3) Kâğıtlar geldikçe "Veri gir" düğmesine basın:
@@ -203,7 +227,7 @@ Not: WhatsApp'ta dosyanın gittiği program tarafından doğrulanamaz.
    - Gmail, Yahoo Mail ya da Hotmail/Outlook.com: Tarayıcıda yeni bir e-posta açılır; alıcı, konu ve metin hazır yazılıdır. Dosyanın tam yolu panoya kopyalanır: e-postada "Dosya ekle" (ataç) düğmesine basın, "Dosya adı" kutusuna yapıştırıp (Ctrl+V) Enter'a basın, sonra Gönder'e basın. Bu siteler, güvenlik gereği dosyanın kendiliğinden eklenmesine izin vermez.
    - Diğer: Bilgisayarınızdaki e-posta programı (ör. Thunderbird) alıcı, konu ve metin hazır açılır. Böyle bir program yoksa program adresi panoya kopyalar ve adım adım ne yapacağınızı gösterir; adresi, konuyu, metni ve dosya yolunu düğmelerle kopyalayıp hangi e-postayı kullanıyorsanız oraya yapıştırırsınız.
 """),
-    ("12. RİBA (Rehberlik İhtiyacı Belirleme Anketi)", """\
+    ("13. RİBA (Rehberlik İhtiyacı Belirleme Anketi)", """\
 RİBA'da ÖRGM'nin resmi Excel çizelgeleri kullanılır. Form Kütüphanesi'ne dört kademenin "RİBA ... Sınıf Sonuç Çizelgesi" ve "RİBA ... Okul Sonuç Çizelgesi" dosyalarını ÖRGM form haritasından indirebilirsiniz. Kütüphanede ayrıca "Örnek (dolu)" adıyla her kademe için doldurulmuş birer örnek bulunur; uydurma isimler içerir, öğretmenlere nasıl doldurulacağını göstermek için kullanabilirsiniz.
 
 Yönergeye göre kim neyi girer:
@@ -228,7 +252,7 @@ Google Forms ile toplamak isterseniz (ayrıntılı açıklama Dosya menüsündek
 5) Program her şube için resmi RİBA sınıf sonuç çizelgesini doldurur (Çıktılar klasöründe) ve isterseniz hemen okul sonuç çizelgesini hazırlar.
 
 Toplama yapmadan da kullanabilirsiniz: Dosya menüsündeki "RİBA okul sonuç çizelgesi oluştur (dosyaları seçerek)" ile sınıf çizelgelerini kendiniz seçersiniz. Farklı kademelerin dosyalarını birlikte seçerseniz her kademe için ayrı okul çizelgesi hazırlanır."""),
-    ("13. Yedekleme", """\
+    ("14. Yedekleme", """\
 Program kendiliğinden yedek alır: her kapatıldığında, açık kaldığı her gün bir kez ve geri yükleme gibi büyük işlemlerden önce.
 
 Yedekler iki yerde tutulur: programın klasöründeki "Yedekler" klasörü ve sizin seçtiğiniz ikinci yer (flash bellek, başka disk ya da OneDrive / Google Drive klasörü). İkinci yere birkaç gündür yedek yazılamazsa program açılışta uyarır.
@@ -240,11 +264,18 @@ Yedekleme sayfasındaki düğmeler:
 - İkinci yedek yerini seç
 - Şifre koy / kaldır: Yedekler isterseniz şifrelenir. Şifre zorunlu değildir. Şifreyi unutursanız şifreli yedek açılamaz; şifreyi güvenli bir yere not edin.
 - Yedekten geri yükle: Yedekler tarihleriyle listelenir. Geri yüklemeden önce mevcut durumun da yedeği alınır.
-- Başka bilgisayara taşı: Bütün bilgileri tek dosyaya kaydeder. Yeni bilgisayarda programı açıp "Yedekten geri yükle" ile bu dosyayı seçin.
+
+BAŞKA BİR BİLGİSAYARDA ÇALIŞMAK (ör. evde)
+Programı okuldaki ve evdeki bilgisayarınızda kullanabilirsiniz. Bilgiler internete gönderilmez, şifreli bir taşıma dosyasıyla elden taşınır:
+1. Okuldan çıkarken Yedekleme sayfasında (ya da Dosya menüsünde) "Taşıma dosyası oluştur"a basın. İlk seferde bir taşıma şifresi belirlersiniz. Dosyayı flash belleğe ya da kendi e-postanıza kaydedin.
+2. Evdeki bilgisayara aynı programı kurun, "Taşıma dosyasını yükle" ile dosyayı seçip şifreyi yazın.
+3. Evde çalıştıktan sonra yine "Taşıma dosyası oluştur"; ertesi gün okulda "Taşıma dosyasını yükle".
+Program hangi bilgisayarda en son değişiklik yapıldığını izler. Bu bilgisayarda taşınmamış değişiklikler varsa ya da eski bir dosyayı yüklemeye çalışırsanız sizi uyarır; aynı dosyayı ikinci kez yüklemenize gerek olmadığını söyler. Her yüklemeden önce şu anki bilgilerin yedeği alınır. Bu bilgisayara özgü ayarlar (ikinci yedek yeri, Windows açılınca başlama, kendinize WhatsApp hatırlatması) dosyayla değişmez. Taşıma dosyası kullanıyorsanız, program kapatılırken değişiklik varsa taşıma dosyası oluşturmanız hatırlatılır (Yedekleme sayfasından kapatılabilir).
+Aynı gün iki bilgisayarda da değişiklik yapmamaya dikkat edin: dosyayı yüklediğiniz bilgisayardaki taşınmamış değişiklikler kaybolur (program yüklemeden önce bunu söyler).
 
 Öğrenci bilgilerinin korunması rehber öğretmenin sorumluluğundadır.
 """),
-    ("14. Sık sorulan sorular", """\
+    ("15. Sık sorulan sorular", """\
 Dosyalarım nerede?
   Hepsi programın (RehberlikIsTakip.exe) bulunduğu klasörde. Programı kendi klasörüne koyup oradan açmanız önerilir:
   - Çıktılar: RAM'e gönderilecek dosyalar, yazdırılan şube formları, Excel şablonları
@@ -314,6 +345,19 @@ Kâğıtla uygulayanlar da sınıf çizelgelerini teslim aldıktan sonra İş Ta
 # Sürüm notları: en yeni en üstte. Program yeni bir sürümle ilk kez açıldığında, kullanıcının
 # önceki sürümünden sonraki bütün notlar gösterilir. GitHub'daki sürüm açıklaması da buradan üretilir.
 YENILIKLER = [
+    ("1.6.0", "07.12.2026", [
+        "Yeni 'Randevular' sayfası: öğrenci, veli ve öğretmenlerle görüşme randevusu verin. Öğrenci ve veli listesini "
+        "Excel'den yükleyin ya da elle ekleyin. Randevu bilgisi WhatsApp ile veliye, öğrenciye, sınıf öğretmenine ya da "
+        "görüşülecek kişiye gönderilir.",
+        "Randevular bir gün önce ve randevu günü hatırlatılır. Yarınki randevuları tek düğmeyle hatırlatabilir, "
+        "randevu günü gelmeyen kişiye yeniden hatırlatma gönderebilirsiniz. Randevular ertelenebilir ve iptal "
+        "edilebilir; değişiklik ilgili kişilere bildirilir.",
+        "Aynı saatte iki randevu verilince uyarı; yapılan görüşmelerin e-Rehberlik'e işlenmesi takibi; randevu defterini "
+        "Excel'e aktarma.",
+        "Başka bilgisayarda çalışma: Yedekleme sayfasındaki 'Taşıma dosyası oluştur' ve 'Taşıma dosyasını yükle' ile "
+        "program okulda ve evde aynı bilgilerle kullanılabilir. Dosya şifrelidir; program eski bir dosyanın yeni bilgilerin "
+        "üzerine yüklenmesine ve taşınmamış değişikliklerin kaybolmasına karşı uyarır.",
+    ]),
     ("1.5.0", "07.12.2026", [
         "Yeni 'Özel Eğitim' sayfası: RAM'in gönderdiği öğrenci listesini (Excel) yükleyin ya da öğrencileri elle ekleyin. "
         "Her RAM randevusu için Eğitsel Değerlendirme İsteği Formu hatırlatılır: randevudan 7 gün önce başlar, form "

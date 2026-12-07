@@ -14,6 +14,10 @@ import zipfile
 import tempfile
 import datetime
 import threading
+import contextlib
+import functools
+import platform
+import uuid
 import subprocess
 import urllib.request
 import urllib.error
@@ -22,7 +26,7 @@ import urllib.parse
 # ================================================================
 # KLASÖRLER
 # ================================================================
-SURUM = "1.5.0"
+SURUM = "1.6.0"
 PROGRAM_ADI = "Rehberlik İş Takip"
 ESKI_PROGRAM_ADI = "Okul Form Toplama"  # 1.4.0 öncesi ad
 
@@ -329,11 +333,66 @@ EK_SUTUNLAR = [("toplamalar", "tur", "TEXT DEFAULT 'Form toplama'"),
                ("takvim", "ram_tarihi", "TEXT")]
 
 
+# Bilgisayara özgü ayarlar: taşıma dosyası yüklenince bu bilgisayardaki değerleri korunur.
+YEREL_AYARLAR = {"ikinci_yedek_yeri", "son_ikinci_yedek", "son_yedek", "oto_baslat", "tepside_calis", "hat_whatsapp",
+                 "hat_whatsapp_tel", "son_guncelleme_denetimi", "tepsi_bilgisi_verildi", "tasima_cikis_hatirlat"}
+# Değişiklik sayılmayan ayarlar (taşıma kayıtları ve kendiliğinden yazılanlar)
+_SAYILMAYAN_AYARLAR = YEREL_AYARLAR | {"degisiklik", "son_paket", "son_paket_tarih", "son_paket_cihaz", "son_paket_tur",
+                                       "acilis_surumu", "gosterilen_surum", "tasima_sifre"}
+_YAZMA_TABLOSU = re.compile(r"^\s*(?:INSERT(?:\s+OR\s+\w+)?\s+INTO|REPLACE\s+INTO|UPDATE|DELETE\s+FROM)\s+(\w+)", re.I)
+
+
+def otomatik(f):
+    """Kendiliğinden yapılan güncellemeler (takvim eşitleme vb.) 'kullanıcı değişikliği' sayılmaz."""
+    @functools.wraps(f)
+    def sarmal(veri, *a, **k):
+        with veri.sessiz():
+            return f(veri, *a, **k)
+    return sarmal
+
+
+def surum_karsilastir(a, b):
+    """a > b ise 1, eşitse 0, küçükse -1 ('1.10.0' > '1.9.2')."""
+    def t(x):
+        return tuple(int(p) for p in re.findall(r"\d+", str(x))[:3])
+    return (t(a) > t(b)) - (t(a) < t(b))
+
+
+def cihaz_adi():
+    return platform.node() or os.environ.get("COMPUTERNAME", "") or "bilgisayar"
+
+
 class Veri:
     def __init__(self, yollar=None):
         self.yollar = yollar or YOLLAR
         self.kilit = threading.RLock()
+        self._sessiz = 0
         self.baglan()
+
+    @contextlib.contextmanager
+    def sessiz(self):
+        self._sessiz += 1
+        try:
+            yield
+        finally:
+            self._sessiz -= 1
+
+    def _degisiklik_isaretle(self, sql, args):
+        """Taşıma için: kullanıcının yaptığı ilk değişikliğin zamanını 'degisiklik' ayarına yazar."""
+        if self._sessiz or self._kirli:
+            return
+        m = _YAZMA_TABLOSU.match(sql)
+        if not m:
+            return
+        tablo = m.group(1).lower()
+        if tablo in ("hatirlatmalar",):
+            return
+        if tablo == "ayarlar":
+            anahtar = str(args[0]) if args else ""
+            if anahtar in _SAYILMAYAN_AYARLAR or anahtar.startswith("son_"):
+                return
+        self._kirli = True
+        self.db.execute("INSERT OR REPLACE INTO ayarlar VALUES ('degisiklik', ?)", (simdi_iso(),))
 
     def baglan(self):
         self.yollar.hazirla()
@@ -345,6 +404,8 @@ class Veri:
             if sutun not in mevcut:
                 self.db.execute("ALTER TABLE %s ADD COLUMN %s %s" % (tablo, sutun, tanim))
         self.db.commit()
+        r = self.db.execute("SELECT deger FROM ayarlar WHERE anahtar='degisiklik'").fetchone()
+        self._kirli = bool(r and r[0])
 
     def kapat(self):
         try:
@@ -355,6 +416,7 @@ class Veri:
     def calistir(self, sql, args=()):
         with self.kilit:
             cur = self.db.execute(sql, args)
+            self._degisiklik_isaretle(sql, args)
             self.db.commit()
             return cur
 
@@ -729,8 +791,8 @@ class Yedekleyici:
         log_yaz("Yedek alındı: %s" % hedef)
         return hedef, mesajlar
 
-    def _zip_yaz(self, hedef, db_kopya):
-        sifre = self._sifre()
+    def _zip_yaz(self, hedef, db_kopya, sifre=None, ekler=None):
+        sifre = self._sifre() if sifre is None else sifre
         dosyalar = []
         for kok, _, adlar in os.walk(self.yollar.veri):
             for a in adlar:
@@ -749,11 +811,15 @@ class Yedekleyici:
                 for tam, ic in dosyalar:
                     zf.write(tam, ic)
                 zf.writestr("yedek_bilgisi.json", bilgi)
+                for ad, icerik in (ekler or {}).items():
+                    zf.writestr(ad, icerik)
         else:
             with zipfile.ZipFile(hedef, "w", zipfile.ZIP_DEFLATED) as zf:
                 for tam, ic in dosyalar:
                     zf.write(tam, ic)
                 zf.writestr("yedek_bilgisi.json", bilgi)
+                for ad, icerik in (ekler or {}).items():
+                    zf.writestr(ad, icerik)
 
     def _ac(self, yol, sifre=None):
         try:
@@ -863,10 +929,11 @@ class Yedekleyici:
         try:
             with self._ac(yol, sifre) as zf:
                 zf.extractall(gecici)
-            try:
-                os.remove(os.path.join(gecici, "yedek_bilgisi.json"))
-            except OSError:
-                pass
+            for ek in ("yedek_bilgisi.json", "tasima_bilgisi.json"):
+                try:
+                    os.remove(os.path.join(gecici, ek))
+                except OSError:
+                    pass
             eski_veritabanini_tasi(gecici)  # 1.4.0 öncesi yedekler
             self.veri.kapat()
             eski = self.yollar.veri + "_eski_" + datetime.datetime.now().strftime("%Y%m%d%H%M%S")
@@ -884,6 +951,126 @@ class Yedekleyici:
             self.veri.baglan()
         log_yaz("Yedek geri yüklendi: %s" % yol)
         return True, "Yedek geri yüklendi."
+
+    # ------------------------------------------------------------ başka bilgisayarda çalışma (taşıma dosyası)
+    def tasima_durumu(self):
+        """Bu bilgisayardaki taşıma bilgisi: {son_paket, tarih, cihaz, tur, degisiklik}"""
+        v = self.veri
+        return {"son_paket": v.ayar("son_paket"), "tarih": v.ayar("son_paket_tarih"), "cihaz": v.ayar("son_paket_cihaz"),
+                "tur": v.ayar("son_paket_tur"), "degisiklik": v.ayar("degisiklik")}
+
+    def tasima_olustur(self, hedef, sifre):
+        """Bütün bilgileri şifreli taşıma dosyasına yazar. Bu bilgisayarda 'değişiklik yok' sayılır; dosyayı alan
+        bilgisayarda değişiklik yapılıp geri getirilince bu bilgisayardaki bilgilerle uyumlu olduğu anlaşılır."""
+        if not sifre:
+            raise ValueError("Taşıma dosyası şifresiz oluşturulamaz.")
+        v = self.veri
+        eski = {k: v.ayar(k) for k in ("son_paket", "son_paket_tarih", "son_paket_cihaz", "son_paket_tur", "degisiklik")}
+        paket = uuid.uuid4().hex[:16]
+        bilgi = {"paket": paket, "temel": eski["son_paket"], "tarih": simdi_iso(), "cihaz": cihaz_adi(),
+                 "surum": SURUM, "okul": v.ayar("okul_adi")}
+        with v.sessiz():
+            for k, d in (("son_paket", paket), ("son_paket_tarih", bilgi["tarih"]), ("son_paket_cihaz", cihaz_adi()),
+                         ("son_paket_tur", "olusturuldu"), ("degisiklik", "")):
+                v.ayar_yaz(k, d)
+        gecici = tempfile.mkdtemp(prefix="oft_tasima_")
+        try:
+            db_kopya = os.path.join(gecici, os.path.basename(self.yollar.db))
+            with v.kilit:
+                hedef_db = sqlite3.connect(db_kopya)
+                v.db.backup(hedef_db)
+                hedef_db.close()
+            self._zip_yaz(hedef + ".tmp", db_kopya, sifre=sifre,
+                          ekler={"tasima_bilgisi.json": json.dumps(bilgi, ensure_ascii=False)})
+            dogru, hata = self.dogrula(hedef + ".tmp", sifre)
+            if not dogru:
+                raise ValueError("Taşıma dosyası doğrulanamadı: %s" % hata)
+            os.replace(hedef + ".tmp", hedef)
+        except Exception:
+            with v.sessiz():
+                for k, d in eski.items():
+                    v.ayar_yaz(k, d)
+            v._kirli = bool(eski["degisiklik"])
+            try:
+                os.remove(hedef + ".tmp")
+            except OSError:
+                pass
+            raise
+        finally:
+            shutil.rmtree(gecici, ignore_errors=True)
+        v._kirli = False
+        log_yaz("Taşıma dosyası oluşturuldu: %s" % hedef)
+        return bilgi
+
+    def tasima_bilgisi(self, yol, sifre):
+        """Dosya bir taşıma dosyasıysa içindeki bilgi, değilse None. Şifre yanlışsa RuntimeError."""
+        with self._ac(yol, sifre) as zf:
+            if "tasima_bilgisi.json" not in zf.namelist():
+                return None
+            return json.loads(zf.read("tasima_bilgisi.json").decode("utf-8"))
+
+    def _bos_mu(self):
+        v = self.veri
+        if v.ayar("okul_adi"):
+            return False
+        for tablo in ("toplamalar", "ogretmenler", "subeler", "takvim"):
+            try:
+                if v.tek("SELECT 1 AS x FROM %s LIMIT 1" % tablo):
+                    return False
+            except sqlite3.Error:
+                pass
+        return True
+
+    def tasima_uyarilari(self, bilgi):
+        """Taşıma dosyası yüklenmeden önce öğretmene söylenecekler. Dönüş: (engel metni ya da '', [uyarılar])."""
+        if surum_karsilastir(bilgi.get("surum", "0"), SURUM) > 0:
+            return ("Bu dosya programın daha yeni bir sürümüyle (%s) oluşturulmuş; bu bilgisayardaki program %s. "
+                    "Önce Yardım menüsünden programı güncelleyin, sonra dosyayı yükleyin." % (bilgi.get("surum"), SURUM)), []
+        d = self.tasima_durumu()
+        if bilgi.get("paket") and bilgi["paket"] == d["son_paket"] and not d["degisiklik"]:
+            return ("Bu dosyadaki bilgiler bu bilgisayarda zaten var (aynı taşıma dosyası). Yüklemeye gerek yok."), []
+        if self._bos_mu():
+            return "", []
+        uyarilar = []
+        if d["degisiklik"]:
+            uyarilar.append("Bu bilgisayarda %s tarihinden beri değişiklik yapılmış ve sonrasında taşıma dosyası "
+                            "oluşturulmamış. Dosyayı yüklerseniz bu bilgisayardaki o değişiklikler kaybolur."
+                            % okunur_tarih(d["degisiklik"]))
+        if bilgi.get("temel") != d["son_paket"]:
+            if d["son_paket"]:
+                uyarilar.append("Bu dosya, bu bilgisayardaki son bilgilerin devamı değil; daha eski bir dosya olabilir. "
+                                "Dosya: %s, %s bilgisayarında oluşturuldu. Bu bilgisayardaki son taşıma: %s."
+                                % (okunur_tarih(bilgi.get("tarih")), bilgi.get("cihaz") or "?",
+                                   okunur_tarih(d["tarih"]) if d["tarih"] else "-"))
+            else:
+                uyarilar.append("Bu bilgisayardaki bilgiler daha önce hiç taşıma dosyasıyla eşleştirilmedi. Dosyayı "
+                                "yüklerseniz bu bilgisayardaki bütün bilgiler dosyadakilerle değişir.")
+        return "", uyarilar
+
+    def tasima_yukle(self, yol, sifre, bilgi):
+        """Taşıma dosyasını yükler; bu bilgisayara özgü ayarlar korunur. Dönüş: (başarılı, mesaj)."""
+        v = self.veri
+        # Yalnızca bu bilgisayarda kayıtlı olanlar korunur; kayıtlı olmayanlar silinir (program varsayılanı geçerli olur)
+        yerel = {r["anahtar"]: r["deger"] for r in v.sorgu("SELECT anahtar, deger FROM ayarlar")
+                 if r["anahtar"] in YEREL_AYARLAR}
+        ok, m = self.geri_yukle(yol, sifre)
+        if not ok:
+            return ok, m
+        with v.sessiz():
+            for k in YEREL_AYARLAR:
+                if k in yerel:
+                    v.calistir("INSERT OR REPLACE INTO ayarlar VALUES (?,?)", (k, yerel[k]))
+                else:
+                    v.calistir("DELETE FROM ayarlar WHERE anahtar=?", (k,))
+            v.ayar_yaz("son_paket", bilgi.get("paket", ""))
+            v.ayar_yaz("son_paket_tarih", simdi_iso())
+            v.ayar_yaz("son_paket_cihaz", bilgi.get("cihaz", ""))
+            v.ayar_yaz("son_paket_tur", "yuklendi")
+            v.ayar_yaz("degisiklik", "")
+            v.ayar_yaz("tasima_sifre", sifre)
+        v._kirli = False
+        log_yaz("Taşıma dosyası yüklendi: %s (%s)" % (yol, bilgi.get("cihaz")))
+        return True, "Taşıma dosyası yüklendi."
 
     def disa_aktar(self, hedef_yol):
         """Başka bilgisayara taşımak için bütün verileri tek dosyaya yazar."""
@@ -1395,6 +1582,7 @@ def ornek_klasoru():
     return os.path.join(taban, "Ornekler")
 
 
+@otomatik
 def ornekleri_yukle(veri):
     """Örnek dosyaları kütüphaneye bir kez ekler. Kullanıcı sonradan silerse tekrar eklenmez.
     Dönüş: eklenen örnek sayısı."""
@@ -2523,6 +2711,7 @@ YOLLAR = Yollar()
 # ================================================================
 # RAM TAKVİMİ (Yaklaşan İşler)
 # ================================================================
+@otomatik
 def ram_takvimini_uygula(veri):
     """Veriler/guncel_veri.json içindeki "takvim" listesini (RAM'in gönderdiği işler) takvime işler.
     Her kaydın kalıcı bir "anahtar"ı vardır; aynı anahtar gelirse ad, tarih ve açıklama güncellenir,
