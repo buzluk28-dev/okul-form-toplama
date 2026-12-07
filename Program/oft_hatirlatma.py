@@ -33,7 +33,8 @@ KAYNAK_SECENEKLERI = [("RAM", "RAM takvimi"), ("Kullanıcı", "Kendi eklediğim 
                       ("is", "İş Takibi'ndeki işler (şubelerden beklenenler)"),
                       ("Plan-oneri", "Yıllık plandan: şubelerden istenebilecek çalışmalar"),
                       ("Plan-hepsi", "Yıllık plandan: bütün çalışmalar")]
-VARSAYILAN = {"hat_acik": "1", "hat_gunler": "3,0", "hat_saat": "08:30", "hat_gecikmis": "1",
+VARSAYILAN = {"hat_ozel": "1", "hat_toplanti": "1",
+              "hat_acik": "1", "hat_gunler": "3,0", "hat_saat": "08:30", "hat_gecikmis": "1",
               "hat_kaynaklar": "RAM,Kullanıcı,is,Plan-oneri", "hat_whatsapp": "0", "hat_whatsapp_tel": "",
               "oto_baslat": "1", "tepside_calis": "1"}
 
@@ -59,6 +60,7 @@ def ayarlar(veri):
     return {"acik": ayar(veri, "hat_acik") == "1", "gunler": gunler, "saat": saat,
             "gecikmis": ayar(veri, "hat_gecikmis") == "1",
             "kaynaklar": set(filter(None, ayar(veri, "hat_kaynaklar").split(","))),
+            "ozel": ayar(veri, "hat_ozel") == "1", "toplanti": ayar(veri, "hat_toplanti") == "1",
             "whatsapp": ayar(veri, "hat_whatsapp") == "1", "whatsapp_tel": ayar(veri, "hat_whatsapp_tel"),
             "oto_baslat": ayar(veri, "oto_baslat") == "1", "tepside_calis": ayar(veri, "tepside_calis") == "1"}
 
@@ -70,7 +72,11 @@ def hazirla(veri):
 
 
 # ---------------------------------------------------------------- vadesi gelenler
-def _kaynak_uygun(r, kaynaklar):
+def _kaynak_uygun(r, kaynaklar, ozel=True, toplanti=True):
+    if r["kaynak"] == "Özel eğitim":
+        return ozel
+    if r["kaynak"] == "Toplantı":
+        return toplanti
     if r["tur"] == "is":
         return "is" in kaynaklar
     if r["kaynak"] == "Plan":
@@ -101,9 +107,22 @@ def vadesi_gelenler(veri, simdi=None, ay=None):
     bugun = simdi.date()
     saati_geldi = simdi.time() >= ay["saat"]
     sonuc = []
+    import oft_ozel as O
+    oz = O.ayarlar(veri)
     for r in C.yaklasan_isler(veri):
-        if r["tamam"] or not _kaynak_uygun(r, ay["kaynaklar"]):
+        if r["tamam"] or not _kaynak_uygun(r, ay["kaynaklar"], ay["ozel"], ay.get("toplanti", True)):
             continue
+        ozel = r["kaynak"] == O.KAYNAK
+        gunler = ay["gunler"]
+        if ozel:
+            # İlk hatırlatma takvimdeki başlangıç günü; sonra 2 gün, 1 gün önce ve son gün
+            try:
+                ilk = (datetime.date.fromisoformat(r["tarih"]) - datetime.date.fromisoformat(r["baslangic"])).days
+            except (TypeError, ValueError):
+                ilk = oz["hazirlik"]
+            gunler = sorted({max(ilk, 0), 2, 1, 0}, reverse=True)
+        elif r["kaynak"] == "Toplantı":
+            gunler = sorted(set(gunler) | {7, 1, 0}, reverse=True)  # bir hafta önce, bir gün önce, toplantı günü
         try:
             tarih = datetime.date.fromisoformat(r["tarih"])
         except (TypeError, ValueError):
@@ -111,7 +130,7 @@ def vadesi_gelenler(veri, simdi=None, ay=None):
         kalan = (tarih - bugun).days
         kod = "%s:%s" % (r["tur"], r["id"])
         if kalan >= 0:
-            gecmis = [d for d in ay["gunler"] if d >= kalan]
+            gecmis = [d for d in gunler if d >= kalan]
             if not gecmis:
                 continue
             d = min(gecmis)
@@ -123,9 +142,9 @@ def vadesi_gelenler(veri, simdi=None, ay=None):
                 d = min(daha_once)
             anahtar = "%s|%s|%d" % (kod, r["tarih"], d)
         else:
-            if -kalan > GECIKME_SINIRI:
-                continue
-            gunluk = ay["gecikmis"] and r["kaynak"] != "Plan"
+            if -kalan > (O.gecikme_siniri(r.get("anahtar"), oz) if ozel else GECIKME_SINIRI):
+                continue  # özel eğitim: randevu / rapor bitişi geçince hatırlatma biter
+            gunluk = (ay["gecikmis"] or ozel) and r["kaynak"] != "Plan"
             if gunluk:
                 gun = bugun if saati_geldi else bugun - datetime.timedelta(days=1)
                 if gun <= tarih:

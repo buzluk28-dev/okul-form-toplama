@@ -22,7 +22,7 @@ import urllib.parse
 # ================================================================
 # KLASÖRLER
 # ================================================================
-SURUM = "1.4.1"
+SURUM = "1.5.0"
 PROGRAM_ADI = "Rehberlik İş Takip"
 ESKI_PROGRAM_ADI = "Okul Form Toplama"  # 1.4.0 öncesi ad
 
@@ -2576,7 +2576,8 @@ def yaklasan_isler(veri, gun=30):
         satirlar.append({"tur": "takvim", "id": k["id"], "ad": k["ad"], "tarih": k["tarih"],
                          "kalan_gun": (t - bugun).days, "durum": durum, "kaynak": k["kaynak"],
                          "aciklama": k["aciklama"] or "", "toplama_id": k["toplama_id"], "tamam": bool(k["tamam"]),
-                         "oneri": k.get("oneri") or "", "siniflar": k.get("siniflar") or ""})
+                         "oneri": k.get("oneri") or "", "siniflar": k.get("siniflar") or "",
+                         "anahtar": k.get("anahtar") or "", "baslangic": k.get("baslangic")})
     bagli = {k["toplama_id"] for k in veri.takvim(gizli_de=True) if k["toplama_id"]}
     for t in veri.toplamalar(kapali_da=False):
         if t["id"] in bagli or not t.get("son_tarih"):

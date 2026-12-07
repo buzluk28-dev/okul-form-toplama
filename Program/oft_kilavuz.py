@@ -88,13 +88,67 @@ YILLIK PLANI YÜKLEME
 Taranmış PDF ya da fotoğraf planlar okunamaz; planın Excel hâlini yükleyin.
 Yıllık Çerçeve Plan şablonunun dört kademe için (okul öncesi, ilkokul, ortaokul, lise) Çubuk RAM örnekleri Form Kütüphanesi'nde "Yıllık Çerçeve Plan Şablonu" adıyla hazır durur: açıp okulunuza göre düzenleyerek kaydedebilir, sonra bu düğmeyle yükleyebilirsiniz.
 
+PLAN KONTROLÜ
+e-Rehberlik'ten indirilen plan yüklenirken önce kontrol edilir. Kontrol, Çubuk RAM'in okul planlarını değerlendirirken kullandığı ölçütlere göre yapılır ve "Yıllık plan kontrolü" penceresinde önce kaç ölçütün karşılandığı, sonra eksikler ve hatalar yazar:
+- Hedefler: genel, yerel ve en az iki özel hedef; özel hedeflerin RİBA sonucuna uygunluğu, genel ve yerel hedeflerden farklı olması ve hedef listesinden seçilmesi.
+- Her hedef için yeterli öğrenci, öğretmen ve veli çalışması.
+- Çalışmaların okul kademesine uygunluğu, bütün öğrencilere ulaşması ve RİBA'nın Mayıs ayında planlanması.
+- Zorunlu çalışmalar: RPD Hizmetleri Yürütme Komisyonu, BEP Geliştirme Birimi ve Psikososyal Destek toplantıları, risk haritası, akademik başarı, şiddetin önlenmesi ve bağımlılıkla mücadele çalışmaları.
+- Aylık sayfalardaki hedef türünün HEDEFLER sayfasıyla uyuşmaması.
+Özel hedeflerin RİBA'ya uygunluğu, RİBA okul sonuç çizelgesini bu programla hazırladıysanız orada seçtiğiniz özel hedeflerle karşılaştırılır; hazırlamadıysanız bu karşılaştırma yapılmaz.
+Eksik varsa planı e-Rehberlik'te düzeltip yeniden indirebilir ya da "Takvime aktarmaya devam et" ile sürdürebilirsiniz. "Ayrıntılı raporu aç" bütün ölçütleri gösteren raporu açar; rapor Çıktılar klasörüne kaydedilir. Planı takvime aktarmadan yalnızca kontrol etmek için "Yıllık planı kontrol et" düğmesini (Dosya menüsünde de var) kullanın. Elle hazırlanan çerçeve planlar kontrol edilmez, yalnızca takvime aktarılır. Ölçütler değiştiğinde RAM bunları programın günlük veri güncellemesiyle gönderir; yeni sürüm kurmanız gerekmez. Raporda hangi yılın ölçütlerinin kullanıldığı yazar.
+
 Plan okununca bir önizleme açılır. Her çalışmanın son tarihi, sınıfları ve sınıf öğretmenlerinden istenebilecek bir iş olup olmadığı yazar (örneğin sınıf rehberliği etkinliği, risk haritası, RİBA ya da bir formun uygulanması). Tarihi geçmiş çalışmalar işaretsiz gelir. İstemediklerinizin işaretini kaldırın, gerekirse Enter ile tarihini değiştirin ve "İşaretlileri takvime aktar"a basın. Takvimde tarih olarak çalışmanın son günü yazılır.
 
 Planınız değişirse yeni hâlini yine yükleyin: program aynı çalışmaları ikinci kez eklemez, yalnızca yenileri ve tarihi değişenleri işaretli getirir; eski planda olup yenisinde olmayan çalışmaları takvimden kaldırmayı önerir.
 
 Şubelerden istenebilecek bir çalışmada Enter'a basınca İş Takibi'nde yeni iş açılır: türü, plandaki sınıflara uyan şubeler ve (form kodu yazıyorsa) kütüphanedeki form hazır gelir. Öğretmenlere mesaj ancak siz gönderdiğinizde gider.
 """),
-    ("6. Hatırlatmalar (size yaklaşan işler)", """\
+    ("6. Özel eğitim öğrencileri ve Eğitsel Değerlendirme İsteği Formu", """\
+Özel Eğitim sayfası, özel eğitim öğrencilerinizin RAM randevularını ve her randevu için e-Rehberlik'ten RAM'e gönderilmesi gereken Eğitsel Değerlendirme İsteği Formunu takip eder.
+
+Öğrencileri iki yolla ekleyebilirsiniz:
+- "RAM listesini yükle (Excel)": RAM'in okulunuza gönderdiği öğrenci listesini seçin. Listedeki bütün bilgiler (okul numarası, ad soyad, sınıf, eğitsel tanı, önerilen özel eğitim, ilçe karar tarihi ve numarası, son inceleme tarihi, tıbbi tanılama, rapor bitiş tarihleri, randevu tarihi ve saati) programa alınır ve listede görünür. Yeni liste geldiğinde yine yükleyin: öğrenciler okul numarasından tanınır, randevusu değişenler güncellenir, aynı öğrenci iki kez eklenmez.
+- "Öğrenci ekle": öğrenciyi ve varsa randevusunu elle yazın; diğer bilgileri de girebilirsiniz.
+
+RAM'in listesinde yalnızca Çubuk RAM'de değerlendirmesi yapılan öğrenciler bulunur; nakil gelen ya da başka bir RAM'de değerlendirilen öğrenciler bu listede yoktur. Bunları bulmak için e-Okul'dan okulunuzun özel gereksinimli öğrenci listesini Excel olarak alın ve "Okul listesini yükle ve RAM listesiyle karşılaştır" düğmesine basın (önce RAM listesini yüklemiş olmalısınız). Program iki listeyi okul numarasından ya da ad soyaddan eşleştirir:
+- RAM'in listesinde olmayanlar programa eklenir ve "RAM kaydı" sütununda "RAM listesinde yok; RAM'e bildirilmeli" yazar.
+- RAM'in listesinde olup okul listesinde olmayanlar için "okul listesinde yok" yazar; okuldan ayrılmış olabilirler, kontrol edip ayrılanları silin.
+"RAM'e bildirim listesi" düğmesi RAM listesinde olmayan öğrencilerin listesini Excel olarak hazırlar ve RAM seçili olarak e-posta penceresini açar. Gönderince "bildirildi" işaretlenir. RAM bu öğrencileri sonraki listesine eklerse, liste yüklenince işaret kendiliğinden kalkar. Okul listesindeki T.C. kimlik numarası programa alınmaz.
+
+Süreler sayfanın üstünde ayarlanır: formun RAM'e randevudan kaç gün önce ulaşması gerektiği (varsayılan 2 gün) ve formu hazırlamanız için gereken süre (varsayılan 5 gün). Buna göre randevudan 7 gün önce hatırlatma başlar; formun son günü randevudan 2 gün öncesidir. Bu iş Yaklaşan İşler'de "RAM randevusu" kaynağıyla görünür ve form gönderildi işaretlenene kadar her gün hatırlatılır; randevu günü geçince hatırlatma biter.
+
+Program her öğrenci için randevu dışında üç takip daha yapar (Diğer takipler sütunu):
+- Destek eğitimi raporu: rapor bitmeden yeniden inceleme için Eğitsel Değerlendirme İsteği Formunun RAM'e gönderilmesi. Form, rapor bitişinden varsayılan olarak 30 gün önce RAM'de olmalıdır; hatırlatma bundan 5 gün (hazırlık süresi) önce başlar.
+- Hastane (sağlık kurulu) raporu: rapor yaklaşık bir ayda çıktığı için bitişten 45 gün önce uyarılırsınız; veliyi en geç bitişten bir ay önce hastaneye başvurması için bilgilendirmeniz hatırlatılır.
+- Kademe geçişi: resmi tedbir kararı her kademenin başında alındığı için anasınıfı, 4. ve 8. sınıf öğrencileri için formun gönderilmesi; uyarılar Mayıs ayının başından itibaren gelir, son gün varsayılan olarak 31 Mayıs'tır. (12. sınıfta kademe geçişi yoktur.)
+Bu süreler sayfanın üstünden değiştirilebilir.
+
+Formu e-Rehberlik'ten gönderince (ya da veliyi bilgilendirince) öğrenciyi seçip "Form gönderildi / takip tamamlandı" düğmesine basın; öğrencinin birden çok takibi varsa hangisinin tamamlandığını seçersiniz (hatırlatmada "Tamamlandı olarak işaretle" de olur). "Formu aç" düğmeleri form kütüphanesindeki Eğitsel Değerlendirme İsteği Formlarını (yeniden inceleme ve ilk inceleme) açar.
+
+Liste renkleri: sarı form bekleniyor, kırmızı son gün geldi ya da geçti, yeşil form gönderildi.
+
+Kişisel verilerin korunması: Bu liste öğrencilerin tanı ve sağlık bilgilerini içerir; bunlar KVKK'ya göre özel nitelikli kişisel veridir. Program bilgileri yalnızca bu bilgisayarda ve yedeklerinizde saklar, internete göndermez. Bilgileri yalnızca görevinizle ilgili amaçla kullanın; bilgisayarı başkalarıyla paylaşıyorsanız Windows oturumunuzu parolayla koruyun ve Yedekleme sayfasından yedek şifrelemeyi açın. Okuldan ayrılan öğrencileri listeden silin.
+"""),
+    ("7. Kurul toplantıları ve tutanaklar", """\
+Toplantılar sayfası rehber öğretmenin yürüttüğü üç kurulun toplantılarını izler: Rehberlik ve Psikolojik Danışma Hizmetleri Yürütme Komisyonu, BEP Geliştirme Birimi ve Okul Psikososyal Destek Ekibi. Okulunuzda bulunmayan kurulun işaretini sayfanın üstünden kaldırın.
+
+Her kurul yılda üç kez toplanır: birinci dönemin ilk ayı (en geç 30 Eylül), ikinci dönemin ilk ayı (en geç Şubat sonu) ve ders yılının son ayı (en geç 20 Haziran). Program her eğitim yılının toplantılarını kendiliğinden oluşturur; programı kullanmaya başladığınızda süresi geçmiş olan toplantılar takvime girmez ("Dönemi geçti"), yaptıysanız tutanağını yine girebilirsiniz.
+
+Bir kez yapılacak iş: "Kurul üyeleri" düğmesiyle her kurulun üyelerini girin. Öğretmenleri Okul Bilgileri'ndeki öğretmen listesinden seçersiniz; veli, okul-aile birliği temsilcisi gibi üyeleri elle eklersiniz. Görevler yönetmeliğe göre hazır gelir. "Başka kurulun üyelerini kopyala" ile ortak üyeleri tek seferde aktarabilirsiniz. Tutanaktaki imza sırası görev sırasıdır (başkan en üstte).
+
+Her toplantı için:
+1. "Toplantıyı planla" (Enter): tarih, saat ve yeri girin. Gündem maddeleri hazır gelir; her satıra bir madde olacak biçimde değiştirebilirsiniz. "Hazır gündemi geri yükle" ilk hali getirir.
+2. "Üyelere WhatsApp daveti gönder": her üyeye adıyla tarih, saat, yer ve gündemi içeren mesaj gider (telefonu kayıtlı olanlara). "Davet metnini kopyala" metni öğretmenler grubuna yapıştırmanız için panoya alır. "Çağrı yazısı oluştur (Word)" üyelerin imzalayacağı tebliğ tablolu çağrı yazısını hazırlar.
+3. Toplantıdan sonra "Katılanlar, kararlar ve tutanak": katılan üyeleri işaretleyin, her gündem maddesi için görüşülenleri ve kararı yazın. "Bir önceki toplantıda alınan kararlar" maddesi, önceki toplantının kararlarıyla kendiliğinden dolar. Program imza tablolu Word tutanağını hazırlar ve toplantıyı tamamlandı işaretlemeyi önerir.
+
+Belgeler programın Çıktılar > Toplantılar klasörüne kaydedilir ("Belge klasörünü aç"). Okul ve ilçe adı Okul Bilgileri sayfasından alınır.
+
+Toplantılar Yaklaşan İşler'de "Toplantı" kaynağıyla görünür ve bir hafta önce, bir gün önce ve toplantı günü hatırlatılır; tarih belirlenmediyse yapılması gereken son güne göre hatırlatılır. Toplantı tarihi geçip tamamlandı işaretlenmediyse tutanağı yazmanız her gün hatırlatılır. Bu hatırlatmalar Hatırlatma ayarlarından kapatılabilir. "Ek toplantı ekle" olağanüstü toplantılar içindir.
+
+Programda olmayan bir kurul, komisyon ya da ekip için "Kurul ekle" düğmesine basın: kurulun adını, üyelerin görevlerini (her satıra bir görev), yıl içinde hangi dönemlerde toplanacağını ve varsayılan gündemini yazın. Eklediğiniz kurul hazır kurullar gibi çalışır: üyeleri, davetleri, tutanakları ve hatırlatmaları vardır. "Kurulu düzenle" ve "Kurulu sil" yalnızca sizin eklediğiniz kurullar içindir; önce üstteki kurullar listesinden kurulu seçin.
+"""),
+    ("8. Hatırlatmalar (size yaklaşan işler)", """\
 Program yaklaşan işlerinizi size Windows bildirimiyle hatırlatır. Ayarlar: Dosya > Hatırlatma ayarları (ya da bildirim alanındaki simgeye sağ tıklayıp "Hatırlatma ayarları").
 - Ne zaman: 2 hafta, 1 hafta, 3 gün, 2 gün, 1 gün önce ve işin günü seçeneklerinden istediklerinizi işaretleyin; günün hangi saatinde hatırlatılacağını seçin. Varsayılan: 3 gün önce ve işin günü, saat 08:30.
 - Tarihi geçen işler: isterseniz tamamlandı işaretleyene kadar her gün hatırlatılır (yıllık plandan gelenler bir kez).
@@ -108,7 +162,7 @@ Bildirim gelmiyorsa: Ayarlar penceresindeki "Deneme bildirimi göster" ile deney
 
 İsterseniz hatırlatma kendi telefonunuza WhatsApp mesajı olarak da gelir (bilgisayar başında değilken işe yarar). Bunun için bilgisayarda WhatsApp masaüstü uygulaması açık olmalıdır. Program gönderim sırasında fareyi ve klavyeyi kullandığı için mesaj yalnızca bilgisayarı birkaç dakikadır kullanmıyorsanız gönderilir; gönderim, Gönderim Geçmişi'ne de yazılır.
 """),
-    ("7. Öğretmenlere hatırlatma ve WhatsApp", """\
+    ("9. Öğretmenlere hatırlatma ve WhatsApp", """\
 Bilgisayarınızda WhatsApp masaüstü uygulaması kurulu ve oturumu açık olmalıdır. (Microsoft Store'dan "WhatsApp" uygulamasını kurup telefonunuzdaki WhatsApp ile QR kodunu okutarak oturum açabilirsiniz.)
 
 "Hatırlatma gönder" düğmesi işi tamamlamayan şubelerin öğretmenlerini seçili olarak getirir. İsterseniz kişileri değiştirebilir, mesaj metnini düzenleyebilirsiniz. Mesajda şu ifadeler kendiliğinden doldurulur:
@@ -119,7 +173,7 @@ Gönderim sırasında:
 - Durdurmak için "Durdur" düğmesine basın ya da fareyi ekranın sol üst köşesine götürün.
 - Mesajlar arasında birkaç saniye beklenir. Çok sayıda mesajı art arda göndermek WhatsApp hesabının kısıtlanmasına yol açabileceği için bekleme süresini çok kısaltmayın.
 """),
-    ("8. Gönderim raporu", """\
+    ("10. Gönderim raporu", """\
 Her gönderimin sonucu kaydedilir. Gönderim bitince kaç mesajın gittiği ve kimlere gidemediği bir özet penceresinde gösterilir.
 
 Gönderim Geçmişi sayfasında bütün gönderimleri öğretmene, mesaj türüne ve sonuca göre süzebilir, bir satırı seçerek gönderilen mesajın tam metnini görebilirsiniz.
@@ -134,7 +188,7 @@ Sonuç türleri:
 - Atlandı: öğretmenin telefonu yok ya da hatalı
 Not: WhatsApp'ta dosyanın gittiği program tarafından doğrulanamaz.
 """),
-    ("9. Risk haritası", """\
+    ("11. Risk haritası", """\
 1) İş Takibi sayfasında "Yeni iş" ile hazır işlerden "Sınıf Risk Haritası"nı seçin.
 2) "Şube formlarını yazdır" ile her şube için numaralı risk haritası formu yazdırın ve sınıf öğretmenlerine verin.
 3) Kâğıtlar geldikçe "Veri gir" düğmesine basın:
@@ -149,7 +203,7 @@ Not: WhatsApp'ta dosyanın gittiği program tarafından doğrulanamaz.
    - Gmail, Yahoo Mail ya da Hotmail/Outlook.com: Tarayıcıda yeni bir e-posta açılır; alıcı, konu ve metin hazır yazılıdır. Dosyanın tam yolu panoya kopyalanır: e-postada "Dosya ekle" (ataç) düğmesine basın, "Dosya adı" kutusuna yapıştırıp (Ctrl+V) Enter'a basın, sonra Gönder'e basın. Bu siteler, güvenlik gereği dosyanın kendiliğinden eklenmesine izin vermez.
    - Diğer: Bilgisayarınızdaki e-posta programı (ör. Thunderbird) alıcı, konu ve metin hazır açılır. Böyle bir program yoksa program adresi panoya kopyalar ve adım adım ne yapacağınızı gösterir; adresi, konuyu, metni ve dosya yolunu düğmelerle kopyalayıp hangi e-postayı kullanıyorsanız oraya yapıştırırsınız.
 """),
-    ("10. RİBA (Rehberlik İhtiyacı Belirleme Anketi)", """\
+    ("12. RİBA (Rehberlik İhtiyacı Belirleme Anketi)", """\
 RİBA'da ÖRGM'nin resmi Excel çizelgeleri kullanılır. Form Kütüphanesi'ne dört kademenin "RİBA ... Sınıf Sonuç Çizelgesi" ve "RİBA ... Okul Sonuç Çizelgesi" dosyalarını ÖRGM form haritasından indirebilirsiniz. Kütüphanede ayrıca "Örnek (dolu)" adıyla her kademe için doldurulmuş birer örnek bulunur; uydurma isimler içerir, öğretmenlere nasıl doldurulacağını göstermek için kullanabilirsiniz.
 
 Yönergeye göre kim neyi girer:
@@ -174,7 +228,7 @@ Google Forms ile toplamak isterseniz (ayrıntılı açıklama Dosya menüsündek
 5) Program her şube için resmi RİBA sınıf sonuç çizelgesini doldurur (Çıktılar klasöründe) ve isterseniz hemen okul sonuç çizelgesini hazırlar.
 
 Toplama yapmadan da kullanabilirsiniz: Dosya menüsündeki "RİBA okul sonuç çizelgesi oluştur (dosyaları seçerek)" ile sınıf çizelgelerini kendiniz seçersiniz. Farklı kademelerin dosyalarını birlikte seçerseniz her kademe için ayrı okul çizelgesi hazırlanır."""),
-    ("11. Yedekleme", """\
+    ("13. Yedekleme", """\
 Program kendiliğinden yedek alır: her kapatıldığında, açık kaldığı her gün bir kez ve geri yükleme gibi büyük işlemlerden önce.
 
 Yedekler iki yerde tutulur: programın klasöründeki "Yedekler" klasörü ve sizin seçtiğiniz ikinci yer (flash bellek, başka disk ya da OneDrive / Google Drive klasörü). İkinci yere birkaç gündür yedek yazılamazsa program açılışta uyarır.
@@ -190,7 +244,7 @@ Yedekleme sayfasındaki düğmeler:
 
 Öğrenci bilgilerinin korunması rehber öğretmenin sorumluluğundadır.
 """),
-    ("12. Sık sorulan sorular", """\
+    ("14. Sık sorulan sorular", """\
 Dosyalarım nerede?
   Hepsi programın (RehberlikIsTakip.exe) bulunduğu klasörde. Programı kendi klasörüne koyup oradan açmanız önerilir:
   - Çıktılar: RAM'e gönderilecek dosyalar, yazdırılan şube formları, Excel şablonları
@@ -260,6 +314,26 @@ Kâğıtla uygulayanlar da sınıf çizelgelerini teslim aldıktan sonra İş Ta
 # Sürüm notları: en yeni en üstte. Program yeni bir sürümle ilk kez açıldığında, kullanıcının
 # önceki sürümünden sonraki bütün notlar gösterilir. GitHub'daki sürüm açıklaması da buradan üretilir.
 YENILIKLER = [
+    ("1.5.0", "07.12.2026", [
+        "Yeni 'Özel Eğitim' sayfası: RAM'in gönderdiği öğrenci listesini (Excel) yükleyin ya da öğrencileri elle ekleyin. "
+        "Her RAM randevusu için Eğitsel Değerlendirme İsteği Formu hatırlatılır: randevudan 7 gün önce başlar, form "
+        "randevudan 2 gün önce RAM'e ulaşmalıdır (süreler ayarlanabilir). Form gönderildi işaretlenince hatırlatma durur.",
+        "Özel Eğitim sayfası destek eğitimi raporu bitişi (yeniden inceleme formu), hastane raporu yenileme ve kademe "
+        "geçişi (anasınıfı, 4. ve 8. sınıf) için de hatırlatma yapar; süreler sayfadan ayarlanır.",
+        "RAM listesindeki bütün bilgiler sayfada görünür; liste yüklenirken kişisel verilerin korunmasıyla ilgili "
+        "bilgilendirme gösterilir.",
+        "Yeni 'Toplantılar' sayfası: RPD Hizmetleri Yürütme Komisyonu, BEP Geliştirme Birimi ve Psikososyal Destek "
+        "Ekibinin yılda üç toplantısı hazır gündemleriyle gelir. Kurul üyelerini bir kez girin; toplantıyı planlayın, "
+        "üyelere WhatsApp daveti ya da Word çağrı yazısı gönderin, toplantıdan sonra katılanları ve kararları yazın; "
+        "program imza tablolu Word tutanağını hazırlar. Toplantılar Yaklaşan İşler'e girer ve hatırlatılır. "
+        "Programda olmayan kurulları 'Kurul ekle' ile kendiniz ekleyebilirsiniz.",
+        "Yıllık plan kontrolü: e-Rehberlik planı yüklenirken Çubuk RAM'in plan değerlendirme ölçütlerine göre kontrol "
+        "edilir; eksikler ve hatalar (hedefler, paydaş çalışmaları, zorunlu toplantı ve çalışmalar, RİBA takvimi) "
+        "yükleme sırasında gösterilir. 'Yıllık planı kontrol et' düğmesiyle plan takvime aktarılmadan da kontrol edilebilir.",
+        "Özel Eğitim sayfasında okul listesi karşılaştırması: e-Okul'dan alınan özel gereksinimli öğrenci listesi RAM'in "
+        "listesiyle karşılaştırılır; RAM listesinde olmayan (nakil gelen) öğrenciler bulunur ve RAM'e gönderilecek liste "
+        "Excel olarak hazırlanır. Okuldan ayrılmış olabilecek öğrenciler de gösterilir.",
+    ]),
     ("1.4.1", "05.12.2026", [
         "Hakkında penceresinde ve kılavuzda geliştirici bilgisi güncellendi: program Mustafa Buzluk tarafından kişisel "
         "olarak geliştirilmektedir ve test aşamasındadır.",

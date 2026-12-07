@@ -29,7 +29,7 @@ if not defined PY (
   exit /b 1
 )
 echo [1/3] Gerekli paketler kuruluyor, internet baglantisi gerekir...
-%PY% -m pip install --upgrade pyinstaller wxPython openpyxl pypdf pdfplumber reportlab pyzipper truststore pyautogui pyperclip pywin32 >> "%LOG%" 2>&1
+%PY% -m pip install --upgrade pyinstaller wxPython openpyxl pypdf pdfplumber reportlab pyzipper truststore pyautogui pyperclip pywin32 xlrd >> "%LOG%" 2>&1
 if errorlevel 1 (
   echo Paketler kurulamadi. Internet baglantisini kontrol edin. Ayrintilar: %LOG%
   pause
@@ -43,7 +43,7 @@ echo [2/3] EXE olusturuluyor, bu islem birkac dakika surebilir...
 echo       Program aciksa once kapatin.
 %PY% -m PyInstaller --noconfirm --clean --onefile --windowed --name RehberlikIsTakip ^
   --distpath "%ANA%." --workpath "%TEMP%\rit_derleme" --specpath "%TEMP%\rit_derleme" ^
-  --hidden-import oft_cekirdek --hidden-import oft_katalog --hidden-import oft_kilavuz --hidden-import oft_riba --hidden-import oft_riba_maddeler --hidden-import oft_guncelle --hidden-import oft_yayimla --hidden-import oft_plan --hidden-import oft_hatirlatma ^
+  --hidden-import oft_cekirdek --hidden-import oft_katalog --hidden-import oft_kilavuz --hidden-import oft_riba --hidden-import oft_riba_maddeler --hidden-import oft_guncelle --hidden-import oft_yayimla --hidden-import oft_plan --hidden-import oft_hatirlatma --hidden-import oft_ozel --hidden-import oft_toplanti --hidden-import oft_plan_denetim --hidden-import xlrd ^
   --add-data "%~dp0Ornekler;Ornekler" %EKVERI% ^
   --hidden-import win32gui --hidden-import win32con --hidden-import win32process --hidden-import pywintypes --hidden-import win32com.client --hidden-import pythoncom ^
   --hidden-import pyzipper --hidden-import truststore --hidden-import pdfplumber --collect-submodules reportlab --collect-data pdfminer ^

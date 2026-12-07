@@ -27,5 +27,130 @@
    "tarih": "2027-06-30",
    "aciklama": "Haziran ayında hazırlanır; ay sonuna kadar tamamlanmalıdır."
   }
- ]
+ ],
+ "plan_olcutleri": {
+  "aciklama": "Yıllık plan kontrolünün ölçütleri. Değiştirince ertesi gün bütün öğretmenlerin programında geçerli olur. paydas: her hedef için en az öğrenci/öğretmen/veli çalışması; riba_aylari: RİBA'nın planlanacağı aylar; rpd_en_az_ay: RPD komisyonu toplantısının en az kaç ayda planlanacağı; anahtarlar: zorunlu çalışmaları bulmak için aranan kelimeler (Türkçe harfsiz, küçük; bir gruptaki bütün kelimeler geçmeli); kapali: değerlendirmeden çıkarılan ölçütler (ör. K12); ek_olcutler: yeni zorunlu konular; hedef_listesi: Bakanlık hedef listesi.",
+  "surum": "2026-2027",
+  "paydas": {
+   "ÖĞRENCİ": 2,
+   "ÖĞRETMEN": 1,
+   "VELİ": 2
+  },
+  "riba_aylari": [
+   5
+  ],
+  "rpd_en_az_ay": 2,
+  "anahtarlar": {
+   "K13": [
+    [
+     "komisyon",
+     "toplant"
+    ]
+   ],
+   "K14": [
+    [
+     "bep",
+     "toplant"
+    ]
+   ],
+   "K15": [
+    [
+     "risk",
+     "harita"
+    ]
+   ],
+   "K16": [
+    [
+     "psikososyal",
+     "toplant"
+    ]
+   ],
+   "K17": [
+    [
+     "akademik"
+    ],
+    [
+     "basar"
+    ],
+    [
+     "sinav"
+    ]
+   ]
+  },
+  "kapali": [],
+  "ek_olcutler": [],
+  "hedef_listesi": [
+   "Aile İçi İletişim",
+   "Akran Zorbalığı",
+   "Atılganlık",
+   "Bağımlılıkla Mücadele",
+   "Bilinçli Teknoloji Kullanımı",
+   "Bireysel Farklılıklara Saygı",
+   "Cinsel Eğitim",
+   "Çatışma Çözme Becerileri",
+   "Değişen yaşam koşullarına uyum",
+   "Duygu Düzenleme",
+   "Duygu Farkındalığı",
+   "Eleştiriye Tolerans Gösterme",
+   "Etik Davranış",
+   "Gelişim Dönemi Özellikleri",
+   "Girişimcilik",
+   "Hak ve Sorumluluklarını Bilme",
+   "Hayat Boyu Öğrenme",
+   "İhmal İstismardan Korunma",
+   "İletişim Becerileri",
+   "İş birliği Geliştirme",
+   "Karar Verme Becerisi",
+   "Mükemmeliyetçilik",
+   "Otokontrol",
+   "Öfke Yönetimi",
+   "Özfarkındalığı Geliştirme",
+   "Özgüven Geliştirme",
+   "Özsaygı Geliştirme",
+   "Problem Çözme Becerileri",
+   "Psikolojik Sağlamlık",
+   "Sağlıklı Yaşam",
+   "Sınır Koyma",
+   "Sosyal Beceriler",
+   "Stresle Baş Etme Becerileri",
+   "Şiddeti Önleme",
+   "Toplumsal Uyum Becerileri",
+   "Yaratıcılık",
+   "Yardım Arama",
+   "Yaşam Becerileri",
+   "Yetersizliği Kabul",
+   "İş ve Meslek Etiği",
+   "İş Yaşamına Yönelik Beceriler",
+   "Kalfalık ve Ustalık Sistemleri Hakkında Bilgilendirme",
+   "Kariyer Gelişimi",
+   "Kariyer Planlama",
+   "Meslekle İlgi, Değer, Yetenek ve Kişilik Özellikleri İlişkisi",
+   "Meslek Sahibi Olmanın Önemi",
+   "Meslek Seçerken Dikkat Edilmesi Gereken Hususlar",
+   "Meslek Tanıtımı",
+   "Mesleki Benlik",
+   "Mesleki Hedef Belirleme",
+   "Akademik Özyeterlik",
+   "Devamsızlığı Önleme",
+   "Dikkat Geliştirme Çalışmaları",
+   "E-KPSS",
+   "Hedef Belirleme",
+   "Motivasyon",
+   "Okul Başarısını Artırma",
+   "Okul Kuralları",
+   "Okul Olgunluğu",
+   "Okul ve Çevresindeki Sosyokültürel İmkanlar",
+   "Okula ve Çevreye Uyum",
+   "Okulda Seçilecek Alan/Dallar",
+   "Öz Disiplin Geliştirme",
+   "Özdüzenlemeli Öğrenme",
+   "Rehberlik ve Psikolojik Danışma Hizmetlerinin Tanıtılması",
+   "Sınav Kaygısı",
+   "Üst Öğrenim Kurumlarının Tanıtılması",
+   "Üst Öğrenime Geçiş Sınavları",
+   "Verimli Ders Çalışma Teknikleri",
+   "Zaman Yönetimi",
+   "Selamlaşma"
+  ]
+ }
 }
