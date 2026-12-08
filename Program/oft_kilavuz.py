@@ -172,7 +172,19 @@ Toplantılar Yaklaşan İşler'de "Toplantı" kaynağıyla görünür ve bir haf
 
 Programda olmayan bir kurul, komisyon ya da ekip için "Kurul ekle" düğmesine basın: kurulun adını, üyelerin görevlerini (her satıra bir görev), yıl içinde hangi dönemlerde toplanacağını ve varsayılan gündemini yazın. Eklediğiniz kurul hazır kurullar gibi çalışır: üyeleri, davetleri, tutanakları ve hatırlatmaları vardır. "Kurulu düzenle" ve "Kurulu sil" yalnızca sizin eklediğiniz kurullar içindir; önce üstteki kurullar listesinden kurulu seçin.
 """),
-    ("9. Hatırlatmalar (size yaklaşan işler)", """\
+    ("9. RAM okul ziyaret formu", """\
+RAM, okul rehberlik servislerini ziyaret ederken "Okul Rehberlik Servisi Ziyaret Formu"nu (S.İ.6.b) kullanır. Formu ziyaretten önce ya da ziyaret sırasında programla hazırlayabilirsiniz: Okul Bilgileri sayfasındaki "RAM okul ziyaret formu" düğmesi ya da Dosya menüsü.
+
+Form dört sekmedir: Ziyaret ve okul, Rehber öğretmenler, Rehberlik servisi (evet/hayır soruları) ve Sorunlar ve beklentiler.
+- "Programdan doldur": okul adını, şube, öğrenci ve öğretmen sayısını Okul Bilgileri'nden; RPD Hizmetleri Yürütme Komisyonu sorusunu Toplantılar sayfasından; plan sorusunu yüklediğiniz yıllık plandan getirir. "Planlanan çalışmalar uygulanabiliyor mu?" sorusu için tarihi gelen plan çalışmalarından kaçının tamamlandığını sayar ve tamamlanmayanları neden olarak önerir. Programın dayanağı her sorunun altında yazar; cevapları değiştirebilirsiniz.
+- Sık karşılaşılan sorunlar ve yapılan çalışmalar için "Programın önerilerinden seç": randevulardaki görüşme konuları, RİBA özel hedefleriniz, özel gereksinimli öğrenci sayısı ve tamamlanan plan çalışmaları önerilir.
+- Ziyaret tarihini girerseniz ve tarih ileride ise Yaklaşan İşler'e "ziyaret formunu hazırlayın" kaydı eklenir.
+
+"Word belgesi oluştur" formu imza yerleri boş olarak hazırlar. "RAM'a e-postayla gönder" Word belgesini ve RAM'ın kendi programına aktarabileceği veri dosyasını (.json) birlikte gönderir. Dosyalar Çıktılar klasörüne kaydedilir.
+
+Bilgiler kaydedilir. Gelecek yıl yeni form açtığınızda rehber öğretmen bilgileri, oda ve donanım durumu, ihtiyaçlar ve beklentiler hazır gelir; yalnızca değişenleri düzeltirsiniz.
+"""),
+    ("10. Hatırlatmalar (size yaklaşan işler)", """\
 Program yaklaşan işlerinizi size Windows bildirimiyle hatırlatır. Ayarlar: Dosya > Hatırlatma ayarları (ya da bildirim alanındaki simgeye sağ tıklayıp "Hatırlatma ayarları").
 - Ne zaman: 2 hafta, 1 hafta, 3 gün, 2 gün, 1 gün önce ve işin günü seçeneklerinden istediklerinizi işaretleyin; günün hangi saatinde hatırlatılacağını seçin. Varsayılan: 3 gün önce ve işin günü, saat 08:30.
 - Tarihi geçen işler: isterseniz tamamlandı işaretleyene kadar her gün hatırlatılır (yıllık plandan gelenler bir kez).
@@ -186,7 +198,7 @@ Bildirim gelmiyorsa: Ayarlar penceresindeki "Deneme bildirimi göster" ile deney
 
 İsterseniz hatırlatma kendi telefonunuza WhatsApp mesajı olarak da gelir (bilgisayar başında değilken işe yarar). Bunun için bilgisayarda WhatsApp masaüstü uygulaması açık olmalıdır. Program gönderim sırasında fareyi ve klavyeyi kullandığı için mesaj yalnızca bilgisayarı birkaç dakikadır kullanmıyorsanız gönderilir; gönderim, Gönderim Geçmişi'ne de yazılır.
 """),
-    ("10. Öğretmenlere hatırlatma ve WhatsApp", """\
+    ("11. Öğretmenlere hatırlatma ve WhatsApp", """\
 Bilgisayarınızda WhatsApp masaüstü uygulaması kurulu ve oturumu açık olmalıdır. (Microsoft Store'dan "WhatsApp" uygulamasını kurup telefonunuzdaki WhatsApp ile QR kodunu okutarak oturum açabilirsiniz.)
 
 "Hatırlatma gönder" düğmesi işi tamamlamayan şubelerin öğretmenlerini seçili olarak getirir. İsterseniz kişileri değiştirebilir, mesaj metnini düzenleyebilirsiniz. Mesajda şu ifadeler kendiliğinden doldurulur:
@@ -197,7 +209,7 @@ Gönderim sırasında:
 - Durdurmak için "Durdur" düğmesine basın ya da fareyi ekranın sol üst köşesine götürün.
 - Mesajlar arasında birkaç saniye beklenir. Çok sayıda mesajı art arda göndermek WhatsApp hesabının kısıtlanmasına yol açabileceği için bekleme süresini çok kısaltmayın.
 """),
-    ("11. Gönderim raporu", """\
+    ("12. Gönderim raporu", """\
 Her gönderimin sonucu kaydedilir. Gönderim bitince kaç mesajın gittiği ve kimlere gidemediği bir özet penceresinde gösterilir.
 
 Gönderim Geçmişi sayfasında bütün gönderimleri öğretmene, mesaj türüne ve sonuca göre süzebilir, bir satırı seçerek gönderilen mesajın tam metnini görebilirsiniz.
@@ -212,7 +224,7 @@ Sonuç türleri:
 - Atlandı: öğretmenin telefonu yok ya da hatalı
 Not: WhatsApp'ta dosyanın gittiği program tarafından doğrulanamaz.
 """),
-    ("12. Risk haritası", """\
+    ("13. Risk haritası", """\
 1) İş Takibi sayfasında "Yeni iş" ile hazır işlerden "Sınıf Risk Haritası"nı seçin.
 2) "Şube formlarını yazdır" ile her şube için numaralı risk haritası formu yazdırın ve sınıf öğretmenlerine verin.
 3) Kâğıtlar geldikçe "Veri gir" düğmesine basın:
@@ -227,7 +239,7 @@ Not: WhatsApp'ta dosyanın gittiği program tarafından doğrulanamaz.
    - Gmail, Yahoo Mail ya da Hotmail/Outlook.com: Tarayıcıda yeni bir e-posta açılır; alıcı, konu ve metin hazır yazılıdır. Dosyanın tam yolu panoya kopyalanır: e-postada "Dosya ekle" (ataç) düğmesine basın, "Dosya adı" kutusuna yapıştırıp (Ctrl+V) Enter'a basın, sonra Gönder'e basın. Bu siteler, güvenlik gereği dosyanın kendiliğinden eklenmesine izin vermez.
    - Diğer: Bilgisayarınızdaki e-posta programı (ör. Thunderbird) alıcı, konu ve metin hazır açılır. Böyle bir program yoksa program adresi panoya kopyalar ve adım adım ne yapacağınızı gösterir; adresi, konuyu, metni ve dosya yolunu düğmelerle kopyalayıp hangi e-postayı kullanıyorsanız oraya yapıştırırsınız.
 """),
-    ("13. RİBA (Rehberlik İhtiyacı Belirleme Anketi)", """\
+    ("14. RİBA (Rehberlik İhtiyacı Belirleme Anketi)", """\
 RİBA'da ÖRGM'nin resmi Excel çizelgeleri kullanılır. Form Kütüphanesi'ne dört kademenin "RİBA ... Sınıf Sonuç Çizelgesi" ve "RİBA ... Okul Sonuç Çizelgesi" dosyalarını ÖRGM form haritasından indirebilirsiniz. Kütüphanede ayrıca "Örnek (dolu)" adıyla her kademe için doldurulmuş birer örnek bulunur; uydurma isimler içerir, öğretmenlere nasıl doldurulacağını göstermek için kullanabilirsiniz.
 
 Yönergeye göre kim neyi girer:
@@ -252,7 +264,7 @@ Google Forms ile toplamak isterseniz (ayrıntılı açıklama Dosya menüsündek
 5) Program her şube için resmi RİBA sınıf sonuç çizelgesini doldurur (Çıktılar klasöründe) ve isterseniz hemen okul sonuç çizelgesini hazırlar.
 
 Toplama yapmadan da kullanabilirsiniz: Dosya menüsündeki "RİBA okul sonuç çizelgesi oluştur (dosyaları seçerek)" ile sınıf çizelgelerini kendiniz seçersiniz. Farklı kademelerin dosyalarını birlikte seçerseniz her kademe için ayrı okul çizelgesi hazırlanır."""),
-    ("14. Yedekleme", """\
+    ("15. Yedekleme", """\
 Program kendiliğinden yedek alır: her kapatıldığında, açık kaldığı her gün bir kez ve geri yükleme gibi büyük işlemlerden önce.
 
 Yedekler iki yerde tutulur: programın klasöründeki "Yedekler" klasörü ve sizin seçtiğiniz ikinci yer (flash bellek, başka disk ya da OneDrive / Google Drive klasörü). İkinci yere birkaç gündür yedek yazılamazsa program açılışta uyarır.
@@ -275,7 +287,7 @@ Aynı gün iki bilgisayarda da değişiklik yapmamaya dikkat edin: dosyayı yük
 
 Öğrenci bilgilerinin korunması rehber öğretmenin sorumluluğundadır.
 """),
-    ("15. Sık sorulan sorular", """\
+    ("16. Sık sorulan sorular", """\
 Dosyalarım nerede?
   Hepsi programın (RehberlikIsTakip.exe) bulunduğu klasörde. Programı kendi klasörüne koyup oradan açmanız önerilir:
   - Çıktılar: RAM'e gönderilecek dosyalar, yazdırılan şube formları, Excel şablonları
@@ -345,6 +357,13 @@ Kâğıtla uygulayanlar da sınıf çizelgelerini teslim aldıktan sonra İş Ta
 # Sürüm notları: en yeni en üstte. Program yeni bir sürümle ilk kez açıldığında, kullanıcının
 # önceki sürümünden sonraki bütün notlar gösterilir. GitHub'daki sürüm açıklaması da buradan üretilir.
 YENILIKLER = [
+    ("1.7.0", "08.12.2026", [
+        "RAM okul ziyaret formu (S.İ.6.b): Okul Bilgileri sayfasındaki düğmeyle ya da Dosya menüsünden açılır. Program "
+        "okul bilgilerini, RPD komisyonu ve yıllık plan durumunu, plan çalışmalarının gerçekleşme oranını kendisi "
+        "doldurur; sık karşılaşılan sorunlar için randevu konuları ve RİBA hedeflerinden öneri getirir.",
+        "Form, imza yerleri boş Word belgesi olarak hazırlanır ve RAM'ın programına aktarılabilecek veri dosyasıyla "
+        "birlikte RAM'a e-postayla gönderilebilir. Bilgiler gelecek yıl hazır gelir.",
+    ]),
     ("1.6.0", "07.12.2026", [
         "Yeni 'Randevular' sayfası: öğrenci, veli ve öğretmenlerle görüşme randevusu verin. Öğrenci ve veli listesini "
         "Excel'den yükleyin ya da elle ekleyin. Randevu bilgisi WhatsApp ile veliye, öğrenciye, sınıf öğretmenine ya da "

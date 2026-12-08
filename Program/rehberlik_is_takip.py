@@ -24,6 +24,7 @@ import oft_hatirlatma as H
 import oft_ozel as OZ
 import oft_toplanti as TP
 import oft_randevu as RD
+import oft_ziyaret as ZY
 import oft_riba as R
 import oft_guncelle as GN
 import oft_yayimla as YA
@@ -253,6 +254,8 @@ class OkulSayfasi(wx.Panel):
             self.alanlar[anahtar] = t
         kutu.Add(ust, 0, wx.ALL, 4)
         dugme(k, kutu, "Okul bilgilerini kaydet", self.okul_kaydet)
+        dugme(k, kutu, "RAM okul ziyaret formu", lambda e: ziyaret_formu_ac(self, self.ana),
+              "RAM'ın rehberlik servisi ziyaretinde kullanılan form (S.İ.6.b); program doldurmanıza yardım eder")
         ana_s.Add(kutu, 0, wx.EXPAND | wx.ALL, 6)
 
         alt = wx.BoxSizer(wx.HORIZONTAL)
@@ -2968,6 +2971,237 @@ class RandevuSayfasi(wx.Panel):
         C.dosyayi_ac(yol)
 
 
+# ================================================================
+# RAM OKUL REHBERLİK SERVİSİ ZİYARET FORMU (S.İ.6.b)
+# ================================================================
+class ZiyaretFormuDialog(wx.Dialog):
+    """Formu sekme sekme doldurma. 'Programdan doldur' önerileri getirir; öğretmen değiştirebilir."""
+
+    def __init__(self, parent, ana, fid):
+        super().__init__(parent, title="RAM okul ziyaret formu (%s)" % ZY.FORM_KODU, size=(900, 760),
+                         style=wx.DEFAULT_DIALOG_STYLE | wx.RESIZE_BORDER | wx.MAXIMIZE_BOX)
+        self.ana = ana
+        self.veri = ana.veri
+        self.fid = fid
+        r = ZY.form(self.veri, fid)
+        a = r["alanlar"]
+        self.tek_oneri, self.liste_oneri = ZY.oneriler(self.veri)
+        s = wx.BoxSizer(wx.VERTICAL)
+        bilgi = wx.StaticText(self, label="Bu form RAM'ın okulunuzdaki rehberlik servisi ziyaretinde kullanılır. Ziyaretten "
+                                          "önce ya da ziyaret sırasında doldurun. 'Programdan doldur' okul bilgilerini, "
+                                          "komisyon ve plan durumunu programdaki kayıtlardan getirir; her cevabı "
+                                          "değiştirebilirsiniz. Bilgiler kaydedilir, gelecek yıl hazır gelir.")
+        bilgi.Wrap(860)
+        s.Add(bilgi, 0, wx.ALL, 8)
+        nb = wx.Notebook(self)
+        self.k = {}  # alan -> kontrol
+        # --- 1. sekme: ziyaret ve okul
+        p1 = self._sayfa(nb, "Ziyaret ve okul")
+        ps = p1.GetSizer()
+        self.tarih = self._etiketli(p1, ps, "Ziyaret tarihi (ileri tarihse Yaklaşan İşler'e hatırlatma eklenir):",
+                                    lambda: _tarih_ctrl(p1, r["tarih"]))
+        self.ziyaret_eden = self._etiketli(p1, ps, "Ziyaret eden RAM rehber öğretmeni (biliniyorsa):",
+                                           lambda: wx.TextCtrl(p1, value=r["ziyaret_eden"] or ""), 300)
+        for alan, etiket, gen in (("okul_adi", "Okul adı:", 380), ("sube_sayisi", "Toplam sınıf şube sayısı:", 80),
+                                  ("ogrenci_sayisi", "Öğrenci sayısı:", 80),
+                                  ("norm", "Rehberlik öğretmeninin normu:", 80),
+                                  ("mevcut", "Rehberlik öğretmeninin mevcudu:", 80),
+                                  ("ogretmen_sayisi", "Öğretmen sayısı:", 80)):
+            self.k[alan] = self._etiketli(p1, ps, etiket, lambda: wx.TextCtrl(p1, value=str(a.get(alan) or "")), gen)
+        # --- 2. sekme: rehber öğretmenler
+        p2 = self._sayfa(nb, "Rehber öğretmenler")
+        ps = p2.GetSizer()
+        self.rehber = []
+        rehberler = (list(a["rehberler"]) + [{}, {}, {}])[:3]
+        for i, x in enumerate(rehberler):
+            ps.Add(wx.StaticText(p2, label="%d. rehber öğretmen" % (i + 1)), 0, wx.LEFT | wx.TOP, 8)
+            satir = {}
+            for alan, etiket in ZY.REHBER_ALANLARI:
+                if alan == "kadro":
+                    satir[alan] = self._etiketli(p2, ps, "%d. öğretmen - %s:" % (i + 1, etiket.lower()),
+                                                 lambda: wx.ComboBox(p2, value=x.get(alan, ""),
+                                                                     choices=ZY.KADRO_SECENEKLERI), 200)
+                else:
+                    satir[alan] = self._etiketli(p2, ps, "%d. öğretmen - %s:" % (i + 1, etiket.lower()),
+                                                 lambda: wx.TextCtrl(p2, value=x.get(alan, "")), 320)
+            self.rehber.append(satir)
+        # --- 3. sekme: rehberlik servisi (evet/hayır)
+        p3 = self._sayfa(nb, "Rehberlik servisi")
+        ps = p3.GetSizer()
+        self.eh = {}
+        for alan, soru in ZY.EH_SORULARI:
+            rb = wx.RadioBox(p3, label=soru, choices=["Boş", "Evet", "Hayır"], majorDimension=3, style=wx.RA_SPECIFY_COLS)
+            rb.SetSelection({"Evet": 1, "Hayır": 2}.get(a.get(alan), 0))
+            ps.Add(rb, 0, wx.EXPAND | wx.ALL, 6)
+            self.eh[alan] = rb
+            if alan in self.tek_oneri and self.tek_oneri[alan][1]:
+                st = wx.StaticText(p3, label="Program: " + self.tek_oneri[alan][1])
+                st.Wrap(820)
+                ps.Add(st, 0, wx.LEFT | wx.BOTTOM, 10)
+            if alan == "donanim":
+                self.k["donanim_eksik"] = self._etiketli(p3, ps, "Donanım yeterli değilse eksikler:",
+                                                         lambda: wx.TextCtrl(p3, value=a.get("donanim_eksik", "")), 500)
+                self.k["ihtiyac_test"] = self._etiketli(
+                    p3, ps, "Rehberlik servisinde ihtiyaç duyduğunuz test, anket, envanter ve standart formlar:",
+                    lambda: wx.TextCtrl(p3, value=a.get("ihtiyac_test", ""), style=wx.TE_MULTILINE, size=(-1, 60)), 500)
+            if alan == "uygulanabiliyor":
+                self.k["uygulanabiliyor_neden"] = self._etiketli(
+                    p3, ps, "Uygulanamıyorsa nedenleri:",
+                    lambda: wx.TextCtrl(p3, value=a.get("uygulanabiliyor_neden", ""), style=wx.TE_MULTILINE,
+                                        size=(-1, 60)), 500)
+        # --- 4. sekme: sorunlar, çalışmalar, beklentiler
+        p4 = self._sayfa(nb, "Sorunlar ve beklentiler")
+        ps = p4.GetSizer()
+        self.liste = {}
+        for alan, soru in ZY.LISTE_SORULARI:
+            ps.Add(wx.StaticText(p4, label=soru), 0, wx.LEFT | wx.TOP, 8)
+            degerler = (list(a.get(alan) or []) + ["", "", ""])[:3]
+            kutular = []
+            for i in range(3):
+                kutular.append(self._etiketli(p4, ps, "%s %d. madde:" % (soru.split(" nelerdir")[0], i + 1),
+                                              lambda i=i: wx.TextCtrl(p4, value=degerler[i]), 600))
+            self.liste[alan] = kutular
+            if self.liste_oneri.get(alan):
+                dugme(p4, ps, "Programın önerilerinden seç", lambda e, alan=alan: self._oneri_sec(alan),
+                      "%d öneri: randevu konuları, RİBA hedefleri, tamamlanan plan çalışmaları"
+                      % len(self.liste_oneri[alan]))
+        s.Add(nb, 1, wx.EXPAND | wx.ALL, 6)
+        d = wx.WrapSizer()
+        dugme(self, d, "Programdan doldur", self.programdan, "Okul bilgileri, komisyon, plan ve uygulama durumu")
+        dugme(self, d, "Kaydet", lambda e: self.kaydet(mesajli=True))
+        dugme(self, d, "Word belgesi oluştur", self.word, "Formun düzeninde; imza yerleri boş")
+        dugme(self, d, "RAM'a e-postayla gönder", self.gonder, "Word belgesi ve RAM programı için veri dosyası")
+        d.Add(wx.Button(self, wx.ID_CANCEL, "Kapat"), 0, wx.ALL, 3)
+        s.Add(d, 0, wx.ALL, 4)
+        self.SetSizer(s)
+        self.Bind(wx.EVT_BUTTON, self.kapat, id=wx.ID_CANCEL)
+        self.Bind(wx.EVT_CLOSE, self.kapat)
+        self.tarih.SetFocus()
+
+    def _sayfa(self, nb, ad):
+        p = wx.ScrolledWindow(nb, style=wx.VSCROLL | wx.TAB_TRAVERSAL)
+        p.SetScrollRate(0, 20)
+        p.SetSizer(wx.BoxSizer(wx.VERTICAL))
+        nb.AddPage(p, ad)
+        return p
+
+    @staticmethod
+    def _etiketli(p, s, etiket, yap, gen=None):
+        s.Add(wx.StaticText(p, label=etiket), 0, wx.LEFT | wx.TOP, 6)
+        c = yap()
+        if gen:
+            c.SetMinSize((gen, -1))
+        s.Add(c, 0, wx.LEFT | wx.RIGHT, 6)
+        return c
+
+    def degerler(self):
+        a = ZY.bos_alanlar()
+        for alan, c in self.k.items():
+            a[alan] = c.GetValue().strip()
+        a["rehberler"] = [{k: c.GetValue().strip() for k, c in satir.items()} for satir in self.rehber]
+        a["rehberler"] = [x for x in a["rehberler"] if any(x.values())]
+        for alan, rb in self.eh.items():
+            a[alan] = ["", "Evet", "Hayır"][rb.GetSelection()]
+        for alan, kutular in self.liste.items():
+            a[alan] = [c.GetValue().strip() for c in kutular]
+        return a
+
+    def kaydet(self, mesajli=False):
+        ZY.kaydet(self.veri, self.fid, self.degerler(), _tarih_deger(self.tarih), self.ziyaret_eden.GetValue().strip())
+        self.ana.yaklasan.yenile()
+        if mesajli:
+            self.ana.durum("Ziyaret formu kaydedildi.")
+            mesaj(self, "Form kaydedildi.")
+
+    def kapat(self, e):
+        self.kaydet()
+        self.EndModal(wx.ID_CANCEL) if self.IsModal() else self.Destroy()
+
+    def programdan(self, e):
+        bilgi = ZY.okul_bilgileri(self.veri)
+        degisen = []
+        for alan, deger in bilgi.items():
+            if deger and self.k[alan].GetValue().strip() != deger:
+                self.k[alan].SetValue(deger)
+                degisen.append(alan)
+        for alan, (deger, _) in self.tek_oneri.items():
+            if alan in self.eh and deger:
+                self.eh[alan].SetSelection({"Evet": 1, "Hayır": 2}[deger])
+                degisen.append(alan)
+        neden = self.tek_oneri.get("uygulanabiliyor_neden")
+        if neden and not self.k["uygulanabiliyor_neden"].GetValue().strip() and \
+                self.eh["uygulanabiliyor"].GetSelection() == 2:
+            self.k["uygulanabiliyor_neden"].SetValue(neden[1])
+        mesaj(self, ("Programdan %d bilgi dolduruldu: okul bilgileri%s. Diğer sekmelerdeki cevapları kontrol edin."
+                     % (len(degisen), ", komisyon, plan ve uygulama durumu" if self.tek_oneri else ""))
+              if degisen else "Programdaki bilgiler formdakilerle aynı; değişen bir şey yok.")
+
+    def _oneri_sec(self, alan):
+        oneriler = self.liste_oneri.get(alan) or []
+        with wx.MultiChoiceDialog(self, "En fazla 3 madde işaretleyin; seçilenler boş maddelere yazılır:",
+                                  "Programın önerileri", oneriler) as d:
+            if d.ShowModal() != wx.ID_OK:
+                return
+            secilen = [oneriler[i] for i in d.GetSelections()]
+        kutular = self.liste[alan]
+        for metin in secilen:
+            bos = next((c for c in kutular if not c.GetValue().strip()), None)
+            if not bos:
+                break
+            bos.SetValue(re.sub(r"\s*\((bu yıl \d+ görüşme|RİBA özel hedefi)\)$", "", metin))
+        kutular[0].SetFocus()
+
+    def word(self, e=None, ac=True):
+        self.kaydet()
+        docx, js = ZY.dosya_adlari(self.veri, self.fid)
+        try:
+            ZY.word_olustur(self.veri, self.fid, docx)
+            ZY.veri_dosyasi(self.veri, self.fid, js)
+        except OSError as ex:
+            hata(self, "Dosya kaydedilemedi (Word'de açık olabilir): %s" % ex)
+            return None
+        if ac:
+            C.dosyayi_ac(docx)
+        return docx, js
+
+    def gonder(self, e):
+        dosyalar = self.word(ac=False)
+        if not dosyalar:
+            return
+        okul = self.k["okul_adi"].GetValue().strip() or "Okul"
+        govde = ("Merhaba,\n\n%s Okul Rehberlik Servisi Ziyaret Formu (%s) ektedir. Ekteki .json dosyası formun "
+                 "bilgilerini RAM'ın programına aktarmak içindir.\n\n%s\n%s Rehber Öğretmeni"
+                 % (okul, ZY.FORM_KODU, self.veri.ayar("rehber_adi") or "", okul))
+        eposta_ile_gonder(self, self.ana, list(dosyalar), "%s - Okul Rehberlik Servisi Ziyaret Formu" % okul, govde,
+                          ram_secili=True)
+
+
+def ziyaret_formu_ac(parent, ana):
+    """Bu eğitim yılının formunu açar; yoksa yenisini (geçen yılın bilgileriyle) oluşturur."""
+    veri = ana.veri
+    yil = TP.egitim_yili()
+    liste = [f for f in ZY.formlar(veri) if f["egitim_yili"] == yil]
+    if liste:
+        fid = liste[0]["id"]
+        if True:
+            secenekler = ["Bu yılın formunu aç (%s)" % (TP.kisa_tarih(liste[0]["tarih"]) or "tarihsiz"),
+                          "Yeni ziyaret için yeni form oluştur"]
+            with wx.SingleChoiceDialog(parent, "Bu eğitim yılı için kayıtlı ziyaret formu var.", "RAM ziyaret formu",
+                                       secenekler) as d:
+                if d.ShowModal() != wx.ID_OK:
+                    return
+                if d.GetSelection() == 1:
+                    fid = ZY.yeni_form(veri)
+    else:
+        fid = ZY.yeni_form(veri)
+    d = ZiyaretFormuDialog(parent, ana, fid)
+    try:
+        d.ShowModal()
+    finally:
+        d.Destroy()
+    ana.yaklasan.yenile()
+
+
 class YaklasanSayfasi(wx.Panel):
     """Takvimdeki işler (RAM'in gönderdikleri, yıllık plandan gelenler ve öğretmenin ekledikleri) ile açık işlerin
     son tarihleri."""
@@ -3123,6 +3357,9 @@ class YaklasanSayfasi(wx.Panel):
             return
         if r["kaynak"] == RD.KAYNAK:
             self.ana.randevuya_git(r["id"])
+            return
+        if (r.get("anahtar") or "").startswith("ziy|"):
+            ziyaret_formu_ac(self, self.ana)
             return
         if r["toplama_id"] and self.veri.toplama(r["toplama_id"]):
             self.ana.ise_git(r["toplama_id"])
@@ -5639,6 +5876,7 @@ class AnaPencere(wx.Frame):
         mb = wx.MenuBar()
         dosya = wx.Menu()
         yd = dosya.Append(wx.ID_ANY, "Şimdi &yedekle")
+        zf = dosya.Append(wx.ID_ANY, "RAM okul &ziyaret formu...")
         tk1 = dosya.Append(wx.ID_ANY, "Taşıma dosyası oluştur (başka bilgisayarda çalışmak için)...")
         tk2 = dosya.Append(wx.ID_ANY, "Taşıma dosyasını yükle...")
         rb = dosya.Append(wx.ID_ANY, "&RİBA okul sonuç çizelgesi oluştur (dosyaları seçerek)...")
@@ -5676,6 +5914,7 @@ class AnaPencere(wx.Frame):
         mb.Append(yardim, "&Yardım")
         self.SetMenuBar(mb)
         self.Bind(wx.EVT_MENU, lambda e: self.yedek.simdi(None), yd)
+        self.Bind(wx.EVT_MENU, lambda e: ziyaret_formu_ac(self, self), zf)
         self.Bind(wx.EVT_MENU, lambda e: tasima_dosyasi_olustur(self, self), tk1)
         self.Bind(wx.EVT_MENU, lambda e: tasima_dosyasini_yukle(self, self), tk2)
         self.Bind(wx.EVT_MENU, lambda e: riba_dosya_secerek(self, self), rb)

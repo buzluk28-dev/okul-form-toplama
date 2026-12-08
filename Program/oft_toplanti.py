@@ -505,8 +505,9 @@ def davet_alicilari(veri, t):
 
 
 # ---------------------------------------------------------------- Word belgeleri
-def _p(metin="", kalin=False, ortali=False, boyut=24, once=0, sonra=120, sag=False, girinti=0):
-    hiza = '<w:jc w:val="center"/>' if ortali else ('<w:jc w:val="right"/>' if sag else '<w:jc w:val="both"/>')
+def _p(metin="", kalin=False, ortali=False, boyut=24, once=0, sonra=120, sag=False, girinti=0, sol=False):
+    hiza = '<w:jc w:val="center"/>' if ortali else ('<w:jc w:val="right"/>' if sag else
+                                                   ('<w:jc w:val="left"/>' if sol else '<w:jc w:val="both"/>'))
     sekme = '<w:tabs><w:tab w:val="left" w:pos="%d"/></w:tabs>' % (girinti + 2835) if "\t" in str(metin) else ""
     if sekme:
         metin = str(metin).replace("\t", "")
@@ -535,7 +536,7 @@ def _tablo(basliklar, satirlar, genislikler):
 
     def hucre(metin, gen, kalin=False):
         return ('<w:tc><w:tcPr><w:tcW w:w="%d" w:type="dxa"/><w:vAlign w:val="center"/></w:tcPr>%s</w:tc>'
-                % (gen, _p(metin, kalin=kalin, ortali=kalin, once=60, sonra=60)))
+                % (gen, _p(metin, kalin=kalin, ortali=kalin, sol=not kalin, once=60, sonra=60)))
 
     def satir(hucreler, kalin=False, yukseklik=0):
         trpr = ('<w:trPr><w:trHeight w:val="%d"/></w:trPr>' % yukseklik) if yukseklik else ""
