@@ -967,10 +967,48 @@ def _tarih_ctrl(parent, iso=None):
 
 
 def _tarih_deger(c):
+    if isinstance(c, GunSecimi):
+        return c.iso()
     t = c.GetValue()
     if not t.IsValid():
         return None
     return datetime.date(t.GetYear(), t.GetMonth() + 1, t.GetDay()).isoformat()
+
+
+class GunSecimi(wx.Choice):
+    """Randevu günü: açılır listeden seçilir (bugün, yarın, sonraki hafta içi günler; dolu günlerde randevu sayısı)."""
+
+    def __init__(self, parent, veri, iso=None, haric=None):
+        super().__init__(parent)
+        self.veri, self.haric = veri, haric
+        self.doldur(iso)
+
+    def doldur(self, iso=None):
+        self.secenekler = RD.gun_secenekleri(self.veri, iso, haric=self.haric)
+        self.Set([e for _, e in self.secenekler])
+        isolar = [t for t, _ in self.secenekler]
+        self.SetSelection(isolar.index(iso) if iso in isolar else 0)
+
+    def iso(self):
+        i = self.GetSelection()
+        return self.secenekler[i][0] if 0 <= i < len(self.secenekler) else None
+
+
+class SaatSecimi(wx.ComboBox):
+    """Randevu saati: listeden seçilir ya da yazılır; dolu saatlerde kiminle olduğu yazar."""
+
+    def __init__(self, parent, veri, saat="", haric=None):
+        super().__init__(parent, value=saat or "", style=wx.CB_DROPDOWN)
+        self.veri, self.haric = veri, haric
+
+    def doldur(self, tarih):
+        deger = self.saat()
+        secenekler = RD.saat_secenekleri(self.veri, tarih, haric=self.haric)
+        self.Set([e for _, e in secenekler])
+        self.ChangeValue(deger or "")
+
+    def saat(self):
+        return OZ.saat_coz(self.GetValue().split(" - ")[0].strip()) or ""
 
 
 class OgrenciDialog(wx.Dialog):
@@ -2284,7 +2322,7 @@ class ToplantiSayfasi(wx.Panel):
 # ================================================================
 class OkulOgrenciDialog(wx.Dialog):
     def __init__(self, parent, o=None):
-        super().__init__(parent, title="Öğrenciyi düzenle" if o else "Öğrenci ekle")
+        super().__init__(parent, title="Öğrenciyi düzenle" if (o or {}).get("id") else "Öğrenci ekle")
         o = o or {}
         s = wx.BoxSizer(wx.VERTICAL)
         self.alanlar = {}
@@ -2312,6 +2350,32 @@ class OkulOgrenciDialog(wx.Dialog):
         return {a: re.sub(r"\s+", " ", t.GetValue()).strip() for a, t in self.alanlar.items()}
 
 
+class SinifSecimi:
+    """'Sınıf' açılır kutusu: Bütün sınıflar + listedeki sınıflar (öğrenci sayılarıyla)."""
+
+    def __init__(self, choice):
+        self.c = choice
+        self.degerler = [None]
+
+    def doldur(self, ogrenciler, secili=None):
+        onceki = self.secili() if secili is None else secili
+        liste = RD.siniflar(ogrenciler)
+        self.degerler = [None] + [k for k, _ in liste]
+        self.c.Set(["Bütün sınıflar (%d öğrenci)" % len(ogrenciler)] +
+                   ["%s (%d öğrenci)" % (k, n) for k, n in liste])
+        i = self.degerler.index(onceki) if onceki in self.degerler else 0
+        self.c.SetSelection(i)
+
+    def secili(self):
+        i = self.c.GetSelection() if self.c.GetCount() else 0
+        return self.degerler[i] if 0 <= i < len(self.degerler) else None
+
+    def sec(self, sinif):
+        k = (sinif or "").strip() or RD.SINIFSIZ
+        if k in self.degerler:
+            self.c.SetSelection(self.degerler.index(k))
+
+
 class OgrenciListesiDialog(wx.Dialog):
     """Randevu verilecek öğrenciler (okulun bütün öğrencileri olabilir), veli bilgileriyle."""
 
@@ -2322,8 +2386,12 @@ class OgrenciListesiDialog(wx.Dialog):
         s = wx.BoxSizer(wx.VERTICAL)
         self.ozet = wx.StaticText(self, label="")
         s.Add(self.ozet, 0, wx.ALL, 8)
-        self.ara = etiketli(self, s, "Ara (ad, numara ya da sınıf):", lambda: wx.TextCtrl(self), genislik=260)
-        self.ara.Bind(wx.EVT_TEXT, lambda e: self.yenile())
+        self.sinif_kutu = etiketli(self, s, "Sınıf:", lambda: wx.Choice(self), genislik=220)
+        self.sinif = SinifSecimi(self.sinif_kutu)
+        self.sinif_kutu.Bind(wx.EVT_CHOICE, lambda e: self.yenile(sinif_yenile=False))
+        self.ara = etiketli(self, s, "Ara (ad ya da numara; sınıf seçilmediyse sınıf da):", lambda: wx.TextCtrl(self),
+                            genislik=260)
+        self.ara.Bind(wx.EVT_TEXT, lambda e: self.yenile(sinif_yenile=False))
         self.liste = liste_olustur(self, [("Adı soyadı", 200), ("No", 60), ("Sınıf", 60), ("Veli", 180),
                                           ("Veli telefonu", 130), ("Öğrenci telefonu", 130)])
         self.liste.Bind(wx.EVT_LIST_ITEM_ACTIVATED, self.duzenle)
@@ -2343,19 +2411,22 @@ class OgrenciListesiDialog(wx.Dialog):
         s.Add(wx.Button(self, wx.ID_CANCEL, "Kapat"), 0, wx.ALIGN_RIGHT | wx.ALL, 8)
         self.SetSizer(s)
         self.yenile()
-        self.ara.SetFocus()
+        self.sinif_kutu.SetFocus()
 
-    def yenile(self):
+    def yenile(self, sinif_yenile=True):
         hepsi = RD.okul_ogrencileri(self.veri)
-        aranan = C.katla(self.ara.GetValue())
-        self.satirlar = [o for o in hepsi if not aranan or aranan in C.katla("%s %s %s" % (o["ad"], o["ogrenci_no"],
-                                                                                           o["sinif"]))]
+        if sinif_yenile:
+            self.sinif.doldur(hepsi)
+        self.satirlar = RD.ogrenci_suz(hepsi, self.sinif.secili(), self.ara.GetValue())
         satir_doldur(self.liste, [(o["ad"], o["ogrenci_no"], o["sinif"], o["veli_adi"] or "-",
                                    C.numara_goster(o["veli_tel"]) if o["veli_tel"] else "-",
                                    C.numara_goster(o["ogrenci_tel"]) if o["ogrenci_tel"] else "-")
                                   for o in self.satirlar])
         telsiz = sum(1 for o in hepsi if not C.numara_temizle(o["veli_tel"]))
-        self.ozet.SetLabel("%d öğrenci%s." % (len(hepsi), ("; %d öğrencinin veli telefonu yok" % telsiz) if telsiz else "")
+        sinif = self.sinif.secili()
+        self.ozet.SetLabel(("%d öğrenci%s%s." % (len(hepsi), ("; %d öğrencinin veli telefonu yok" % telsiz) if telsiz else "",
+                                                 ("; %s sınıfında %d öğrenci gösteriliyor" % (sinif, len(self.satirlar)))
+                                                 if sinif else ""))
                            if hepsi else "Liste boş. Okulunuzun öğrenci listesini Excel'den yükleyin ya da öğrenci ekleyin.")
 
     def _secili(self):
@@ -2395,7 +2466,8 @@ class OgrenciListesiDialog(wx.Dialog):
             C.dosyayi_ac(fd.GetPath())
 
     def ekle(self, e):
-        with OkulOgrenciDialog(self) as d:
+        sinif = self.sinif.secili()
+        with OkulOgrenciDialog(self, {"sinif": sinif} if sinif and sinif != RD.SINIFSIZ else None) as d:
             if d.ShowModal() != wx.ID_OK:
                 return
             RD.ogrenci_kaydet(self.veri, d.degerler())
@@ -2436,7 +2508,13 @@ class RandevuDialog(wx.Dialog):
         self.tur.Bind(wx.EVT_RADIOBOX, lambda e: self._tur_degisti())
         s.Add(self.tur, 0, wx.EXPAND | wx.ALL, 8)
         # öğrenci seçimi (öğrenci ve veli randevusu)
-        self.ogr_etiket = wx.StaticText(self, label="Öğrenciyi arayın (ad, numara ya da sınıf):")
+        self.sinif_etiket = wx.StaticText(self, label="Sınıf:")
+        s.Add(self.sinif_etiket, 0, wx.LEFT | wx.TOP, 8)
+        self.sinif_kutu = wx.Choice(self)
+        self.sinif = SinifSecimi(self.sinif_kutu)
+        self.sinif_kutu.Bind(wx.EVT_CHOICE, lambda e: self._ogrenci_suz())
+        s.Add(self.sinif_kutu, 0, wx.LEFT | wx.RIGHT, 8)
+        self.ogr_etiket = wx.StaticText(self, label="Öğrenci ara (ad ya da numara; sınıf seçilmediyse sınıf da):")
         s.Add(self.ogr_etiket, 0, wx.LEFT | wx.TOP, 8)
         self.ara = wx.TextCtrl(self)
         self.ara.Bind(wx.EVT_TEXT, lambda e: self._ogrenci_suz())
@@ -2461,10 +2539,13 @@ class RandevuDialog(wx.Dialog):
                              lambda: wx.TextCtrl(self, value=self.r.get("kisi_adi", "") or ""), genislik=300)
         self.tel = etiketli(self, s, "Telefonu (WhatsApp bildirimi için):",
                             lambda: wx.TextCtrl(self, value=self.r.get("telefon", "") or ""), genislik=180)
-        self.tarih = etiketli(self, s, "Tarih:", lambda: _tarih_ctrl(self, self.r.get("tarih") or tarih or
-                                                                    datetime.date.today().isoformat()))
-        self.saat = etiketli(self, s, "Saat (ör. 10:40):", lambda: wx.TextCtrl(self, value=self.r.get("saat", "") or ""),
-                             genislik=90)
+        self.tarih = etiketli(self, s, "Gün (yanında o günkü randevu sayısı yazar):",
+                              lambda: GunSecimi(self, self.veri, self.r.get("tarih") or tarih, self.r.get("id")),
+                              genislik=340)
+        self.saat = etiketli(self, s, "Saat (listeden seçin ya da yazın; dolu saatlerde kiminle olduğu yazar):",
+                             lambda: SaatSecimi(self, self.veri, self.r.get("saat", ""), self.r.get("id")), genislik=340)
+        self.saat.doldur(_tarih_deger(self.tarih))
+        self.tarih.Bind(wx.EVT_CHOICE, lambda e: self.saat.doldur(_tarih_deger(self.tarih)))
         self.sure = etiketli(self, s, "Süre (dakika):", lambda: wx.SpinCtrl(self, min=10, max=240,
                                                                             initial=int(self.r.get("sure") or
                                                                                         RD.VARSAYILAN_SURE)))
@@ -2483,6 +2564,11 @@ class RandevuDialog(wx.Dialog):
         self.Bind(wx.EVT_BUTTON, self.tamam, id=wx.ID_OK)
         self.tum_ogrenciler = RD.okul_ogrencileri(self.veri)
         self.gorunen = []
+        self.sinif.doldur(self.tum_ogrenciler)
+        if self.r.get("ogrenci_id"):
+            o = RD.okul_ogrencisi(self.veri, self.r["ogrenci_id"])
+            if o:
+                self.sinif.sec(o["sinif"])
         self._ogrenci_suz(secili=self.r.get("ogrenci_id"))
         if self.r.get("ogretmen_id"):
             for i, o in enumerate(self.ogretmenler):
@@ -2500,7 +2586,8 @@ class RandevuDialog(wx.Dialog):
     def _tur_degisti(self, ilk=False):
         tur = self._tur_kod()
         ogr = tur in ("ogrenci", "veli")
-        for c in (self.ogr_etiket, self.ara, self.ogr_liste_etiket, self.ogrenci, self.yeni_ogr):
+        for c in (self.sinif_etiket, self.sinif_kutu, self.ogr_etiket, self.ara, self.ogr_liste_etiket, self.ogrenci,
+                  self.yeni_ogr):
             c.Show(ogr)
         for c in (self.ogt_etiket, self.ogretmen):
             c.Show(tur == "ogretmen")
@@ -2515,11 +2602,15 @@ class RandevuDialog(wx.Dialog):
         self.Layout()
 
     def _ogrenci_suz(self, secili=None):
-        aranan = C.katla(self.ara.GetValue())
-        self.gorunen = [o for o in self.tum_ogrenciler
-                        if not aranan or aranan in C.katla("%s %s %s" % (o["ad"], o["ogrenci_no"], o["sinif"]))][:300]
-        self.ogrenci.Set(["%s - %s%s" % (o["ad"], o["sinif"] or "sınıfı yok",
-                                         (", no %s" % o["ogrenci_no"]) if o["ogrenci_no"] else "") for o in self.gorunen])
+        sinif = self.sinif.secili()
+        self.gorunen = RD.ogrenci_suz(self.tum_ogrenciler, sinif, self.ara.GetValue())[:400]
+        if sinif:  # sınıf seçiliyse ad ve numara yeter
+            self.ogrenci.Set(["%s%s" % (o["ad"], (", no %s" % o["ogrenci_no"]) if o["ogrenci_no"] else "")
+                              for o in self.gorunen])
+        else:
+            self.ogrenci.Set(["%s - %s%s" % (o["ad"], o["sinif"] or "sınıfı yok",
+                                             (", no %s" % o["ogrenci_no"]) if o["ogrenci_no"] else "")
+                              for o in self.gorunen])
         for i, o in enumerate(self.gorunen):
             if o["id"] == secili:
                 self.ogrenci.SetSelection(i)
@@ -2553,12 +2644,17 @@ class RandevuDialog(wx.Dialog):
             self.tel.SetValue(o["telefon"] or "")
 
     def _yeni_ogrenci(self, e):
-        with OkulOgrenciDialog(self) as d:
+        sinif = self.sinif.secili()
+        with OkulOgrenciDialog(self, {"sinif": sinif} if sinif and sinif != RD.SINIFSIZ else None) as d:
             if d.ShowModal() != wx.ID_OK:
                 return
             oid = RD.ogrenci_kaydet(self.veri, d.degerler())
         self.tum_ogrenciler = RD.okul_ogrencileri(self.veri)
         self.ara.ChangeValue("")
+        self.sinif.doldur(self.tum_ogrenciler)
+        o = RD.okul_ogrencisi(self.veri, oid)
+        if o:
+            self.sinif.sec(o["sinif"])
         self._ogrenci_suz(secili=oid)
         self._ogrenci_secildi()
 
@@ -2574,10 +2670,9 @@ class RandevuDialog(wx.Dialog):
             return hata(self, "Görüşülecek kişinin adını yazın.")
         if not _tarih_deger(self.tarih):
             return hata(self, "Tarihi seçin.")
-        saat = self.saat.GetValue().strip()
-        if not saat or not OZ.saat_coz(saat):
+        if not self.saat.saat():
             self.saat.SetFocus()
-            return hata(self, "Saati 10:40 biçiminde yazın.")
+            return hata(self, "Saati listeden seçin ya da 10:40 biçiminde yazın.")
         tel = self.tel.GetValue().strip()
         if tel and not C.numara_temizle(tel):
             return hata(self, "Telefon numarası hatalı görünüyor: %s" % tel)
@@ -2598,7 +2693,7 @@ class RandevuDialog(wx.Dialog):
             self.ogretmen.GetSelection() != wx.NOT_FOUND else None
         return {"tur": tur, "ogrenci_id": o["id"] if o else None, "ogretmen_id": ogt["id"] if ogt else None,
                 "kisi_adi": self.kisi.GetValue().strip(), "telefon": self.tel.GetValue().strip(),
-                "tarih": _tarih_deger(self.tarih), "saat": OZ.saat_coz(self.saat.GetValue()),
+                "tarih": _tarih_deger(self.tarih), "saat": self.saat.saat(),
                 "sure": self.sure.GetValue(), "yer": self.yer.GetValue().strip() or RD.VARSAYILAN_YER,
                 "konu": self.konu.GetValue().strip(), "notlar": self.notlar.GetValue().strip()}
 
@@ -2610,9 +2705,14 @@ class ErteleDialog(wx.Dialog):
         s.Add(wx.StaticText(self, label="%s - şu anki tarih: %s saat %s" % (RD.kisi_metni(r), RD.tarih_metni(r["tarih"]),
                                                                             r["saat"] or "-")), 0, wx.ALL, 8)
         yarin = max(datetime.date.today(), datetime.date.fromisoformat(r["tarih"])) + datetime.timedelta(days=1)
-        self.tarih = etiketli(self, s, "Yeni tarih:", lambda: _tarih_ctrl(self, yarin.isoformat()))
-        self.saat = etiketli(self, s, "Yeni saat (ör. 10:40):", lambda: wx.TextCtrl(self, value=r["saat"] or ""),
-                             genislik=90)
+        while yarin.weekday() >= 5:
+            yarin += datetime.timedelta(days=1)
+        self.tarih = etiketli(self, s, "Yeni gün (yanında o günkü randevu sayısı yazar):",
+                              lambda: GunSecimi(self, parent.veri, yarin.isoformat(), r["id"]), genislik=340)
+        self.saat = etiketli(self, s, "Yeni saat (listeden seçin ya da yazın):",
+                             lambda: SaatSecimi(self, parent.veri, r["saat"] or "", r["id"]), genislik=340)
+        self.saat.doldur(_tarih_deger(self.tarih))
+        self.tarih.Bind(wx.EVT_CHOICE, lambda e: self.saat.doldur(_tarih_deger(self.tarih)))
         self.neden = etiketli(self, s, "Erteleme nedeni (isteğe bağlı; yalnızca sizde kalır):",
                               lambda: wx.TextCtrl(self), genislik=260)
         self.bildir = wx.CheckBox(self, label="Yeni tarihi ilgili kişilere WhatsApp ile bildir")
@@ -2626,13 +2726,13 @@ class ErteleDialog(wx.Dialog):
     def tamam(self, e):
         if not _tarih_deger(self.tarih):
             return hata(self, "Yeni tarihi seçin.")
-        if not OZ.saat_coz(self.saat.GetValue()):
+        if not self.saat.saat():
             self.saat.SetFocus()
-            return hata(self, "Saati 10:40 biçiminde yazın.")
+            return hata(self, "Saati listeden seçin ya da 10:40 biçiminde yazın.")
         e.Skip()
 
     def degerler(self):
-        return (_tarih_deger(self.tarih), OZ.saat_coz(self.saat.GetValue()), self.neden.GetValue().strip(),
+        return (_tarih_deger(self.tarih), self.saat.saat(), self.neden.GetValue().strip(),
                 self.bildir.GetValue())
 
 

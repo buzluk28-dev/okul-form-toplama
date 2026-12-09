@@ -107,9 +107,9 @@ Planınız değişirse yeni hâlini yine yükleyin: program aynı çalışmalar�
     ("6. Randevular (öğrenci, veli ve öğretmen görüşmeleri)", """\
 Randevular sayfasında rehberlik servisinde yapacağınız görüşmelerin randevularını tutarsınız.
 
-Önce öğrenci listesi: "Öğrenci listesi" düğmesinden okulunuzun öğrenci listesini Excel olarak yükleyin (e-Okul çıktısı ya da kendi listeniz). Okul numarası, ad soyad, sınıf, veli adı ve veli telefonu, öğrenci telefonu sütunları okunur; başlıkların yazımı farklı olabilir ("Veli Cep Telefonu" gibi). "Örnek Excel" düğmesi doldurabileceğiniz örnek listeyi verir. Öğrencileri tek tek de ekleyebilirsiniz. Öğretmenler Okul Bilgileri sayfasındaki öğretmen listesinden gelir.
+Önce öğrenci listesi: "Öğrenci listesi" düğmesinden okulunuzun öğrenci listesini Excel olarak yükleyin (e-Okul çıktısı ya da kendi listeniz). Okul numarası, ad soyad, sınıf, veli adı ve veli telefonu, öğrenci telefonu sütunları okunur; başlıkların yazımı farklı olabilir ("Veli Cep Telefonu" gibi). "Örnek Excel" düğmesi doldurabileceğiniz örnek listeyi verir. Listeyi bütün okul için tek dosyayla ya da sınıf sınıf yükleyebilirsiniz; aynı öğrenci ikinci kez eklenmez. Öğrencileri tek tek de ekleyebilirsiniz. Öğrenci listesi penceresinde de "Sınıf" kutusu vardır: bir sınıf seçince yalnızca o sınıfın öğrencileri ve veli bilgileri görünür, "Ekle" o sınıfa öğrenci ekler. Öğretmenler Okul Bilgileri sayfasındaki öğretmen listesinden gelir.
 
-"Yeni randevu": önce kiminle görüşüleceğini seçin (Öğrenci, Veli, Öğretmen ya da Diğer). Öğrenci ve veli için arama kutusuna adın, numaranın ya da sınıfın bir kısmını yazın ve listeden öğrenciyi seçin; veli adı ve telefonu kendiliğinden gelir. Listede olmayan öğrenciyi aynı pencereden ekleyebilirsiniz. Tarih, saat, süre, yer ve konuyu girin. Aynı saatte başka randevu varsa program uyarır. "Kaydedince randevu bilgisini WhatsApp ile gönder" işaretliyse mesaj penceresi açılır:
+"Yeni randevu": önce kiminle görüşüleceğini seçin (Öğrenci, Veli, Öğretmen ya da Diğer). Öğrenci ve veli için önce "Sınıf" kutusundan sınıfı seçin (her sınıfın yanında öğrenci sayısı yazar); liste o sınıfın öğrencilerine iner. İsterseniz arama kutusuna adın ya da numaranın bir kısmını yazarak listeyi daraltın ("Bütün sınıflar" seçiliyken sınıf da yazılabilir) ve listeden öğrenciyi seçin. Gün ve saat de listeden seçilir: gün listesinde bugün, yarın ve sonraki hafta içi günler vardır (o gün randevu varsa sayısı yazar; geçmiş bir görüşmeyi kaydetmek için listenin sonunda son iki haftanın günleri bulunur). Saat listesi 10 dakika arayla 08:00-17:30 arasıdır; dolu saatlerin yanında kiminle randevu olduğu yazar. Listede olmayan bir saati kutuya yazabilirsiniz; veli adı ve telefonu kendiliğinden gelir. Listede olmayan öğrenciyi aynı pencereden ekleyebilirsiniz. Tarih, saat, süre, yer ve konuyu girin. Aynı saatte başka randevu varsa program uyarır. "Kaydedince randevu bilgisini WhatsApp ile gönder" işaretliyse mesaj penceresi açılır:
 - Öğrenci randevusunda mesaj veliye ve (sınıfın öğretmeni Okul Bilgileri'nde kayıtlıysa) öğrencinin gelmesi için sınıf öğretmenine gider; öğrencinin telefonu varsa ona da gönderebilirsiniz.
 - Veli, öğretmen ve diğer randevularda mesaj görüşülecek kişiye gider.
 Mesajlara yalnızca tarih, saat ve yer yazılır; konu ve notlar yazılmaz.
@@ -357,6 +357,12 @@ Kâğıtla uygulayanlar da sınıf çizelgelerini teslim aldıktan sonra İş Ta
 # Sürüm notları: en yeni en üstte. Program yeni bir sürümle ilk kez açıldığında, kullanıcının
 # önceki sürümünden sonraki bütün notlar gösterilir. GitHub'daki sürüm açıklaması da buradan üretilir.
 YENILIKLER = [
+    ("1.7.1", "09.12.2026", [
+        "Randevular: öğrenci seçerken önce sınıf seçilebilir (her sınıfın öğrenci sayısıyla); liste o sınıfın "
+        "öğrencilerine iner, arama o sınıfın içinde yapılır. Öğrenci listesi penceresinde de sınıf seçimi var.",
+        "Randevu günü ve saati listeden seçilir: günlerin yanında o günkü randevu sayısı, saatlerin yanında dolu olup "
+        "olmadığı ve kiminle olduğu yazar. Erteleme penceresi de aynı biçimdedir.",
+    ]),
     ("1.7.0", "08.12.2026", [
         "RAM okul ziyaret formu (S.İ.6.b): Okul Bilgileri sayfasındaki düğmeyle ya da Dosya menüsünden açılır. Program "
         "okul bilgilerini, RPD komisyonu ve yıllık plan durumunu, plan çalışmalarının gerçekleşme oranını kendisi "

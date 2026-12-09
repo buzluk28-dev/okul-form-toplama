@@ -81,6 +81,32 @@ def okul_ogrencisi(veri, oid):
     return veri.tek("SELECT * FROM okul_ogrencileri WHERE id=?", (oid,)) if oid else None
 
 
+SINIFSIZ = "Sınıfı girilmemiş"
+
+
+def siniflar(ogrenciler):
+    """Öğrenci listesindeki sınıflar (sıralı) ve öğrenci sayıları: [(sınıf, sayı)]."""
+    sayac = {}
+    for o in ogrenciler:
+        k = (o["sinif"] or "").strip() or SINIFSIZ
+        sayac[k] = sayac.get(k, 0) + 1
+    return sorted(sayac.items(), key=lambda x: (x[0] == SINIFSIZ, C.sube_sira_anahtari(x[0])))
+
+
+def ogrenci_suz(ogrenciler, sinif=None, aranan=""):
+    """sinif: None = bütün sınıflar; aranan: ad, numara (sınıf seçilmediyse sınıf da) içinde geçen metin."""
+    aranan = C.katla(aranan or "")
+    sonuc = []
+    for o in ogrenciler:
+        osinif = (o["sinif"] or "").strip() or SINIFSIZ
+        if sinif is not None and C.katla(osinif) != C.katla(sinif):
+            continue
+        if aranan and aranan not in C.katla("%s %s %s" % (o["ad"], o["ogrenci_no"], "" if sinif else o["sinif"])):
+            continue
+        sonuc.append(o)
+    return sonuc
+
+
 def ogrenci_kaydet(veri, bilgi, oid=None):
     hazirla(veri)
     alanlar = ("ogrenci_no", "ad", "sinif", "veli_adi", "veli_tel", "ogrenci_tel")
@@ -278,6 +304,54 @@ def bildirim_yaz(veri, rid, alan="bildirim"):
 def randevu_sil(veri, rid):
     veri.calistir("DELETE FROM takvim WHERE kaynak=? AND anahtar=?", (KAYNAK, "ran|%d" % rid))
     veri.calistir("DELETE FROM randevular WHERE id=?", (rid,))
+
+
+def gun_secenekleri(veri, secili=None, ileri=90, geri=14, haric=None):
+    """Randevu günü seçimi: bugünden itibaren hafta içi günler (ileri gün sayısı kadar), sonra geçmiş günler.
+    Her günün yanında o günkü planlı randevu sayısı. Dönüş: [(iso, etiket)]"""
+    bugun = datetime.date.today()
+    sayilar = {}
+    for r in veri.sorgu("SELECT tarih FROM randevular WHERE durum='Planlandı' AND tarih>=? AND id!=?",
+                        ((bugun - datetime.timedelta(days=geri)).isoformat(), haric or 0)):
+        sayilar[r["tarih"]] = sayilar.get(r["tarih"], 0) + 1
+
+    def etiket(g, ek=""):
+        ad = "Bugün" if g == bugun else ("Yarın" if g == bugun + datetime.timedelta(days=1) else "")
+        n = sayilar.get(g.isoformat(), 0)
+        return "%s%s%s%s" % ((ad + ", ") if ad else "", tarih_metni(g.isoformat()),
+                             (" (%d randevu)" % n) if n else "", ek)
+    liste = []
+    for i in range(ileri + 1):
+        g = bugun + datetime.timedelta(days=i)
+        if g.weekday() < 5 or (secili and g.isoformat() == secili):
+            liste.append((g.isoformat(), etiket(g)))
+    for i in range(1, geri + 1):
+        g = bugun - datetime.timedelta(days=i)
+        if g.weekday() < 5 or (secili and g.isoformat() == secili):
+            liste.append((g.isoformat(), etiket(g, " - geçmiş tarih")))
+    if secili and secili not in [x[0] for x in liste]:
+        liste.insert(0, (secili, etiket(datetime.date.fromisoformat(secili),
+                                         " - kayıtlı tarih" if secili >= bugun.isoformat() else " - geçmiş tarih")))
+    return liste
+
+
+def saat_secenekleri(veri, tarih, bas="08:00", bit="17:30", adim=None, haric=None):
+    """Gün içindeki saatler; dolu saatlerin yanında kiminle olduğu yazar. Dönüş: [(saat, etiket)]"""
+    adim = adim or int(veri.ayar("ran_saat_adimi", "10") or 10)
+    dolu = {}
+    if tarih:
+        for r in randevular(veri, tarih, tarih):
+            if r["durum"] == "Planlandı" and r["id"] != haric and _dakika(r["saat"]) is not None:
+                b = _dakika(r["saat"])
+                for m in range(b, b + (r["sure"] or VARSAYILAN_SURE), 1):
+                    dolu.setdefault(m, kisi_metni(r))
+    liste = []
+    m, son = _dakika(bas), _dakika(bit)
+    while m <= son:
+        saat = "%02d:%02d" % (m // 60, m % 60)
+        liste.append((saat, "%s - dolu: %s" % (saat, dolu[m]) if m in dolu else saat))
+        m += adim
+    return liste
 
 
 def _dakika(saat):
