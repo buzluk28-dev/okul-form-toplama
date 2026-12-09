@@ -357,6 +357,13 @@ Kâğıtla uygulayanlar da sınıf çizelgelerini teslim aldıktan sonra İş Ta
 # Sürüm notları: en yeni en üstte. Program yeni bir sürümle ilk kez açıldığında, kullanıcının
 # önceki sürümünden sonraki bütün notlar gösterilir. GitHub'daki sürüm açıklaması da buradan üretilir.
 YENILIKLER = [
+    ("1.7.2", "09.12.2026", [
+        "Güncelleme sonrası program yeniden açılırken çıkan 'Failed to load Python DLL' hatası düzeltildi "
+        "(bu düzeltme bir sonraki güncellemeden itibaren geçerlidir).",
+        "Program açık kalsa da güncellemeler 4 saatte bir denetlenir. Pencere açıksa yeni sürüm hemen sorulur; program "
+        "bildirim alanında çalışıyorsa Windows bildirimi gelir, 'Şimdi güncelle'ye basınca güncelleme başlar. Aynı sürüm "
+        "için günde bir kez haber verilir.",
+    ]),
     ("1.7.1", "09.12.2026", [
         "Randevular: öğrenci seçerken önce sınıf seçilebilir (her sınıfın öğrenci sayısıyla); liste o sınıfın "
         "öğrencilerine iner, arama o sınıfın içinde yapılır. Öğrenci listesi penceresinde de sınıf seçimi var.",

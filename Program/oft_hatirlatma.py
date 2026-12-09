@@ -293,25 +293,26 @@ def bildirim_kaydi():
         return False
 
 
-def bildirim_xml(baslik, satirlar, hatirlatma=True):
+def bildirim_xml(baslik, satirlar, hatirlatma=True, eylemler=None, acilis="ac"):
+    """eylemler: [(düğme metni, komut)]; verilmezse hatırlatma düğmeleri (Gördüm, Hatırlatmaları aç)."""
     metin = "".join("<text>%s</text>" % escape(s) for s in [baslik] + list(satirlar)[:2])
     if len(satirlar) > 2:
         metin = "<text>%s</text><text>%s</text>" % (escape(baslik), escape("\n".join(satirlar)))
     senaryo = ' scenario="reminder"' if hatirlatma else ""
-    return ('<toast%s launch="%s:ac" activationType="protocol">'
+    eylemler = eylemler or [("Gördüm", "gordum"), ("Hatırlatmaları aç", "ac")]
+    dugmeler = "".join('<action content="%s" activationType="protocol" arguments="%s:%s"/>'
+                       % (escape(ad), PROTOKOL, komut) for ad, komut in eylemler)
+    return ('<toast%s launch="%s:%s" activationType="protocol">'
             '<visual><binding template="ToastGeneric">%s</binding></visual>'
-            '<actions>'
-            '<action content="Gördüm" activationType="protocol" arguments="%s:gordum"/>'
-            '<action content="Hatırlatmaları aç" activationType="protocol" arguments="%s:ac"/>'
-            '</actions><audio src="ms-winsoundevent:Notification.Reminder"/></toast>'
-            % (senaryo, PROTOKOL, metin, PROTOKOL, PROTOKOL))
+            '<actions>%s</actions><audio src="ms-winsoundevent:Notification.Reminder"/></toast>'
+            % (senaryo, PROTOKOL, acilis, metin, dugmeler))
 
 
-def windows_bildirimi(baslik, satirlar, hatirlatma=True, zaman_asimi=30):
+def windows_bildirimi(baslik, satirlar, hatirlatma=True, zaman_asimi=30, eylemler=None, acilis="ac"):
     """Windows bildirimi gösterir. Dönüş: (başarılı, açıklama). Bildirimler kapatılmışsa açıklamada yazar."""
     if not windows_mu():
         return False, "Windows dışında bildirim gösterilemez."
-    xml = bildirim_xml(baslik, satirlar, hatirlatma)
+    xml = bildirim_xml(baslik, satirlar, hatirlatma, eylemler, acilis)
     betik = (
         "$ErrorActionPreference='Stop';"
         "[Windows.UI.Notifications.ToastNotificationManager,Windows.UI.Notifications,ContentType=WindowsRuntime]>$null;"

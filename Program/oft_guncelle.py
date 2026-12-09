@@ -111,6 +111,14 @@ def degistir_ve_yeniden_baslat(yeni_dosya):
     satirlar = [
         "@echo off",
         "chcp 65001 >nul",
+        # Tek dosyalık exe'nin (PyInstaller) kendi ortam değişkenleri yeni exe'ye geçmesin; geçerse yeni exe
+        # eski sürecin silinmiş geçici klasöründen python DLL'ini arar ('Failed to load Python DLL' hatası).
+        "set PYINSTALLER_RESET_ENVIRONMENT=1",
+        "set _MEIPASS2=",
+        "set _PYI_APPLICATION_HOME_DIR=",
+        "set _PYI_ARCHIVE_FILE=",
+        "set _PYI_PARENT_PROCESS_LEVEL=",
+        "set _PYI_SPLASH_IPC=",
         "set SAYAC=0",
         ":bekle",
         "set /a SAYAC+=1",
@@ -148,7 +156,14 @@ def degistir_ve_yeniden_baslat(yeni_dosya):
         f.write("\r\n".join(satirlar) + "\r\n")
     akis = 0x08000000 if sys.platform.startswith("win") else 0  # CREATE_NO_WINDOW
     subprocess.Popen(["cmd", "/c", betik], creationflags=akis, close_fds=True,
-                     cwd=os.path.dirname(eski))
+                     cwd=os.path.dirname(eski), env=temiz_ortam())
+
+
+def temiz_ortam():
+    """Yeni başlatılacak exe için ortam: PyInstaller'ın bu sürece ait değişkenleri çıkarılır."""
+    ortam = {k: v for k, v in os.environ.items() if not k.upper().startswith(("_MEI", "_PYI"))}
+    ortam["PYINSTALLER_RESET_ENVIRONMENT"] = "1"
+    return ortam
 
 
 def eski_kopyayi_temizle():

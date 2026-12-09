@@ -6325,12 +6325,22 @@ class AnaPencere(wx.Frame):
                      % C.indirme_hatasi_aciklamasi(hata_))
             return
         self.veri.ayar_yaz("son_guncelleme_denetimi", datetime.date.today().isoformat())
+        self.veri.ayar_yaz("son_guncelleme_saati", datetime.datetime.now().isoformat(timespec="seconds"))
         self.durum("")
         if not GN.yeni_mi(bilgi):
             if not sessiz:
                 mesaj(self, "Programınız güncel (sürüm %s).%s" % (
                     C.SURUM, "\n\nRİBA bağlantıları gibi bilgiler de güncellendi." if veri_degisen else ""))
             return
+        if sessiz:
+            # Aynı sürüm için günde bir kez haber verilir; pencere kapalıysa (bildirim alanında) Windows bildirimi
+            bugun_isareti = "%s|%s" % (bilgi["surum"], datetime.date.today().isoformat())
+            if self.veri.ayar("son_guncelleme_haberi") == bugun_isareti:
+                return
+            self.veri.ayar_yaz("son_guncelleme_haberi", bugun_isareti)
+            if not self.IsShown() or self.IsIconized():
+                self._guncelleme_bildirimi(bilgi)
+                return
         notlar = bilgi.get("notlar") or "(açıklama yok)"
         metin = ("Programın yeni bir sürümü var.\n\nKullandığınız sürüm: %s\nYeni sürüm: %s\n\nYenilikler:\n%s\n\n"
                  "Güncelleme sırasında program önce yedek alır, kapanır ve yeni sürümle yeniden açılır. "
@@ -6343,6 +6353,28 @@ class AnaPencere(wx.Frame):
         modal(MetinDialog(self, "Yeni sürüm var", metin))
         if evet_mi(self, "Program şimdi güncellensin mi?", "Güncelleme"):
             self.guncelle(bilgi)
+
+    def _guncelleme_bildirimi(self, bilgi):
+        """Pencere kapalıyken yeni sürümü Windows bildirimiyle haber verir."""
+        baslik = "%s: yeni sürüm var (%s)" % (C.PROGRAM_ADI, bilgi["surum"])
+        satirlar = ["Kullandığınız sürüm %s. Güncellemek için 'Şimdi güncelle'ye basın." % C.SURUM]
+
+        def is_():
+            ok, neden = H.windows_bildirimi(baslik, satirlar, hatirlatma=False,
+                                            eylemler=[("Şimdi güncelle", "guncelle"), ("Programı aç", "pencere")],
+                                            acilis="guncelle")
+            if not ok:
+                C.log_yaz("Güncelleme bildirimi gösterilemedi: %s" % neden, "UYARI")
+                wx.CallAfter(self._guncelleme_balonu, baslik, satirlar)
+        threading.Thread(target=is_, daemon=True).start()
+
+    def _guncelleme_balonu(self, baslik, satirlar):
+        tepsi = getattr(self, "tepsi", None)
+        if tepsi:
+            try:
+                tepsi.ShowBalloon(baslik, " ".join(satirlar))
+            except Exception:
+                pass
 
     def guncelle(self, bilgi):
         ilerleme = wx.ProgressDialog("Güncelleme", "Yeni sürüm indiriliyor, lütfen bekleyin...", parent=self,
@@ -6384,6 +6416,8 @@ class AnaPencere(wx.Frame):
             C.log_yaz("Sürüm %s'e güncelleniyor." % bilgi["surum"])
             mesaj(self, "Yeni sürüm indirildi. Program şimdi yedek alıp kapanacak ve birkaç saniye içinde yeni "
                         "sürümle yeniden açılacak.", "Güncelleme")
+            self._tasima_soruldu = True  # güncelleme kapanışında taşıma sorusu sorulmaz
+            self._cikis = True
             self.kapat(None)
         threading.Thread(target=is_, daemon=True).start()
         nabiz()
@@ -6402,6 +6436,13 @@ class AnaPencere(wx.Frame):
     def saatlik(self, e):
         if self.yedekleyici.gun_yedegi_gerekli_mi():
             self.otomatik_yedek("günlük")
+        # Program günlerce açık kalsa da güncellemeler 4 saatte bir denetlenir
+        try:
+            son = datetime.datetime.fromisoformat(self.veri.ayar("son_guncelleme_saati") or "2000-01-01T00:00:00")
+        except ValueError:
+            son = datetime.datetime(2000, 1, 1)
+        if datetime.datetime.now() - son >= datetime.timedelta(hours=4):
+            self.guncelleme_denetle(sessiz=True)
         try:
             # Program günlerce açık kalırsa takvimdeki takipler güncel kalsın (yeni eğitim yılının toplantıları vb.)
             OZ.takvimi_esitle(self.veri)
@@ -6589,6 +6630,9 @@ class AnaPencere(wx.Frame):
                 self.hatirlatmalari_goster() if H.bekleyenler(self.veri)[0] else self.goster()
             elif k == "pencere":
                 self.goster()
+            elif k == "guncelle":
+                self.goster()
+                wx.CallLater(500, lambda: self.guncelleme_denetle(sessiz=False))
 
     def ogrenciye_git(self, takvim_id):
         """Takvimdeki form hatırlatmasından Özel Eğitim sayfasında ilgili öğrenciye gider."""
@@ -6756,8 +6800,8 @@ def main():
     if tekil.IsAnotherRunning():
         # Açık olan programa ilet: pencereyi öne getir ya da bildirimdeki düğmenin isteğini yap
         if komut != "arkaplan":
-            istek_yaz({"ac": "ac", "gordum": "gordum"}.get(komut, "pencere") if "--protokol" in sys.argv
-                      else "pencere")
+            istek_yaz({"ac": "ac", "gordum": "gordum", "guncelle": "guncelle"}.get(komut, "pencere")
+                      if "--protokol" in sys.argv else "pencere")
         return
     tasima = ""
     onceki = C.onceki_konum_bilgisi(C.YOLLAR)
@@ -6792,6 +6836,8 @@ def main():
         istek_yaz("gordum")  # program kapalıyken bildirimdeki 'Gördüm'e basıldı; arka planda başlar
     elif komut == "ac" and "--protokol" in sys.argv:
         istek_yaz("ac")
+    elif komut == "guncelle":
+        istek_yaz("guncelle")  # program kapalıyken bildirimdeki 'Şimdi güncelle'ye basıldı
     if komut not in ("arkaplan", "gordum"):
         pencere.Show()
     app.MainLoop()
