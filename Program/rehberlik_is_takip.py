@@ -5131,12 +5131,12 @@ class GecmisSayfasi(wx.Panel):
         self.veri = ana.veri
         s = wx.BoxSizer(wx.VERTICAL)
         ust = wx.BoxSizer(wx.HORIZONTAL)
-        self.f_ogr = self._secim(ust, "Öğretmen:", ["Tümü"])
-        self.f_tur = self._secim(ust, "Mesaj türü:", ["Tümü", "Hatırlatma", "Form gönderimi", "Duyuru"])
+        self.f_ogr = self._secim(ust, "Alıcı:", ["Tümü"])
+        self.f_tur = self._secim(ust, "Mesaj türü:", ["Tümü"])
         self.f_sonuc = self._secim(ust, "Sonuç:", ["Tümü", "Başarılı olanlar", "Sorunlu olanlar"])
         dugme(self, ust, "Raporu Excel'de aç", self.rapor)
         s.Add(ust, 0, wx.ALL, 4)
-        self.liste = liste_olustur(self, [("Tarih", 170), ("Öğretmen", 150), ("Şube", 60), ("Form", 180),
+        self.liste = liste_olustur(self, [("Tarih", 170), ("Alıcı", 150), ("Şube / görev", 90), ("Form", 180),
                                           ("Tür", 100), ("Sonuç", 190), ("Açıklama", 250)], tekli=True)
         self.liste.Bind(wx.EVT_LIST_ITEM_SELECTED, self.secildi)
         s.Add(self.liste, 1, wx.EXPAND | wx.ALL, 6)
@@ -5161,6 +5161,10 @@ class GecmisSayfasi(wx.Panel):
             adlar = sorted({g["ogretmen"] for g in tum if g["ogretmen"]})
             self.f_ogr.Set(["Tümü"] + adlar)
             self.f_ogr.SetStringSelection(eski if eski in adlar else "Tümü")
+            eski_tur = self.f_tur.GetStringSelection()
+            turler = sorted({g["tur"] for g in tum if g["tur"]} | {"Hatırlatma", "Form gönderimi", "Duyuru"})
+            self.f_tur.Set(["Tümü"] + turler)
+            self.f_tur.SetStringSelection(eski_tur if eski_tur in turler else "Tümü")
         o = self.f_ogr.GetStringSelection()
         tur = self.f_tur.GetStringSelection()
         sn = self.f_sonuc.GetSelection()

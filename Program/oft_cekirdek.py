@@ -26,7 +26,7 @@ import urllib.parse
 # ================================================================
 # KLASÖRLER
 # ================================================================
-SURUM = "1.7.2"
+SURUM = "1.7.3"
 PROGRAM_ADI = "Rehberlik İş Takip"
 ESKI_PROGRAM_ADI = "Okul Form Toplama"  # 1.4.0 öncesi ad
 
@@ -2583,7 +2583,7 @@ def whatsapp_dosya_gonder(dosyalar, nokta):
         return False
 
 
-RAPOR_SUTUNLARI = ["Tarih", "Öğretmen", "Telefon", "Şube", "Form", "Mesaj türü", "Mesaj metni", "Dosya",
+RAPOR_SUTUNLARI = ["Tarih", "Alıcı", "Telefon", "Şube / görev", "Form", "Mesaj türü", "Mesaj metni", "Dosya",
                    "Mesaj durumu", "Dosya durumu", "Sonuç", "Açıklama"]
 SONUC_ACIKLAMALARI = {
     "BAŞARILI": "Gönderildi ve doğrulandı",
@@ -2664,7 +2664,7 @@ def excel_rapor_yaz(veri, hedef=None):
                    SONUC_ACIKLAMALARI.get(k["sonuc"], k["sonuc"]), k["aciklama"]])
         if k["sonuc"] in renk:
             ws.cell(ws.max_row, 11).fill = PatternFill("solid", fgColor=renk[k["sonuc"]])
-    for col, w in zip("ABCDEFGHIJKL", (24, 24, 16, 9, 30, 13, 60, 24, 26, 30, 34, 40)):
+    for col, w in zip("ABCDEFGHIJKL", (24, 24, 16, 16, 30, 13, 60, 24, 26, 30, 34, 40)):
         ws.column_dimensions[col].width = w
     ws.auto_filter.ref = ws.dimensions
     ws.freeze_panes = "A2"

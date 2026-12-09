@@ -212,9 +212,9 @@ Gönderim sırasında:
     ("12. Gönderim raporu", """\
 Her gönderimin sonucu kaydedilir. Gönderim bitince kaç mesajın gittiği ve kimlere gidemediği bir özet penceresinde gösterilir.
 
-Gönderim Geçmişi sayfasında bütün gönderimleri öğretmene, mesaj türüne ve sonuca göre süzebilir, bir satırı seçerek gönderilen mesajın tam metnini görebilirsiniz.
+Gönderim Geçmişi sayfasında bütün gönderimleri alıcıya (öğretmen, veli, öğrenci), mesaj türüne ve sonuca göre süzebilir, bir satırı seçerek gönderilen mesajın tam metnini görebilirsiniz.
 
-"Raporu Excel'de aç" düğmesi bütün gönderimleri içeren Excel raporunu açar. Raporda tarih ve saat, öğretmen, telefon, şube, form, mesaj türü, mesaj metni, dosya, durum, sonuç ve açıklama sütunları bulunur. Eski kayıtlar silinmez.
+"Raporu Excel'de aç" düğmesi bütün gönderimleri içeren Excel raporunu açar. Raporda tarih ve saat, alıcı (öğretmen, veli ya da öğrenci), telefon, şube ya da görev (ör. Veli, Sınıf öğretmeni), form, mesaj türü, mesaj metni, dosya, durum, sonuç ve açıklama sütunları bulunur. Eski kayıtlar silinmez.
 
 Sonuç türleri:
 - Gönderildi ve doğrulandı
@@ -357,6 +357,11 @@ Kâğıtla uygulayanlar da sınıf çizelgelerini teslim aldıktan sonra İş Ta
 # Sürüm notları: en yeni en üstte. Program yeni bir sürümle ilk kez açıldığında, kullanıcının
 # önceki sürümünden sonraki bütün notlar gösterilir. GitHub'daki sürüm açıklaması da buradan üretilir.
 YENILIKLER = [
+    ("1.7.3", "09.12.2026", [
+        "Gönderim raporunda ve Gönderim Geçmişi'nde 'Öğretmen' sütununun adı 'Alıcı', 'Şube' sütununun adı 'Şube / görev' "
+        "oldu; randevu mesajları veli ve öğrencilere de gittiği için. Gönderim Geçmişi'ndeki 'Mesaj türü' süzgecinde "
+        "randevu, toplantı daveti gibi bütün mesaj türleri görünür.",
+    ]),
     ("1.7.2", "09.12.2026", [
         "Güncelleme sonrası program yeniden açılırken çıkan 'Failed to load Python DLL' hatası düzeltildi "
         "(bu düzeltme bir sonraki güncellemeden itibaren geçerlidir).",
