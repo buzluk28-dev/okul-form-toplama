@@ -59,31 +59,56 @@ jobs:
         if: steps.surum.outputs.var == '0'
         run: python araclar/surum_bilgisi.py Program/oft_cekirdek.py Program/surum_bilgisi.txt
 
-      - name: Exe oluştur
+      - name: Exe oluştur (kurulumlu sürüm için klasörlü, ayrıca tek dosya)
         if: steps.surum.outputs.var == '0'
         working-directory: Program
-        run: >
-          python -m PyInstaller --noconfirm --clean --onefile --windowed --noupx --name RehberlikIsTakip
-          --version-file surum_bilgisi.txt
-          --hidden-import oft_cekirdek --hidden-import oft_katalog --hidden-import oft_kilavuz
-          --hidden-import oft_riba --hidden-import oft_riba_maddeler --hidden-import oft_guncelle
-          --hidden-import oft_plan --hidden-import oft_hatirlatma --hidden-import oft_yayimla
-          --hidden-import oft_ozel --hidden-import oft_toplanti --hidden-import oft_plan_denetim --hidden-import oft_randevu --hidden-import oft_ziyaret --hidden-import xlrd
-          --add-data "Ornekler;Ornekler"
-          --hidden-import win32gui --hidden-import win32con --hidden-import win32process --hidden-import pywintypes
-          --hidden-import win32com.client --hidden-import pythoncom
-          --hidden-import pyzipper --hidden-import truststore --hidden-import pdfplumber
-          --collect-submodules reportlab --collect-data pdfminer
-          --exclude-module matplotlib --exclude-module PyQt6 --exclude-module PyQt5 --exclude-module scipy
-          --exclude-module pandas --exclude-module tkinter --exclude-module IPython
-          rehberlik_is_takip.py
+        shell: pwsh
+        run: |
+          $ortak = @(
+            '--noconfirm', '--clean', '--windowed', '--noupx', '--name', 'RehberlikIsTakip',
+            '--version-file', 'surum_bilgisi.txt',
+            '--hidden-import', 'oft_cekirdek', '--hidden-import', 'oft_katalog', '--hidden-import', 'oft_kilavuz',
+            '--hidden-import', 'oft_riba', '--hidden-import', 'oft_riba_maddeler', '--hidden-import', 'oft_guncelle',
+            '--hidden-import', 'oft_plan', '--hidden-import', 'oft_hatirlatma', '--hidden-import', 'oft_yayimla',
+            '--hidden-import', 'oft_ozel', '--hidden-import', 'oft_toplanti', '--hidden-import', 'oft_plan_denetim',
+            '--hidden-import', 'oft_randevu', '--hidden-import', 'oft_ziyaret', '--hidden-import', 'xlrd',
+            '--add-data', 'Ornekler;Ornekler',
+            '--hidden-import', 'win32gui', '--hidden-import', 'win32con', '--hidden-import', 'win32process',
+            '--hidden-import', 'pywintypes', '--hidden-import', 'win32com.client', '--hidden-import', 'pythoncom',
+            '--hidden-import', 'pyzipper', '--hidden-import', 'truststore', '--hidden-import', 'pdfplumber',
+            '--collect-submodules', 'reportlab', '--collect-data', 'pdfminer',
+            '--exclude-module', 'matplotlib', '--exclude-module', 'PyQt6', '--exclude-module', 'PyQt5',
+            '--exclude-module', 'scipy', '--exclude-module', 'pandas', '--exclude-module', 'tkinter',
+            '--exclude-module', 'IPython'
+          )
+          # 1) Klasörlü sürüm (kurulum dosyasına girer)
+          python -m PyInstaller @ortak --onedir --distpath dist rehberlik_is_takip.py
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          # 2) Tek dosyalık sürüm (eski sürümleri kullananların güncellemesi için)
+          python -m PyInstaller @ortak --onefile --distpath dist_tek --workpath build_tek rehberlik_is_takip.py
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          Copy-Item dist_tek\RehberlikIsTakip.exe dist\RehberlikIsTakip.exe
 
-      - name: Doğrulama dosyası (SHA-256)
+      - name: Kurulum dosyası (Inno Setup)
         if: steps.surum.outputs.var == '0'
         shell: pwsh
         run: |
-          $h = (Get-FileHash Program/dist/RehberlikIsTakip.exe -Algorithm SHA256).Hash.ToLower()
-          Set-Content -Path Program/dist/RehberlikIsTakip.exe.sha256 -Value "$h  RehberlikIsTakip.exe" -Encoding ascii -NoNewline
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) {
+            choco install innosetup -y --no-progress
+            $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          }
+          & $iscc "/DSurum=${{ steps.surum.outputs.surum }}" araclar\kurulum.iss
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+
+      - name: Doğrulama dosyaları (SHA-256)
+        if: steps.surum.outputs.var == '0'
+        shell: pwsh
+        run: |
+          foreach ($ad in 'RehberlikIsTakip.exe', 'RehberlikIsTakip_Kurulum.exe') {
+            $h = (Get-FileHash "Program/dist/$ad" -Algorithm SHA256).Hash.ToLower()
+            Set-Content -Path "Program/dist/$ad.sha256" -Value "$h  $ad" -Encoding ascii -NoNewline
+          }
           Get-Item Program/dist/*
 
       - name: Sürüm notu
@@ -100,5 +125,7 @@ jobs:
           body_path: SURUM_NOTU.md
           make_latest: true
           files: |
+            Program/dist/RehberlikIsTakip_Kurulum.exe
+            Program/dist/RehberlikIsTakip_Kurulum.exe.sha256
             Program/dist/RehberlikIsTakip.exe
             Program/dist/RehberlikIsTakip.exe.sha256

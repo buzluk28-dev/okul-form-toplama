@@ -26,7 +26,7 @@ import urllib.parse
 # ================================================================
 # KLASÖRLER
 # ================================================================
-SURUM = "1.7.4"
+SURUM = "1.8.0"
 PROGRAM_ADI = "Rehberlik İş Takip"
 ESKI_PROGRAM_ADI = "Okul Form Toplama"  # 1.4.0 öncesi ad
 
@@ -66,12 +66,25 @@ def _yazilabilir_mi(klasor):
 
 
 KLASOR_ADI = "Rehberlik İş Takip"
+KURULUM_ISARETI = "kurulum.ini"  # kurulum programı exe'nin yanına koyar
+VERI_KLASORLERI = ("Veriler", "Yedekler", "Çıktılar", "Gönderim Raporları")
+
+
+def kurulu_mu():
+    """Program kurulum dosyasıyla bilgisayara kurulmuş mu (tek exe olarak değil)?"""
+    return bool(getattr(sys, "frozen", False)) and os.path.exists(os.path.join(uygulama_dizini(), KURULUM_ISARETI))
+
+
+def kurulu_veri_koku():
+    return os.path.join(belgeler_klasoru(), KLASOR_ADI)
 
 
 def varsayilan_kok():
     """Programın kendi klasörü: Veriler, Çıktılar, Gönderim Raporları ve Yedekler doğrudan exe'nin bulunduğu klasörde
     oluşur; ayrıca yeni bir klasör açılmaz. py dosyası 'Program' klasöründen çalıştırılırsa bir üst klasör
     (exe'nin konduğu klasör) kullanılır. Klasöre yazılamıyorsa (ör. Program Files) Belgeler\\Rehberlik İş Takip."""
+    if kurulu_mu():
+        return kurulu_veri_koku()  # kurulu sürümde bilgiler Belgeler\\Rehberlik İş Takip klasöründe
     kok = uygulama_dizini()
     if not getattr(sys, "frozen", False) and os.path.basename(kok).lower() == "program":
         kok = os.path.dirname(kok)
@@ -116,8 +129,21 @@ def onceki_konum_bilgisi(yollar):
 
 
 def klasoru_tasi(eski_kok, yollar):
-    """Önceki klasördeki bütün dosyaları yeni klasöre kopyalar (eski klasör silinmez, adı değiştirilir)."""
+    """Önceki klasördeki bütün dosyaları yeni klasöre kopyalar (eski klasör silinmez, adı değiştirilir).
+    Kurulu sürüme geçerken yalnızca bilgi klasörleri (Veriler, Yedekler, Çıktılar, Gönderim Raporları) kopyalanır;
+    eski klasördeki exe ve başka dosyalara dokunulmaz, yalnızca eski Veriler klasörünün adı değiştirilir."""
     os.makedirs(yollar.kok, exist_ok=True)
+    if kurulu_mu():
+        for ad in VERI_KLASORLERI:
+            k = os.path.join(eski_kok, ad)
+            if os.path.isdir(k):
+                shutil.copytree(k, os.path.join(yollar.kok, ad), dirs_exist_ok=True)
+        try:
+            os.rename(os.path.join(eski_kok, "Veriler"),
+                      os.path.join(eski_kok, "Veriler (kurulu sürüme taşındı)"))
+        except OSError:
+            pass
+        return
     for ad in os.listdir(eski_kok):
         k = os.path.join(eski_kok, ad)
         h = os.path.join(yollar.kok, ad)

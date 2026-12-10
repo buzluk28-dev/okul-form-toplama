@@ -19,6 +19,12 @@ Bilgileriniz yalnızca bu bilgisayarda (ve seçtiğiniz yedek yerinde) saklanır
 Program Mustafa Buzluk (rehber öğretmen) tarafından kişisel olarak geliştirilmektedir ve test aşamasındadır. Görüş, öneri ve sorunları Yardım > "Hata ya da eksik bildir" ile iletebilirsiniz.
 """),
     ("2. İlk kurulum (bir kez yapılır)", """\
+PROGRAMI BİLGİSAYARA KURMAK
+Programın sürümler sayfasından (https://github.com/buzluk28-dev/okul-form-toplama/releases) "RehberlikIsTakip_Kurulum.exe" dosyasını indirip çalıştırın. Kurulum yönetici izni istemez; "İleri" ve "Kur" düğmeleriyle biter. Program masaüstüne ve Başlat menüsüne kısayol koyar. Bilgileriniz Belgeler\\Rehberlik İş Takip klasöründe tutulur; programı kaldırsanız bile bu klasör silinmez.
+Kurulum istemeyenler için tek dosyalık "RehberlikIsTakip.exe" de vardır; o sürümde bilgiler exe'nin bulunduğu klasörde tutulur. Tek dosyalık sürümü kullanıyorsanız Yardım menüsündeki "Kurulumlu sürüme geç" ile kurulumlu sürüme geçebilirsiniz; bilgileriniz taşınır.
+Kurulum dosyası indirilirken ya da açılırken Windows "bilgisayarınızı korudu" derse "Ek bilgi" ve "Yine de çalıştır"ı seçin. Program kişisel olarak geliştirildiği için henüz dijital imzası yoktur.
+
+PROGRAMIN İLK AYARLARI
 1) Okul Bilgileri sayfasında okulun adını, ilçeyi, adınızı, toplam öğrenci ve öğretmen sayısını yazıp "Okul bilgilerini kaydet" düğmesine basın.
 
 2) Öğretmenleri ekleyin. İki yol vardır:
@@ -289,24 +295,27 @@ Aynı gün iki bilgisayarda da değişiklik yapmamaya dikkat edin: dosyayı yük
 """),
     ("16. Sık sorulan sorular", """\
 Dosyalarım nerede?
-  Hepsi programın (RehberlikIsTakip.exe) bulunduğu klasörde. Programı kendi klasörüne koyup oradan açmanız önerilir:
+  Kurulumlu sürümde Belgeler\\Rehberlik İş Takip klasöründe; tek dosyalık sürümde programın (RehberlikIsTakip.exe) bulunduğu klasörde:
   - Çıktılar: RAM'e gönderilecek dosyalar, yazdırılan şube formları, Excel şablonları
   - Gönderim Raporları: kime, ne zaman, hangi mesajın gönderildiğini gösteren Excel raporu
   - Veriler: programın bilgileri, form kütüphanesi ve öğretmenlerden gelen dosyalar
   - Yedekler: otomatik yedekler
   Yardım menüsündeki "Programın klasörünü aç" bu klasörü açar.
 
-Exe dosyasını başka bir yere taşıdım.
+Exe dosyasını başka bir yere taşıdım (tek dosyalık sürüm).
   Program açılışta bilgilerinizin eski klasörde olduğunu fark eder ve sorar: bilgileri yeni yere taşıyabilir, eski klasörle devam edebilir ya da boş başlayabilirsiniz.
 
 Program açılmıyor ya da hata veriyor.
-  Programın klasöründeki "Veriler\\log.txt" dosyası hatanın ayrıntısını içerir. Yardım menüsünden "Hata kayıtlarını aç" ile açabilirsiniz.
+  Bilgilerin tutulduğu klasördeki "Veriler\\log.txt" dosyası hatanın ayrıntısını içerir. Yardım menüsünden "Hata kayıtlarını aç" ile açabilirsiniz.
 
 WhatsApp mesajı gitmedi.
   WhatsApp masaüstü uygulamasının açık ve oturumunun açık olduğunu, öğretmenin numarasının doğru yazıldığını kontrol edin. Gönderim Geçmişi'nde açıklama sütunu nedeni gösterir.
 
 Yazdır düğmesi yazıcıya göndermedi.
   Bazı bilgisayarlarda dosyalar doğrudan yazıcıya gönderilemez. Bu durumda dosya açılır; açılan pencerede yazdırma komutunu kullanın.
+
+Programı nasıl kaldırırım?
+  Windows Ayarları > Uygulamalar listesinden "Rehberlik İş Takip"i kaldırın. Belgeler\\Rehberlik İş Takip klasöründeki bilgileriniz ve yedekleriniz silinmez.
 
 Bilgisayarım değişti.
   Eski bilgisayarda "Başka bilgisayara taşı" ile dosya oluşturun ya da ikinci yedek yerindeki son yedeği kullanın. Yeni bilgisayarda programı açıp "Yedekten geri yükle" ile bu dosyayı seçin.
@@ -357,6 +366,15 @@ Kâğıtla uygulayanlar da sınıf çizelgelerini teslim aldıktan sonra İş Ta
 # Sürüm notları: en yeni en üstte. Program yeni bir sürümle ilk kez açıldığında, kullanıcının
 # önceki sürümünden sonraki bütün notlar gösterilir. GitHub'daki sürüm açıklaması da buradan üretilir.
 YENILIKLER = [
+    ("1.8.0", "10.12.2026", [
+        "Programın kurulumlu sürümü: RehberlikIsTakip_Kurulum.exe programı bilgisayara kurar, masaüstüne ve Başlat "
+        "menüsüne kısayol koyar. Yönetici izni gerekmez. Kurulumlu sürümün virüs programlarınca yanlışlıkla 'zararlı' "
+        "sanılması tek dosyalık exe'ye göre çok daha azdır.",
+        "Kurulumlu sürümde bilgiler Belgeler\\Rehberlik İş Takip klasöründe tutulur; program kaldırılsa da silinmez. "
+        "Güncellemeler yine program içinden gelir.",
+        "Tek dosyalık exe'yi kullananlar Yardım > 'Kurulumlu sürüme geç' ile geçebilir; bilgiler kendiliğinden taşınır. "
+        "Tek dosyalık sürüm de yayımlanmaya devam eder.",
+    ]),
     ("1.7.4", "10.12.2026", [
         "Bazı bilgisayarlarda virüs programının exe dosyasını yanlışlıkla 'zararlı' sayması için önlem: program artık "
         "kendine özgü bir başlatıcıyla derleniyor ve dosya özelliklerinde ürün adı, sürüm ve geliştirici bilgisi bulunuyor.",

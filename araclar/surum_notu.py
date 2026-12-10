@@ -13,6 +13,12 @@ for s, tarih, maddeler in YENILIKLER:
         break
 else:
     metin = "- Sürüm %s" % surum
+indirme = (
+    "\n\n**Hangi dosyayı indirmeliyim?**\n"
+    "- **RehberlikIsTakip_Kurulum.exe** (önerilen): Programı bilgisayara kurar; masaüstüne ve Başlat menüsüne "
+    "kısayol koyar. Yönetici izni gerekmez. Bilgiler Belgeler\\Rehberlik İş Takip klasöründe tutulur.\n"
+    "- **RehberlikIsTakip.exe**: Kurulum gerektirmeyen tek dosyalık sürüm. Bilgiler exe'nin bulunduğu klasörde tutulur.\n"
+    "\nProgramı zaten kullanıyorsanız yeni sürümü program içinden (Yardım > Güncellemeleri denetle) alabilirsiniz.")
 with open(sys.argv[2], "w", encoding="utf-8") as f:
-    f.write(metin + "\n")
+    f.write(metin + indirme + "\n")
 

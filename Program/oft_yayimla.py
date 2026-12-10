@@ -193,7 +193,7 @@ def exe_hazir_olunca_degistir(surum, bekleme=1200, aralik=30, durum=None):
         raise YayimlaHatasi("GitHub %d dakika içinde yeni exe'yi yayımlamadı. Actions sayfasından durumu "
                             "kontrol edin; exe daha sonra programın kendi güncellemesiyle de gelir." % (bekleme // 60))
     hedef = yerel_exe_yolu()
-    yeni = GN.indir_ve_denetle(bilgi, hedef + ".yeni")
+    yeni = GN.indir_ve_denetle(bilgi, hedef + ".yeni", kurulum=False)
     try:
         if os.path.exists(hedef):
             os.replace(hedef, hedef + ".eski")

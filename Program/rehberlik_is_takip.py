@@ -5201,7 +5201,7 @@ TASIMA_ACIKLAMASI = (
     "dosyasıyla elden taşınır:\n"
     "1. Okuldan çıkarken 'Taşıma dosyası oluştur'a basın ve dosyayı flash belleğe ya da kendi e-postanıza kaydedin. "
     "Dosya şifrelidir; kaybolsa da şifre olmadan açılmaz.\n"
-    "2. Evdeki bilgisayara programı (aynı exe'yi) kurun, 'Taşıma dosyasını yükle' ile dosyayı seçip şifreyi yazın. "
+    "2. Evdeki bilgisayara programı kurun, 'Taşıma dosyasını yükle' ile dosyayı seçip şifreyi yazın. "
     "Okuldaki bütün bilgileriniz gelir.\n"
     "3. Evde çalıştıktan sonra yine 'Taşıma dosyası oluştur', okulda 'Taşıma dosyasını yükle'. Böylece iki bilgisayar "
     "hep aynı bilgilerle çalışır.\n"
@@ -6007,6 +6007,9 @@ class AnaPencere(wx.Frame):
         hb = yardim.Append(wx.ID_ANY, "&Hata ya da eksik bildir (program yöneticisine)...")
         gd = yardim.Append(wx.ID_ANY, "&Güncellemeleri denetle")
         yn = yardim.Append(wx.ID_ANY, "&Yenilikler (sürüm notları)")
+        if GN.exe_mi() and not C.kurulu_mu():
+            kg = yardim.Append(wx.ID_ANY, "Kurulumlu sürüme &geç...")
+            self.Bind(wx.EVT_MENU, lambda e: self.kuruluma_gec(), kg)
         ya = None
         if YA.kullanilabilir_mi():
             yardim.AppendSeparator()
@@ -6502,6 +6505,78 @@ class AnaPencere(wx.Frame):
         bekleyen = H.bekleyenler(self.veri)[0]
         if bekleyen and self.IsShown():
             wx.CallLater(1500, self.hatirlatmalari_goster)
+        elif GN.exe_mi() and not C.kurulu_mu() and self.veri.ayar("kurulum_onerisi") != "1" and self.IsShown():
+            wx.CallLater(2500, self.kurulum_onerisi)
+
+    KURULUM_ACIKLAMASI = (
+        "Programın kurulumlu sürümü var. Kurulumlu sürüm bilgisayara diğer programlar gibi kurulur, masaüstüne ve "
+        "Başlat menüsüne kısayol koyar. Tek exe dosyasına göre virüs programlarınca 'zararlı' sanılması çok daha "
+        "azdır.\n\nGeçiş şöyle olur:\n"
+        "1. Program kurulum dosyasını indirir, yedek alır ve kapanır.\n"
+        "2. Kurulum penceresi açılır; 'İleri' ve 'Kur' düğmeleriyle kurulum tamamlanır (yönetici izni gerekmez).\n"
+        "3. Kurulan program açılınca bilgilerinizi bu klasörden Belgeler\\Rehberlik İş Takip klasörüne taşımayı "
+        "önerir; 'Bilgileri bu klasöre taşı' seçilir.\n\n"
+        "Bu klasördeki exe dosyası silinmez; geçiş bitince isterseniz kendiniz silebilirsiniz.")
+
+    def kurulum_onerisi(self):
+        """Tek exe kullananlara kurulumlu sürümü bir kez önerir."""
+        if self.veri.ayar("kurulum_onerisi") == "1":
+            return
+        self.veri.ayar_yaz("kurulum_onerisi", "1")
+        if evet_mi(self, self.KURULUM_ACIKLAMASI + "\n\nŞimdi kurulumlu sürüme geçilsin mi? (Daha sonra Yardım "
+                         "menüsündeki 'Kurulumlu sürüme geç' ile de geçebilirsiniz.)", "Kurulumlu sürüm"):
+            self.kuruluma_gec(soru=False)
+
+    def kuruluma_gec(self, soru=True):
+        """Tek exe'den kurulumlu sürüme geçiş: kurulum dosyasını indirir, program kapanınca kurulumu açar."""
+        if soru and not evet_mi(self, self.KURULUM_ACIKLAMASI + "\n\nKurulumlu sürüme geçilsin mi?",
+                                "Kurulumlu sürüme geç"):
+            return
+        ilerleme = wx.ProgressDialog("Kurulumlu sürüm", "Kurulum dosyası indiriliyor, lütfen bekleyin...",
+                                     parent=self, style=wx.PD_APP_MODAL | wx.PD_AUTO_HIDE)
+        sonuc = {}
+
+        def is_():
+            try:
+                bilgi = GN.son_surum()
+                sonuc["yol"] = GN.indir_ve_denetle(bilgi, kurulum=True)
+            except Exception as e:
+                sonuc["hata"] = e
+            wx.CallAfter(bitti)
+
+        def nabiz():
+            if "yol" not in sonuc and "hata" not in sonuc:
+                try:
+                    ilerleme.Pulse()
+                except RuntimeError:
+                    return
+                wx.CallLater(300, nabiz)
+
+        def bitti():
+            try:
+                ilerleme.Destroy()
+            except RuntimeError:
+                pass
+            if "hata" in sonuc:
+                C.log_yaz("Kurulum dosyası indirilemedi: %s" % sonuc["hata"], "HATA")
+                hata(self, "Kurulum dosyası indirilemedi: %s\n\nDaha sonra Yardım menüsünden yeniden "
+                           "deneyebilirsiniz." % C.indirme_hatasi_aciklamasi(sonuc["hata"]))
+                return
+            try:
+                GN.kuruluma_gec(sonuc["yol"])
+            except Exception as e:
+                C.log_yaz("Kuruluma geçiş başlatılamadı: %s" % e, "HATA")
+                hata(self, "Kurulum başlatılamadı: %s" % e)
+                return
+            C.log_yaz("Kurulumlu sürüme geçiliyor.")
+            mesaj(self, "Kurulum dosyası indirildi. Program şimdi yedek alıp kapanacak ve kurulum penceresi açılacak.",
+                  "Kurulumlu sürüm")
+            self._tasima_soruldu = True
+            self._cikis = True
+            self.kapat(None)
+
+        threading.Thread(target=is_, daemon=True).start()
+        wx.CallLater(300, nabiz)
 
     def cikis(self):
         """Programı tamamen kapatır (hatırlatmalar durur)."""
@@ -6810,8 +6885,15 @@ def main():
     tasima = ""
     onceki = C.onceki_konum_bilgisi(C.YOLLAR)
     if onceki:
-        d = wx.MessageDialog(None, "Program daha önce başka bir klasörde kullanılmış ve bilgileriniz orada duruyor:\n%s\n\n"
-                                   "Program şimdi şu klasörde çalışıyor:\n%s\n\nNe yapılsın?" % (onceki, C.YOLLAR.kok),
+        if C.kurulu_mu():
+            soru = ("Kurulumlu sürüm açıldı. Programı daha önce tek exe olarak kullanmışsınız; bilgileriniz şu klasörde "
+                    "duruyor:\n%s\n\nKurulumlu sürüm bilgileri şu klasörde tutar:\n%s\n\nBilgileriniz bu klasöre "
+                    "kopyalansın mı? (Önerilen: 'Bilgileri bu klasöre taşı'. Eski klasördeki exe ve diğer dosyalar "
+                    "silinmez.)" % (onceki, C.YOLLAR.kok))
+        else:
+            soru = ("Program daha önce başka bir klasörde kullanılmış ve bilgileriniz orada duruyor:\n%s\n\n"
+                    "Program şimdi şu klasörde çalışıyor:\n%s\n\nNe yapılsın?" % (onceki, C.YOLLAR.kok))
+        d = wx.MessageDialog(None, soru,
                              C.PROGRAM_ADI, wx.YES_NO | wx.CANCEL | wx.ICON_QUESTION)
         d.SetYesNoCancelLabels("Bilgileri bu klasöre taşı", "Eski klasörü kullanmaya devam et", "Boş başla")
         cevap = d.ShowModal()
