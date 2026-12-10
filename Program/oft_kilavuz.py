@@ -357,6 +357,10 @@ Kâğıtla uygulayanlar da sınıf çizelgelerini teslim aldıktan sonra İş Ta
 # Sürüm notları: en yeni en üstte. Program yeni bir sürümle ilk kez açıldığında, kullanıcının
 # önceki sürümünden sonraki bütün notlar gösterilir. GitHub'daki sürüm açıklaması da buradan üretilir.
 YENILIKLER = [
+    ("1.7.4", "10.12.2026", [
+        "Bazı bilgisayarlarda virüs programının exe dosyasını yanlışlıkla 'zararlı' sayması için önlem: program artık "
+        "kendine özgü bir başlatıcıyla derleniyor ve dosya özelliklerinde ürün adı, sürüm ve geliştirici bilgisi bulunuyor.",
+    ]),
     ("1.7.3", "09.12.2026", [
         "Gönderim raporunda ve Gönderim Geçmişi'nde 'Öğretmen' sütununun adı 'Alıcı', 'Şube' sütununun adı 'Şube / görev' "
         "oldu; randevu mesajları veli ve öğrencilere de gittiği için. Gönderim Geçmişi'ndeki 'Mesaj türü' süzgecinde "

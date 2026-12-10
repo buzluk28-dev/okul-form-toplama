@@ -38,13 +38,33 @@ jobs:
 
       - name: Paketleri kur
         if: steps.surum.outputs.var == '0'
-        run: python -m pip install --upgrade pip pyinstaller wxPython openpyxl pypdf pdfplumber reportlab pyzipper truststore pyautogui pyperclip pywin32 xlrd
+        run: python -m pip install --upgrade pip wheel setuptools wxPython openpyxl pypdf pdfplumber reportlab pyzipper truststore pyautogui pyperclip pywin32 xlrd
+
+      # PyInstaller'ın hazır başlatıcısı (bootloader) binlerce programda aynı olduğu için
+      # virüs programları onu sık sık "zararlı" sayar. Başlatıcıyı burada kaynak koddan
+      # derliyoruz; böylece exe'nin başlatıcısı yalnızca bu programa özgü olur.
+      - name: PyInstaller'ı kaynaktan derle (kendi başlatıcısıyla)
+        if: steps.surum.outputs.var == '0'
+        shell: pwsh
+        run: |
+          git clone --depth 1 --branch v6.22.3 https://github.com/pyinstaller/pyinstaller.git $env:RUNNER_TEMP\pyinstaller
+          Push-Location $env:RUNNER_TEMP\pyinstaller\bootloader
+          python ./waf all --target-arch=64bit
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          Pop-Location
+          python -m pip install $env:RUNNER_TEMP\pyinstaller
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+
+      - name: Sürüm bilgisi dosyası
+        if: steps.surum.outputs.var == '0'
+        run: python araclar/surum_bilgisi.py Program/oft_cekirdek.py Program/surum_bilgisi.txt
 
       - name: Exe oluştur
         if: steps.surum.outputs.var == '0'
         working-directory: Program
         run: >
-          python -m PyInstaller --noconfirm --clean --onefile --windowed --name RehberlikIsTakip
+          python -m PyInstaller --noconfirm --clean --onefile --windowed --noupx --name RehberlikIsTakip
+          --version-file surum_bilgisi.txt
           --hidden-import oft_cekirdek --hidden-import oft_katalog --hidden-import oft_kilavuz
           --hidden-import oft_riba --hidden-import oft_riba_maddeler --hidden-import oft_guncelle
           --hidden-import oft_plan --hidden-import oft_hatirlatma --hidden-import oft_yayimla

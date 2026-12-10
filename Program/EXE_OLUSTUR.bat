@@ -41,7 +41,7 @@ set EKVERI=
 if exist "%~dp0yonetici.json" set EKVERI=--add-data "%~dp0yonetici.json;."
 echo [2/3] EXE olusturuluyor, bu islem birkac dakika surebilir...
 echo       Program aciksa once kapatin.
-%PY% -m PyInstaller --noconfirm --clean --onefile --windowed --name RehberlikIsTakip ^
+%PY% -m PyInstaller --noconfirm --clean --onefile --windowed --noupx --name RehberlikIsTakip ^
   --distpath "%ANA%." --workpath "%TEMP%\rit_derleme" --specpath "%TEMP%\rit_derleme" ^
   --hidden-import oft_cekirdek --hidden-import oft_katalog --hidden-import oft_kilavuz --hidden-import oft_riba --hidden-import oft_riba_maddeler --hidden-import oft_guncelle --hidden-import oft_yayimla --hidden-import oft_plan --hidden-import oft_hatirlatma --hidden-import oft_ozel --hidden-import oft_toplanti --hidden-import oft_plan_denetim --hidden-import oft_randevu --hidden-import oft_ziyaret --hidden-import xlrd ^
   --add-data "%~dp0Ornekler;Ornekler" %EKVERI% ^
