@@ -35,4 +35,4 @@ VSVersionInfo(
 )
 '''
 open(hedef, "w", encoding="utf-8").write(metin)
-print(f"Sürüm bilgisi yazıldı: {surum} -> {hedef}")
+print(f"surum bilgisi: {surum} -> {hedef}")
