@@ -20,6 +20,7 @@ Program Mustafa Buzluk (rehber öğretmen) tarafından kişisel olarak geliştir
 """),
     ("2. İlk kurulum (bir kez yapılır)", """\
 PROGRAMI BİLGİSAYARA KURMAK
+Program Windows 10 ya da Windows 11 gerektirir. Windows 7 ve 8'de açılmaz (WhatsApp'ın bilgisayar uygulaması da bu sürümlerde çalışmaz); kurulum dosyası eski Windows'ta bunu söyleyip kurulum yapmadan kapanır.
 Programın sürümler sayfasından (https://github.com/buzluk28-dev/okul-form-toplama/releases) "RehberlikIsTakip_Kurulum.exe" dosyasını indirip çalıştırın. Kurulum yönetici izni istemez; "İleri" ve "Kur" düğmeleriyle biter. Program masaüstüne ve Başlat menüsüne kısayol koyar. Bilgileriniz Belgeler\\Rehberlik İş Takip klasöründe tutulur; programı kaldırsanız bile bu klasör silinmez.
 Kurulum istemeyenler için tek dosyalık "RehberlikIsTakip.exe" de vardır; o sürümde bilgiler exe'nin bulunduğu klasörde tutulur. Tek dosyalık sürümü kullanıyorsanız Yardım menüsündeki "Kurulumlu sürüme geç" ile kurulumlu sürüme geçebilirsiniz; bilgileriniz taşınır.
 Kurulum dosyası indirilirken ya da açılırken Windows "bilgisayarınızı korudu" derse "Ek bilgi" ve "Yine de çalıştır"ı seçin. Program kişisel olarak geliştirildiği için henüz dijital imzası yoktur.
@@ -366,6 +367,11 @@ Kâğıtla uygulayanlar da sınıf çizelgelerini teslim aldıktan sonra İş Ta
 # Sürüm notları: en yeni en üstte. Program yeni bir sürümle ilk kez açıldığında, kullanıcının
 # önceki sürümünden sonraki bütün notlar gösterilir. GitHub'daki sürüm açıklaması da buradan üretilir.
 YENILIKLER = [
+    ("1.8.1", "15.12.2026", [
+        "Kurulum dosyası Windows 7 ve 8 kurulu bilgisayarlarda kurulum yapmaz; programın Windows 10 ya da 11 "
+        "gerektirdiğini açıklayan bir uyarı gösterip kapanır. (Bu bilgisayarlarda program açılmıyor ve "
+        "'api-ms-win-core-path-l1-1-0.dll eksik' hatası veriyordu.)",
+    ]),
     ("1.8.0", "10.12.2026", [
         "Programın kurulumlu sürümü: RehberlikIsTakip_Kurulum.exe programı bilgisayara kurar, masaüstüne ve Başlat "
         "menüsüne kısayol koyar. Yönetici izni gerekmez. Kurulumlu sürümün virüs programlarınca yanlışlıkla 'zararlı' "

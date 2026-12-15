@@ -26,7 +26,7 @@ import urllib.parse
 # ================================================================
 # KLASÖRLER
 # ================================================================
-SURUM = "1.8.0"
+SURUM = "1.8.1"
 PROGRAM_ADI = "Rehberlik İş Takip"
 ESKI_PROGRAM_ADI = "Okul Form Toplama"  # 1.4.0 öncesi ad
 

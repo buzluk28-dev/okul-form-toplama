@@ -73,3 +73,29 @@ Filename: "{app}\RehberlikIsTakip.exe"; Description: "Rehberlik İş Takip'i şi
 
 [UninstallRun]
 Filename: "{cmd}"; Parameters: "/c taskkill /f /im RehberlikIsTakip.exe"; Flags: runhidden; RunOnceId: "ProgramiKapat"
+
+[Code]
+// Program Windows 10 ya da 11 ister (Python 3.12 ve WhatsApp masaüstü uygulaması Windows 7/8'de çalışmaz).
+// Eski Windows'ta kurulum hiç başlamadan açıklama gösterilir ve kurulum durur.
+function InitializeSetup(): Boolean;
+var
+  V: TWindowsVersion;
+begin
+  GetWindowsVersionEx(V);
+  if V.Major < 10 then
+  begin
+    SuppressibleMsgBox(
+      'Rehberlik İş Takip bu bilgisayara kurulamaz.' + #13#10 + #13#10 +
+      'Bu bilgisayarda Windows ' + IntToStr(V.Major) + '.' + IntToStr(V.Minor) + ' (Windows 7 ya da 8) kurulu. ' +
+      'Program Windows 10 ya da Windows 11 gerektirir; eski Windows sürümlerinde açılamaz. ' +
+      'WhatsApp''ın bilgisayar uygulaması da eski Windows sürümlerinde çalışmaz.' + #13#10 + #13#10 +
+      'Ne yapabilirsiniz?' + #13#10 +
+      '- Bilgisayarı Windows 10 ya da 11''e yükseltmek için okulun bilişim sorumlusundan destek isteyin.' + #13#10 +
+      '- Programı Windows 10 ya da 11 kurulu başka bir bilgisayarda kullanın.' + #13#10 + #13#10 +
+      'Kurulum yapılmadan kapatılacak.',
+      mbCriticalError, MB_OK, IDOK);
+    Result := False;
+  end
+  else
+    Result := True;
+end;

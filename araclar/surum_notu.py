@@ -18,6 +18,7 @@ indirme = (
     "- **RehberlikIsTakip_Kurulum.exe** (önerilen): Programı bilgisayara kurar; masaüstüne ve Başlat menüsüne "
     "kısayol koyar. Yönetici izni gerekmez. Bilgiler Belgeler\\Rehberlik İş Takip klasöründe tutulur.\n"
     "- **RehberlikIsTakip.exe**: Kurulum gerektirmeyen tek dosyalık sürüm. Bilgiler exe'nin bulunduğu klasörde tutulur.\n"
+    "\n**Gereken Windows sürümü:** Windows 10 ya da Windows 11. Program Windows 7 ve 8'de çalışmaz.\n"
     "\nProgramı zaten kullanıyorsanız yeni sürümü program içinden (Yardım > Güncellemeleri denetle) alabilirsiniz.")
 with open(sys.argv[2], "w", encoding="utf-8") as f:
     f.write(metin + indirme + "\n")
