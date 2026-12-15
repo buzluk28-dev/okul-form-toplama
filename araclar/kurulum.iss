@@ -70,6 +70,8 @@ Root: HKCU; Subkey: "Software\Classes\AppUserModelId\CubukRAM.RehberlikIsTakip";
 
 [Run]
 Filename: "{app}\RehberlikIsTakip.exe"; Description: "Rehberlik İş Takip'i şimdi aç"; Flags: nowait postinstall skipifsilent
+; Program içinden yapılan güncellemede (sessiz kurulum, /GUNCELLEME) program kurulum bitince yeniden açılır
+Filename: "{app}\RehberlikIsTakip.exe"; Flags: nowait runasoriginaluser; Check: GuncellemeMi
 
 [UninstallRun]
 Filename: "{cmd}"; Parameters: "/c taskkill /f /im RehberlikIsTakip.exe"; Flags: runhidden; RunOnceId: "ProgramiKapat"
@@ -77,10 +79,23 @@ Filename: "{cmd}"; Parameters: "/c taskkill /f /im RehberlikIsTakip.exe"; Flags:
 [Code]
 // Program Windows 10 ya da 11 ister (Python 3.12 ve WhatsApp masaüstü uygulaması Windows 7/8'de çalışmaz).
 // Eski Windows'ta kurulum hiç başlamadan açıklama gösterilir ve kurulum durur.
+function GuncellemeMi(): Boolean;
+var
+  I: Integer;
+begin
+  Result := False;
+  for I := 1 to ParamCount do
+    if CompareText(ParamStr(I), '/GUNCELLEME') = 0 then
+      Result := True;
+end;
+
 function InitializeSetup(): Boolean;
 var
   V: TWindowsVersion;
 begin
+  // Güncellemede program kendini kapatırken kısa bir süre (yedek alma) beklenir
+  if GuncellemeMi() then
+    Sleep(4000);
   GetWindowsVersionEx(V);
   if V.Major < 10 then
   begin

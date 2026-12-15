@@ -164,18 +164,19 @@ def _ust_surec():
         return os.getpid()
 
 
+GUNCELLEME_LOGU = os.path.join(tempfile.gettempdir(), "RehberlikIsTakip_guncelleme.log")
+
+
 def kurulumu_calistir_ve_yeniden_baslat(kurulum_dosyasi):
-    """Kurulu programın güncellemesi: program kapanınca kurulum dosyasını sessizce çalıştırır, sonra programı açar."""
-    exe = exe_yolu()
-    # Kurulu (klasörlü) programda başlatıcı ayrı bir süreç değildir; üst süreç Windows Gezgini olabilir, beklenmez.
-    satirlar = list(_ORTAM_SATIRLARI) + _bekleme_satirlari(os.getpid(), os.getpid()) + [
-        'start "" /wait "%s" /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /CLOSEAPPLICATIONS' % kurulum_dosyasi,
-        'del /f /q "%s" >nul 2>nul' % kurulum_dosyasi,
-        ":vazgec",
-        'start "" "%s"' % exe,
-        '(goto) 2>nul & del "%~f0"',
-    ]
-    _betigi_calistir("rehberlikistakip_kurulum", satirlar, os.path.dirname(exe))
+    """Kurulu programın güncellemesi: kurulum dosyası hemen, sessiz olarak başlatılır; program kapanınca dosyaları
+    yeniler ve programı kendisi yeniden açar (/GUNCELLEME). Arada betik kullanılmaz. Kurulumun ayrıntılı kaydı
+    geçici klasördeki RehberlikIsTakip_guncelleme.log dosyasına yazılır."""
+    akis = 0
+    if sys.platform.startswith("win"):
+        akis = 0x00000008 | 0x00000200  # DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP
+    subprocess.Popen([kurulum_dosyasi, "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/CLOSEAPPLICATIONS",
+                      "/GUNCELLEME", "/LOG=" + GUNCELLEME_LOGU],
+                     creationflags=akis, close_fds=True, cwd=tempfile.gettempdir(), env=temiz_ortam())
 
 
 def kuruluma_gec(kurulum_dosyasi):

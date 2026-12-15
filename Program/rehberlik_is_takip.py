@@ -6405,6 +6405,7 @@ class AnaPencere(wx.Frame):
 
         def bitti():
             try:
+                ilerleme.Hide()  # Windows'ta ilerleme penceresi bazen kapanmadan ekranda kalıyordu
                 ilerleme.Destroy()
             except RuntimeError:
                 pass
@@ -6421,8 +6422,11 @@ class AnaPencere(wx.Frame):
                 hata(self, "Güncelleme başlatılamadı: %s" % e)
                 return
             C.log_yaz("Sürüm %s'e güncelleniyor." % bilgi["surum"])
-            mesaj(self, "Yeni sürüm indirildi. Program şimdi yedek alıp kapanacak ve birkaç saniye içinde yeni "
-                        "sürümle yeniden açılacak.", "Güncelleme")
+            if not C.kurulu_mu():  # kurulu programda kurulum çoktan başladı; mesaj beklenmeden kapanılır
+                mesaj(self, "Yeni sürüm indirildi. Program şimdi yedek alıp kapanacak ve birkaç saniye içinde yeni "
+                            "sürümle yeniden açılacak.", "Güncelleme")
+            else:
+                self.SetStatusText("Yeni sürüm kuruluyor; program birkaç saniye içinde yeniden açılacak...")
             self._tasima_soruldu = True  # güncelleme kapanışında taşıma sorusu sorulmaz
             self._cikis = True
             self.kapat(None)
@@ -6554,6 +6558,7 @@ class AnaPencere(wx.Frame):
 
         def bitti():
             try:
+                ilerleme.Hide()
                 ilerleme.Destroy()
             except RuntimeError:
                 pass

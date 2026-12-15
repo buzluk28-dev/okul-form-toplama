@@ -367,6 +367,11 @@ Kâğıtla uygulayanlar da sınıf çizelgelerini teslim aldıktan sonra İş Ta
 # Sürüm notları: en yeni en üstte. Program yeni bir sürümle ilk kez açıldığında, kullanıcının
 # önceki sürümünden sonraki bütün notlar gösterilir. GitHub'daki sürüm açıklaması da buradan üretilir.
 YENILIKLER = [
+    ("1.8.2", "15.12.2026", [
+        "Kurulumlu sürümde program içinden güncelleme düzeltildi: güncelleme indirildikten sonra bekleyip "
+        "kurulmuyordu. Artık program kapanır, yeni sürüm kurulur ve program kendiliğinden yeniden açılır.",
+        "Güncelleme sırasında 'Yeni sürüm indiriliyor' penceresinin ekranda kalması düzeltildi.",
+    ]),
     ("1.8.1", "15.12.2026", [
         "Kurulum dosyası Windows 7 ve 8 kurulu bilgisayarlarda kurulum yapmaz; programın Windows 10 ya da 11 "
         "gerektirdiğini açıklayan bir uyarı gösterip kapanır. (Bu bilgisayarlarda program açılmıyor ve "
