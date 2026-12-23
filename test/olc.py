@@ -19,16 +19,23 @@ def times(h,k):
     return memo[h,k]
 def suggest(a,b,start=9*60):
     A,Z=P[a],P[b]; t="2026-12-24T%02d:%02d:00Z"%(start//60-3,start%60); its=[]
-    def q(k): return g(B+urllib.parse.urlencode({**dict(fromPlace="%f,%f"%A,toPlace="%f,%f"%Z,time=t,numItineraries=5,maxPreTransitTime=1500,maxPostTransitTime=1800),**k}))
-    ks=[dict(maxTransfers=0),dict(maxTransfers=1,additionalTransferTime=3),dict(maxTransfers=2,additionalTransferTime=4)]
-    with ThreadPoolExecutor(3) as ex: rs=list(ex.map(q,ks))
+    near=g("https://egocptsrvand.ego.gov.tr/hibrit/action.asp?FNC=YakinDuraklar&LAT=%f&LNG=%f&MSF=1300"%Z).get("table",[]) or []
+    rail=[x for x in near if not x["kod"].isdigit() and not x["kod"].startswith("B")][:2]; busst=[x for x in near if x["kod"].isdigit()][:1]
+    base=dict(fromPlace="%f,%f"%A,time=t,maxPreTransitTime=1500)
+    ks=[dict(base,toPlace="%f,%f"%Z,maxPostTransitTime=1800,numItineraries=5,maxTransfers=m,**({"additionalTransferTime":2+m} if m else {})) for m in (0,1,2)]
+    ks+=[dict(base,toPlace="tr-ankara_"+x["kod"],numItineraries=4,maxTransfers=2,additionalTransferTime=3) for x in rail+busst]
+    ext=[0,0,0]+[float(x["msf"])*1.3 for x in rail+busst]
+    def q(k): return g(B+urllib.parse.urlencode(k))
+    with ThreadPoolExecutor(6) as ex: rs=list(ex.map(q,ks))
     out={}
-    for d in rs:
+    for d,extra in zip(rs,ext):
         for i in d.get("itineraries",[]):
-            L=i["legs"]; bad=False; T=[l for l in L if l["mode"]!="WALK"]
+            L=[dict(l) for l in i["legs"]]; bad=False
+            if extra: L.append(dict(mode="WALK",distance=extra,duration=extra/1.2))
+            T=[l for l in L if l["mode"]!="WALK"]
             sig=tuple((l["routeShortName"],l["from"].get("stopId"),l["to"].get("stopId")) for l in T)
-            if sig in out: continue
             w=sum(l.get("distance",0) for l in L if l["mode"]=="WALK")
+            if sig in out and out[sig] and out[sig][2]<=w: continue
             now=start; txt=[]; dep0=None
             for l in L:
                 dur=max(1,round(l["duration"]/60))
