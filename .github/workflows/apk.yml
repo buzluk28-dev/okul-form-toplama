@@ -2,7 +2,7 @@ name: APK
 on:
   push:
     branches: [ego-sesli-durak]
-    paths-ignore: ['apk/**', 'test/**']
+    paths-ignore: ['apk/**', 'test/**', '.github/workflows/olc.yml']
 permissions:
   contents: write
 jobs:
