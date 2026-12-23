@@ -51,21 +51,16 @@ if "tam" in sys.argv:
     print(adb("shell", "dumpsys", "notification", "--noredact").count("durağında otobüsten indim"), "indim bildirimi")
     time.sleep(26); adb("shell", "input", "keyevent", "224"); adb("shell", "wm", "dismiss-keyguard"); time.sleep(2)
     show("ekran acildi")
-tap("Aktarma ekle"); show("aktarma"); adb("shell", "input", "text", "487-3"); adb("shell", "input", "keyevent", "111"); time.sleep(1); top(); tap("Hattı yükle"); t0 = time.time()
-while time.time() - t0 < 300:
-    if any("hattı hazır" in n[0] or "indirilemedi" in n[0] for n in nodes()): break
-    time.sleep(3)
-top(); tap("Bineceğim"); tap("30. "); tap("İneceğim"); tap("32. "); show("aktarma secildi")
-tap("Bu yolculuğu kaydet"); adb("shell", "input", "text", "Ise-git"); adb("shell", "input", "keyevent", "111"); tap("KAYDET"); show("kayit"); tap("KISAYOL KOY"); time.sleep(2); show("kisayol"); 
+tap("Bu yolculuğu kaydet"); adb("shell", "input", "text", "Ise-git"); adb("shell", "input", "keyevent", "111"); tap("KAYDET"); tap("KISAYOL KOY"); time.sleep(3)
 for n, (a, b, c, d) in nodes():
-    if "Add" in n and d - b > 40 and n != "Add to home screen": adb("shell", "input", "tap", str((a + c) // 2), str((b + d) // 2))
-time.sleep(2); adb("shell", "am", "start", "-W", "-n", P + "/.MainActivity"); time.sleep(2); top()
-tap("Deneme yolculuğu"); time.sleep(15); adb("shell", "input", "keyevent", "85"); time.sleep(3); log("kulaklik dugmesi"); time.sleep(65); log("aktarmali deneme")
-top(); tap("Durdur"); time.sleep(6)
-ids = re.findall(r"id=(y\d+)", adb("shell", "dumpsys", "shortcut")); print("kisayol sayisi:", len(set(ids)))
-if ids: adb("shell", "am", "force-stop", P); time.sleep(1); adb("logcat", "-b", "main", "-c"); print(adb("shell", "am", "start", "-W", "-n", P + "/.MainActivity", "-a", "baslat", "--es", "id", ids[0])); time.sleep(6); log("kisayolla baslatma")
-top(); tap("Durdur"); time.sleep(6); geo(40.2359, 33.0330); time.sleep(2); top(); adb("shell","input","keyevent","111"); tap("Bulunduğum durağın")
-for _ in range(8): geo(40.2359, 33.0330); time.sleep(1)
-show("duzeltme listesi"); tap("8. "); show("duzeltme onayi"); tap("EVET"); top(); show("duzeltme sonucu")
-top(); tap("Nasıl kullanılır"); show("yardim")
+    if n == "Add to home screen": adb("shell", "input", "tap", str((a + c) // 2), str((b + d) // 2))
+time.sleep(4); x = adb("shell", "dumpsys", "shortcut"); print("\n".join(l.strip()[:300] for l in x.splitlines() if P in l or "ShortcutInfo" in l or "y1" in l)[:2500])
+adb("shell", "am", "force-stop", P); adb("logcat", "-b", "main", "-c"); geo(*S[0])
+adb("shell", "input", "keyevent", "3"); time.sleep(2); show("ana ekran")
+for _ in range(3):
+    if any(n[0] == "Ise-git" for n in nodes()): break
+    adb("shell", "input", "swipe", str(int(W*.85)), str(H//2), str(int(W*.1)), str(H//2), "200"); time.sleep(2)
+tap("Ise-git"); [(geo(*S[0]), time.sleep(1)) for _ in range(10)]; log("kisayolla baslatma"); show("kisayol sonrasi")
+top(); tap("Durdur"); time.sleep(6); adb("logcat", "-b", "main", "-c")
+top(); tap("Kayıtlı yolculuklarım"); tap("Ise-git"); show("kayit menusu"); tap("Başlat"); [(geo(*S[0]), time.sleep(1)) for _ in range(8)]; log("kayitlilardan baslatma")
 print("== cokme kaydi"); print(adb("logcat", "-d", "-b", "crash")[-5000:])
