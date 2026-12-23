@@ -1,24 +1,31 @@
 import urllib.request, json, urllib.parse, time
-def g(u,h={}):
-    t=time.time()
-    try:
-        r=urllib.request.urlopen(urllib.request.Request(u,headers={"User-Agent":"EgoSesliDurak/1.3 (Android)",**h}),timeout=30); s=r.read().decode("utf-8","replace"); return r.status,s,round(time.time()-t,2)
-    except Exception as e: return "HATA",str(e),round(time.time()-t,2)
-E="https://egocptsrvand.ego.gov.tr/hibrit/"
-def T(q):
-    c,s,t=g(E+q)
-    try: r=json.loads(s).get("table") or []
-    except Exception: r=[]; print("  ??",c,s[:200])
-    print("##",q,"adet",len(r),"sn",t); return r
-for n in ("Ankara Şehir Hastanesi","Atatürk Bulvarı 100 Çankaya","Anıtkabir"):
-    for u in ("https://egocptngapi.ego.gov.tr/api/geocode?"+urllib.parse.urlencode({"address":n}),"https://egocptngapi.ego.gov.tr/api/geocode?"+urllib.parse.urlencode({"q":n}),"https://nominatim.openstreetmap.org/search?"+urllib.parse.urlencode({"q":n,"format":"json","limit":3,"viewbox":"31.5,40.8,34.0,38.7","bounded":1}),"https://photon.komoot.io/api/?"+urllib.parse.urlencode({"q":n,"limit":3,"lat":39.92,"lon":32.85})):
-        c,s,t=g(u); print(u[:60],c,t,s[:500].replace("\n"," "))
-for la,ln,m in ((39.92077,32.85411,500),(39.9017,32.7576,800),(40.2386,33.0325,1000)):
-    r=T(f"action.asp?FNC=YakinDuraklar&LAT={la}&LNG={ln}&MSF={m}"); print(json.dumps(r[:1],ensure_ascii=False)); print([x for x in r if not x["kod"].isdigit()][:4]); L=sorted({h.strip() for x in r for h in x["hatlar"].split(",")}); print(len(L),L[:200])
-for h in ("M1","M4","A1","ANKARAY","101","442","220-7"):
-    r=T("action.asp?FNC=DuraklardanGecisSaatleri&HAT="+h); print([(x["sira"],x["kod"],x["ad"],x["saat"][:12]) for x in r[:3]], r and len(r[0]["saat"]))
-r=T("action.asp?FNC=HatAra&QUERY="); print([(x["kod"],x["ad"],x["tur"]) for x in r if "OTOB" not in x["tur"]]); print(r[:2])
-f="39.9612,32.8770"; 
-for base in ("https://api.transitous.org/api/v5/plan","https://api.transitous.org/api/v1/plan"):
-    c,s,t=g(base+"?fromPlace=40.2386,33.0325&toPlace=39.92077,32.85411&transitModes=TRANSIT"); print(base,c,t,s[:1500])
-c,s,t=g("https://api.transitous.org/api/v1/map/stops?min=39.915,32.845&max=39.925,32.86"); print("stops",c,t,s[:800])
+def g(u):
+    t=time.time(); r=urllib.request.urlopen(urllib.request.Request(u,headers={"User-Agent":"EgoSesliDurak/1.3 (github.com/buzluk28-dev/okul-form-toplama)"}),timeout=60); s=r.read().decode(); print("##",u[:170],len(s),round(time.time()-t,2)); return json.loads(s)
+def short(x,d=0):
+    if isinstance(x,dict): return {k:short(v,d+1) for k,v in x.items()}
+    if isinstance(x,list): return [short(v,d+1) for v in x[:3]]+([f"..{len(x)}"] if len(x)>3 else [])
+    return x[:120] if isinstance(x,str) else x
+B="https://api.transitous.org/api/v5/plan?"
+def plan(a,b,**k): return g(B+urllib.parse.urlencode(dict(fromPlace=a,toPlace=b,**k)))
+def show(p):
+    for d in p.get("direct",[]): print("  DIREKT",d["duration"],[(l["mode"],l.get("distance")) for l in d["legs"]])
+    for i in p["itineraries"]:
+        print("  --",i["startTime"],i["endTime"],i["duration"],"aktarma",i["transfers"])
+        for l in i["legs"]: print("     ",l["mode"],l.get("routeShortName"),l.get("headsign"),l["from"]["name"],l["from"].get("stopId"),"->",l["to"]["name"],l["to"].get("stopId"),l["startTime"][11:16],l["endTime"][11:16],"dist",l.get("distance"),"ara",len(l.get("intermediateStops",[])),"adim",len(l.get("steps",[])))
+p=plan("40.2300,33.0290","39.9017,32.7576",time="2026-12-24T06:00:00Z",numItineraries=5); show(p)
+i=p["itineraries"][0]; ls=i["legs"]
+w=[l for l in ls if l["mode"]=="WALK"][0]; print(json.dumps(short(w),ensure_ascii=False))
+print(json.dumps(w.get("steps",[])[:12],ensure_ascii=False)[:5000])
+b=[l for l in ls if l["mode"]=="BUS"][0]; print(json.dumps(short(b),ensure_ascii=False)[:3500])
+p=plan("39.99,32.78","39.9250,32.8369",time="2026-12-24T06:00:00Z",maxTransfers=1); show(p)
+p=plan("40.2386,33.0325","40.2300,33.0290",time="2026-12-24T06:00:00Z",directModes="WALK"); show(p); print(json.dumps(short(p.get("direct",[])[:1]),ensure_ascii=False)[:3000])
+rd=set()
+def walk(x):
+    if isinstance(x,dict):
+        if "relativeDirection" in x: rd.add((x["relativeDirection"],x.get("exit"),x.get("stayOn"),x.get("area"),str(x.get("osmWay"))[:3]!="Non",x.get("toll"),x.get("stairs"),x.get("elevationUp")is not None))
+        [walk(v) for v in x.values()]
+    elif isinstance(x,list): [walk(v) for v in x]
+for a,b in (("39.9208,32.8541","39.9250,32.8369"),("39.9400,32.8650","39.9300,32.8560")): walk(plan(a,b,directModes="WALK"))
+print(rd)
+f=g("https://photon.komoot.io/api/?"+urllib.parse.urlencode({"q":"Çubuk Rehberlik ve Araştırma Merkezi","limit":5,"lat":39.92,"lon":32.85,"bbox":"31.4,38.6,34.1,40.9"})); print([(x["properties"].get("name"),x["properties"].get("street"),x["properties"].get("district"),x["properties"].get("city"),x["geometry"]["coordinates"]) for x in f["features"]])
+f=g("https://photon.komoot.io/api/?"+urllib.parse.urlencode({"q":"Kızılay AVM","limit":5,"lat":39.92,"lon":32.85,"bbox":"31.4,38.6,34.1,40.9"})); print([(x["properties"].get("name"),x["properties"].get("street"),x["properties"].get("district"),x["properties"].get("city"),x["geometry"]["coordinates"]) for x in f["features"]])
