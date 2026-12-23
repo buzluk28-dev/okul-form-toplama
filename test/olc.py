@@ -1,28 +1,24 @@
-# EGO'nun verdiği kalan süreyi ve iki adresin farkını canlı ölçer; otobüsün gerçek varışıyla karşılaştırır.
-import urllib.request, json, time, datetime, sys
-UA={"User-Agent":"EgoSesliDurak/1.1 (Android)"}
-B="https://egocptsrvand.ego.gov.tr/"
-def get(p):
+import urllib.request, json, urllib.parse, time
+def g(u,h={}):
     t=time.time()
     try:
-        r=urllib.request.urlopen(urllib.request.Request(B+p,headers=UA),timeout=20); s=r.read().decode("utf-8","replace")
-        return json.loads(s).get("table") or [], r.geturl(), dict(r.headers), time.time()-t
-    except Exception as e: return [], "HATA "+str(e), {}, time.time()-t
-def age(x):
-    try: return round(time.time()-(datetime.datetime.strptime(x,"%d.%m.%Y %H:%M:%S")-datetime.timedelta(hours=3)).replace(tzinfo=datetime.timezone.utc).timestamp())
-    except Exception: return None
-STOPS=["40910","40796","40687","40174","30039","40598","40846"]
-end=time.time()+float(sys.argv[1])*60; n=0
-while time.time()<end:
-    t0=time.time()
-    for k in STOPS:
-        a,u,h,d=get(f"hibrit/srv.asp?LAN=tr&FNC=Otobus&HAT=487&DURAK={k}")
-        if n==0: print("URL",u,{x:h[x] for x in h if x.lower() in("cache-control","date","age","expires")})
-        for r in a:
-            if r.get("arac_no","-")!="-": print("V",int(time.time()),k,r["arac_no"],r.get("saniye"),(r.get("sure")or"").replace("\n"," ").replace(" ","_"),r.get("durak_sira_no"),r.get("secili_durak_sira_no"),r.get("lat"),r.get("lng"),r.get("hiz"),age(r.get("konum_tarihi")),json.dumps(r.get("trafik"),ensure_ascii=False).replace(" ","") if n%10==0 else "")
-        if n%6==0:
-            b,u,_,_=get(f"mblSrv14/service.asp?FNC=Otobus&VER=3.1.0&LAN=tr&HAT=487&DURAK={k}")
-            for r in b:
-                if r.get("arac_no","-")!="-": print("W",int(time.time()),k,r["arac_no"],r.get("saniye"),(r.get("sure")or"").replace(" ","_"),r.get("durak_sira_no"),age(r.get("konum_tarihi")))
-        time.sleep(.3)
-    n+=1; sys.stdout.flush(); time.sleep(max(0,30-(time.time()-t0)))
+        r=urllib.request.urlopen(urllib.request.Request(u,headers={"User-Agent":"EgoSesliDurak/1.3 (Android)",**h}),timeout=30); s=r.read().decode("utf-8","replace"); return r.status,s,round(time.time()-t,2)
+    except Exception as e: return "HATA",str(e),round(time.time()-t,2)
+E="https://egocptsrvand.ego.gov.tr/hibrit/"
+def T(q):
+    c,s,t=g(E+q)
+    try: r=json.loads(s).get("table") or []
+    except Exception: r=[]; print("  ??",c,s[:200])
+    print("##",q,"adet",len(r),"sn",t); return r
+for n in ("Ankara Şehir Hastanesi","Atatürk Bulvarı 100 Çankaya","Anıtkabir"):
+    for u in ("https://egocptngapi.ego.gov.tr/api/geocode?"+urllib.parse.urlencode({"address":n}),"https://egocptngapi.ego.gov.tr/api/geocode?"+urllib.parse.urlencode({"q":n}),"https://nominatim.openstreetmap.org/search?"+urllib.parse.urlencode({"q":n,"format":"json","limit":3,"viewbox":"31.5,40.8,34.0,38.7","bounded":1}),"https://photon.komoot.io/api/?"+urllib.parse.urlencode({"q":n,"limit":3,"lat":39.92,"lon":32.85})):
+        c,s,t=g(u); print(u[:60],c,t,s[:500].replace("\n"," "))
+for la,ln,m in ((39.92077,32.85411,500),(39.9017,32.7576,800),(40.2386,33.0325,1000)):
+    r=T(f"action.asp?FNC=YakinDuraklar&LAT={la}&LNG={ln}&MSF={m}"); print(json.dumps(r[:1],ensure_ascii=False)); print([x for x in r if not x["kod"].isdigit()][:4]); L=sorted({h.strip() for x in r for h in x["hatlar"].split(",")}); print(len(L),L[:200])
+for h in ("M1","M4","A1","ANKARAY","101","442","220-7"):
+    r=T("action.asp?FNC=DuraklardanGecisSaatleri&HAT="+h); print([(x["sira"],x["kod"],x["ad"],x["saat"][:12]) for x in r[:3]], r and len(r[0]["saat"]))
+r=T("action.asp?FNC=HatAra&QUERY="); print([(x["kod"],x["ad"],x["tur"]) for x in r if "OTOB" not in x["tur"]]); print(r[:2])
+f="39.9612,32.8770"; 
+for base in ("https://api.transitous.org/api/v5/plan","https://api.transitous.org/api/v1/plan"):
+    c,s,t=g(base+"?fromPlace=40.2386,33.0325&toPlace=39.92077,32.85411&transitModes=TRANSIT"); print(base,c,t,s[:1500])
+c,s,t=g("https://api.transitous.org/api/v1/map/stops?min=39.915,32.845&max=39.925,32.86"); print("stops",c,t,s[:800])
