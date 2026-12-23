@@ -45,10 +45,9 @@ def pick(i):
     n, (a, b, c, d) = r[i]; print("SECILEN:", n); adb("shell", "input", "tap", str((a + c) // 2), str((b + d) // 2)); time.sleep(1)
 def fixes(k):
     for _ in range(k): geo(*A); time.sleep(1)
-ask("anitkabir"); pick(0); fixes(12); show("anitkabir yollari"); pick(0); time.sleep(1); show("ayrinti"); adb("shell", "input", "keyevent", "4")
 ask("esenboga%sjandarma"); pick(0); fixes(12); show("yollar"); 
 bus = next((i for i, n in enumerate([n for n in nodes() if n[0] and n[0] != "VAZGEÇ" and "yollar" not in n[0]]) if "otobüsü" in n[0]), 0); pick(bus); show("ayrinti")
-adb("logcat", "-b", "main", "-c"); tap("YÖNLENDİRMEYİ"); time.sleep(3)
+adb("logcat", "-b", "main", "-c"); tap("YÖNLENDIRMEYI"); time.sleep(3)
 plan = json.loads(adb("shell", "run-as", P, "cat", "files/plan.json")); print("adimlar", [(l["mode"], l.get("routeShortName"), l.get("distance"), len(l.get("intermediateStops", []))) for l in plan["legs"]])
 def dec(e, p):
     i = a = b = 0; r = []

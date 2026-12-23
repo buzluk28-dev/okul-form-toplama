@@ -22,7 +22,7 @@ final class Planner {
                     + (transfers == 0 ? "Aktarmasız" : transfers + " aktarma") + ", " + WalkGuide.m(walk()) + " yürüme";
         }
         String detail() { StringBuilder b = new StringBuilder(); int n = 1; for (Leg l : legs) if (!l.trivial()) b.append(n++).append(". ").append(l.describe()).append("\n\n"); return b.toString().trim(); }
-        double cost() { return (end - System.currentTimeMillis()) / 60000.0 + transfers * 10 + walk() / 100; }
+        double cost() { return (end - System.currentTimeMillis()) / 60000.0 + (end - start) / 120000.0 + transfers * 10 + walk() / 100; }
     }
 
     private static String get(String u) throws IOException {
@@ -47,7 +47,11 @@ final class Planner {
                 // Bulunamayınca şehir merkezini döndürebilir; sokağı ya da adı olmayan sonuç alınmaz.
                 if (x.getThoroughfare() == null && (x.getFeatureName() == null || Names.fold(x.getFeatureName()).equals("ankara"))) continue;
                 Place p = new Place(); String line = x.getMaxAddressLineIndex() >= 0 ? x.getAddressLine(0) : "", n = x.getFeatureName();
-                p.ad = n == null || n.matches("[0-9/ -]*[A-Za-z]?") ? line : n; p.adres = p.ad.equals(line) ? "" : line; p.lat = x.getLatitude(); p.lng = x.getLongitude(); add(r, p);
+                p.ad = n == null || n.matches("[0-9/ -]*[A-Za-z]?") ? line : n; 
+                // Aranan ad adresin içinde geçiyorsa başa o yazılır ("Mebusevleri" yerine "Anıtkabir").
+                String key = Names.fold(q.trim().split("\\s+")[0]);
+                if (!Names.fold(p.ad).contains(key)) for (String part : line.split(",")) if (Names.fold(part).contains(key)) { p.ad = part.trim(); break; }
+                p.adres = p.ad.equals(line) ? "" : line; p.lat = x.getLatitude(); p.lng = x.getLongitude(); add(r, p);
             }
             ok++;
         } catch (IOException | RuntimeException x) { err = new IOException(x); }

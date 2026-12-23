@@ -58,7 +58,7 @@ final class Leg {
     String describe() {
         if (type == WALK) return to + (stopLike ? " durağına " : " hedefine ") + WalkGuide.m(metre) + " yürüyün, yaklaşık " + Math.max(1, Math.round((end - start) / 60000.0)) + " dakika.";
         return first().ad + (type == RAIL ? " istasyonundan " : " durağından ") + line().replace("otobüsü", "otobüsüne").replace("metrosu", "metrosuna").replace("treni", "trenine") + (hat.startsWith("A") && type == RAIL ? "'a" : "") + " binin. Kalkış " + clock(start) + ". "
-                + (stops.size() - 1) + (type == RAIL ? " istasyon" : " durak") + " sonra, saat " + clock(end) + " gibi " + to + (type == RAIL ? " istasyonunda" : " durağında") + " inin.";
+                + (stops.size() - 1) + (type == RAIL ? " istasyon" : " durak") + " sonra, " + clock(end).replaceAll("(\\d\\d:\\d\\d)", "saat $1") + " gibi " + to + (type == RAIL ? " istasyonunda" : " durağında") + " inin.";
     }
     boolean stopLike;      // yürüyüşün sonu durak mı
 }
