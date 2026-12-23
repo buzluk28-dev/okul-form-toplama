@@ -106,14 +106,23 @@ final class EgoApi {
         int sec = -1, stopsAway = -1;     // sec -1: durağı geçmiş ya da süresi bilinmiyor
         double lat = Double.NaN, lng = Double.NaN;
         long time;                        // konumun alındığı an
+        boolean here;                     // EGO "Geldi" diyor: otobüs durakta
+        final long asked = android.os.SystemClock.elapsedRealtime();
         boolean live() { return arac != null; }
         boolean coming() { return arac != null && sec >= 0; }
-        int minutes() { return Math.max(1, (sec + 59) / 60); }
+        boolean arrived() { return coming() && here; }
+        boolean departs() { return !live() && note != null && note.startsWith("sonraki hareket"); }
+        /** Sorgudan beri geçen süre düşülmüş kalan saniye. */
+        int left() { return (int) Math.max(0, sec - (android.os.SystemClock.elapsedRealtime() - asked) / 1000); }
+        int minutes() { return Math.max(1, (left() + 59) / 60); }
         boolean old() { return time > 0 && System.currentTimeMillis() - time > 180000; }
+        String key() { return hat + "|" + (live() ? arac : departs() ? "sefer" : "not"); }
         String text() {
             if (!live()) return hat + ": " + note;
             if (!coming()) return hat + ": bu durağı geçti";
-            return hat + ": yaklaşık " + minutes() + " dakika sonra" + (stopsAway > 0 ? ", " + stopsAway + " durak uzakta" : "")
+            if (here) return hat + ": şu anda durakta";
+            if (left() <= 30) return hat + ": gelmek üzere";
+            return hat + ": " + minutes() + " dakika" + (stopsAway > 0 ? ", " + stopsAway + " durak uzakta" : "")
                     + (old() ? ", konum bilgisi eski olabilir" : "");
         }
     }
@@ -134,7 +143,9 @@ final class EgoApi {
             } else {
                 b.arac = arac; b.lat = num(o, "lat"); b.lng = num(o, "lng");
                 int sec = (int) (Double.isNaN(num(o, "saniye")) ? -1 : num(o, "saniye"));
-                boolean gone = sec >= 999000 || sure.startsWith("Geçti") || "gecti".equals(o.optString("durum"));
+                b.here = sure.startsWith("Geldi");
+                // "Gidiyor": otobüs duraktan ayrılıyor, artık yetişilemez.
+                boolean gone = sec >= 999000 || sure.startsWith("Geçti") || sure.startsWith("Gidiyor") || "gecti".equals(o.optString("durum"));
                 b.sec = gone ? -1 : sec;
                 double x = num(o, "secili_durak_sira_no") - num(o, "durak_sira_no");
                 if (!Double.isNaN(x) && x >= 0) b.stopsAway = (int) x;
@@ -163,7 +174,7 @@ final class EgoApi {
                 HttpURLConnection h = (HttpURLConnection) url.openConnection();
                 h.setInstanceFollowRedirects(false);
                 h.setConnectTimeout(15000); h.setReadTimeout(20000);
-                h.setRequestProperty("User-Agent", "EgoSesliDurak/1.1 (Android)");
+                h.setRequestProperty("User-Agent", "EgoSesliDurak/1.2 (Android)");
                 try {
                     int code = h.getResponseCode();
                     if (code / 100 == 3 && h.getHeaderField("Location") != null && hops++ < 4) {

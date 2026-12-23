@@ -36,31 +36,30 @@ tap("Hattı yükle"); t0 = time.time()
 while time.time() - t0 < 300:
     if any("hattı hazır" in n[0] or "indirilemedi" in n[0] for n in nodes()): break
     time.sleep(3)
-choose(); show("secim sonrasi")
-if "tam" in sys.argv:
-    top(); tap("Otobüsüm nerede"); time.sleep(6); show("otobusum nerede"); adb("shell", "input", "keyevent", "4")
-    top(); tap("Duraktan geçen"); time.sleep(6); show("butun hatlar"); adb("shell", "input", "keyevent", "4")
-    top(); tap("Otobüs yaklaşınca"); time.sleep(12); log("bekleme"); top(); tap("Durdur"); time.sleep(2)
-    geo(40.2398, 33.0310); time.sleep(2); top(); tap("Biniş durağına yön")
-    for k in range(24): geo(40.2398 + (S[0][0] - 40.2398) * k / 24, 33.0310 + (S[0][1] - 33.0310) * k / 24); time.sleep(1)
-    for _ in range(5): geo(*S[0]); time.sleep(1)
-    log("duraga yurume"); time.sleep(9)
-    top(); tap("Yolculuğu başlat"); [ (geo(*S[0]), time.sleep(1)) for _ in range(14)]
-    adb("shell", "input", "keyevent", "223"); print("ekran:", re.findall(r"mWakefulness=\w+", adb("shell", "dumpsys", "power"))[:1])
-    drive(18); log("gercek GPS yolculugu, ekran kapali")
-    print(adb("shell", "dumpsys", "notification", "--noredact").count("durağında otobüsten indim"), "indim bildirimi")
-    time.sleep(26); adb("shell", "input", "keyevent", "224"); adb("shell", "wm", "dismiss-keyguard"); time.sleep(2)
-    show("ekran acildi")
-tap("Bu yolculuğu kaydet"); adb("shell", "input", "text", "Ise-git"); adb("shell", "input", "keyevent", "111"); tap("KAYDET"); tap("KISAYOL KOY"); time.sleep(3)
+import urllib.request, json
+def ego():
+    q = urllib.request.Request("https://egocptsrvand.ego.gov.tr/hibrit/srv.asp?LAN=tr&FNC=Otobusler&DURAK=11644", headers={"User-Agent": "EgoSesliDurak/1.2 (test)"})
+    t = json.loads(urllib.request.urlopen(q, timeout=20).read().decode())["table"]
+    return [(r["hat_kod"], r["arac_no"], r["saniye"], r["sure"], r["durak_sira_no"] + "/" + r["secili_durak_sira_no"]) for r in t if r.get("arac_no", "-") != "-" and r["sure"] != "Geçti"]
+top(); tap("Bineceğim"); 
 for n, (a, b, c, d) in nodes():
-    if n == "Add to home screen": adb("shell", "input", "tap", str((a + c) // 2), str((b + d) // 2))
-time.sleep(4); x = adb("shell", "dumpsys", "shortcut"); print("\n".join(l.strip()[:300] for l in x.splitlines() if P in l or "ShortcutInfo" in l or "y1" in l)[:2500])
-adb("shell", "am", "force-stop", P); adb("logcat", "-b", "main", "-c"); geo(*S[0])
-adb("shell", "input", "keyevent", "3"); time.sleep(2); show("ana ekran")
-for _ in range(3):
-    if any(n[0] == "Ise-git" for n in nodes()): break
-    adb("shell", "input", "swipe", str(int(W*.85)), str(H//2), str(int(W*.1)), str(H//2), "200"); time.sleep(2)
-tap("Ise-git"); [(geo(*S[0]), time.sleep(1)) for _ in range(10)]; log("kisayolla baslatma"); show("kisayol sonrasi")
-top(); tap("Durdur"); time.sleep(6); adb("logcat", "-b", "main", "-c")
-top(); tap("Kayıtlı yolculuklarım"); tap("Ise-git"); show("kayit menusu"); tap("Başlat"); [(geo(*S[0]), time.sleep(1)) for _ in range(8)]; log("kayitlilardan baslatma")
+    if n == "Durak ara": adb("shell", "input", "tap", str((a + c) // 2), str((b + d) // 2))
+time.sleep(1); adb("shell", "input", "text", "opera"); time.sleep(1); tap("81. "); 
+top(); tap("Duraktan geçen"); time.sleep(4)
+for k in range(5):
+    print("-- program:", [n[0] for n in nodes() if " dakika" in n[0] or "durakta" in n[0] or "gelmek" in n[0]][:6]); print("   EGO    :", sorted(ego(), key=lambda x: int(x[2]))[:6]); sys.stdout.flush(); time.sleep(16)
+row = [n[0] for n in nodes() if re.search(r": [3-6] dakika", n[0])]; print("secilen:", row[:1])
+tap((row or [n[0] for n in nodes() if " dakika" in n[0]])[0]); time.sleep(3); show("secim sonrasi")
+adb("logcat", "-b", "main", "-c"); hat = (row or ["?"])[0].split(":")[0]
+for k in range(30):
+    print(time.strftime("%H:%M:%S"), [x for x in ego() if x[0] == hat][:3]); time.sleep(15)
+    for l in adb("logcat", "-d", "-v", "time", "-s", "SesliDurak:*").splitlines():
+        if "SesliDurak" in l: print("   SES", l[6:14], l.split("): ", 1)[-1])
+    adb("logcat", "-b", "main", "-c"); sys.stdout.flush()
+top(); tap("Neredeyim"); time.sleep(5); log("neredeyim"); top(); tap("Durdur"); time.sleep(2)
+top(); tap("Duraktan geçen"); time.sleep(4); row = [n[0] for n in nodes() if "sonraki hareket" in n[0]]
+for _ in range(4):
+    if row: break
+    swipe(.7, .4); row = [n[0] for n in nodes() if "sonraki hareket" in n[0]]
+print("sefer:", row[:1]); tap(row[0][:14]) if row else None; time.sleep(15); log("sonraki sefer")
 print("== cokme kaydi"); print(adb("logcat", "-d", "-b", "crash")[-5000:])

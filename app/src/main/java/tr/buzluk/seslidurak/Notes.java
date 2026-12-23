@@ -9,7 +9,7 @@ final class Notes {
         nm.createNotificationChannel(new NotificationChannel("yolculuk", "Yolculuk takibi", NotificationManager.IMPORTANCE_LOW));
         int f = PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT;
         Notification.Builder b = new Notification.Builder(c, "yolculuk").setSmallIcon(R.drawable.ic_note)
-                .setContentTitle("EGO Sesli Durak").setContentText(text).setOngoing(true)
+                .setContentTitle("EGO Sesli Durak").setContentText(text).setOngoing(true).setOnlyAlertOnce(true)
                 .setContentIntent(PendingIntent.getActivity(c, 0, new Intent(c, MainActivity.class), f));
         for (int i = 0; i < labels.length; i++)
             b.addAction(new Notification.Action.Builder(null, labels[i], PendingIntent.getService(c, i + 1, services[i], f)).build());

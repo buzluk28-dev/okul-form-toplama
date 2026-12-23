@@ -1,19 +1,48 @@
 package tr.buzluk.seslidurak;
 
 import android.os.*;
-import java.util.List;
+import java.util.*;
 
-/** Bir duraktan geçecek otobüsü yarım dakikada bir sorar, yaklaştıkça haber verir. */
+/**
+ * Bir duraktan geçecek otobüsü izler, yaklaştıkça haber verir.
+ * arac verilirse yalnızca o aracı izler. haric: izlenmeyecek araçlar (bir sonraki sefer beklenirken önündekiler).
+ */
 final class BusWatch {
     interface Out { void say(String text, boolean urgent); }
     private final Handler h = new Handler(Looper.getMainLooper());
-    private final String hat, kod; private final Out out;
-    private boolean on = true, first = true, saidErr;
-    private int fails, level; private String arac = "", lastNote = "";
-    String last = "Otobüs bilgisi henüz alınamadı.";
+    private final String hat, kod; private final Out out; private final Set<String> skip = new HashSet<>();
+    private String target;                 // kullanıcının seçtiği araç
+    private boolean on = true, saidErr, here;
+    private int fails, level = -1, missing;
+    private String arac = "", lastNote = "";
+    private EgoApi.Bus now; private String note = "Otobüs bilgisi henüz alınamadı.";
 
-    BusWatch(String hat, String kod, Out out) { this.hat = hat; this.kod = kod; this.out = out; poll(); }
+    BusWatch(String hat, String kod, String arac, Collection<String> haric, Out out) {
+        this.hat = hat; this.kod = kod; this.out = out; target = arac;
+        if (haric != null) skip.addAll(haric);
+        poll();
+    }
+    Runnable onChange;
     void stop() { on = false; h.removeCallbacksAndMessages(null); }
+
+    /** Son sorgudan beri geçen süre düşülerek söylenir. */
+    String status() {
+        if (now == null) return note;
+        // Bağlantı kesildiyse eski süre güncelmiş gibi söylenmez.
+        long old = (SystemClock.elapsedRealtime() - now.asked) / 60000;
+        if (old >= 1) return hat + " için " + old + " dakikadır güncel bilgi alınamıyor. Otobüs gelmiş olabilir.";
+        return now.text() + ".";
+    }
+
+    /** Hemen yeniden sorar, yanıt gelince söyler. */
+    void ask() {
+        new Thread(() -> {
+            List<EgoApi.Bus> r = null;
+            try { r = EgoApi.buses(hat, kod); } catch (Exception ignored) { }
+            List<EgoApi.Bus> q = r;
+            h.post(() -> { if (!on) return; if (q != null) take(q, false); out.say((q == null ? "Güncel bilgi alınamadı. " : "") + status(), true); });
+        }).start();
+    }
 
     private void poll() {
         if (!on) return;
@@ -21,33 +50,54 @@ final class BusWatch {
             List<EgoApi.Bus> r = null;
             try { r = EgoApi.buses(hat, kod); } catch (Exception ignored) { }
             List<EgoApi.Bus> q = r;
-            h.post(() -> { if (on) { got(q); h.postDelayed(this::poll, 30000); } });
+            h.post(() -> {
+                if (!on) return;
+                if (q == null) {
+                    if (++fails >= 4 && !saidErr) { saidErr = true; out.say("EGO'dan otobüs bilgisi alınamıyor. Otobüsü yanınızdakilere sorun.", false); }
+                } else { fails = 0; saidErr = false; take(q, true); }
+                // Otobüs yaklaştıkça daha sık sorulur.
+                int s = now == null ? 9999 : now.left();
+                if (on) h.postDelayed(this::poll, s < 420 ? 10000 : 25000);
+            });
         }).start();
     }
 
-    private void got(List<EgoApi.Bus> r) {
-        if (r == null) {
-            if (++fails >= 4 && !saidErr) { saidErr = true; out.say("EGO'dan otobüs bilgisi alınamıyor. Otobüsü yanınızdakilere sorun.", false); }
+    private void take(List<EgoApi.Bus> r, boolean speak) {
+        EgoApi.Bus b = null, plan = null, gone = null;
+        for (EgoApi.Bus x : r) {
+            if (!x.live()) { if (plan == null) plan = x; continue; }
+            if (target != null) { if (x.arac.equals(target)) { if (x.coming()) b = x; else gone = x; } }
+            else if (x.coming() && !skip.contains(x.arac) && b == null) b = x;
+        }
+        if (target != null && b == null) {
+            if (gone != null && (now != null || here)) {
+                note = hat + " durağı geçti."; now = null;
+                if (speak) { out.say("Takip ettiğiniz " + hat + " durağı geçti. Bundan sonra gelen " + hat + " takip ediliyor.", true); target = null; arac = ""; level = -1; here = false; take(r, true); }
+                return;
+            }
+            // Araç bir iki sorguda görünmeyebilir; hemen vazgeçilmez.
+            if (speak && ++missing == 6) { note = "Takip ettiğiniz " + hat + " EGO bilgisinde görünmüyor."; now = null; out.say(note + " Bundan sonra gelen " + hat + " takip ediliyor.", false); target = null; missing = 0; take(r, true); }
             return;
         }
-        fails = 0; saidErr = false;
-        EgoApi.Bus b = r.isEmpty() ? null : r.get(0);
-        if (b == null || !b.coming()) {
-            String n = b != null && !b.live() ? hat + ": " + b.note + "." : "Şu anda bu durağa gelen " + hat + " görünmüyor.";
-            last = n;
-            if (!n.replaceAll("\\d+ (saat|dakika|saniye)", "").equals(lastNote)) out.say(n, false);
-            lastNote = n.replaceAll("\\d+ (saat|dakika|saniye)", ""); arac = ""; first = false;
+        missing = 0; now = b;
+        if (onChange != null) onChange.run();
+        if (b == null) {
+            here = false;
+            note = plan != null ? hat + ": " + plan.note + "." : "Şu anda bu durağa gelen " + hat + " görünmüyor.";
+            String key = note.replaceAll("\\d+ (saat|dakika|saniye)", "");
+            if (speak && !key.equals(lastNote)) { out.say(note, false); lastNote = key; }
+            arac = "";
             return;
         }
-        last = b.text() + ".";
-        int m = b.minutes(), lv = b.sec <= 60 || b.stopsAway == 0 ? 4 : m <= 2 ? 3 : m <= 5 ? 2 : m <= 10 ? 1 : 0;
-        boolean other = !b.arac.equals(arac);
-        if (other) { arac = b.arac; level = -1; }
+        lastNote = "";
+        if (!speak) return;
+        int m = b.minutes(), lv = b.arrived() ? 7 : b.left() <= 60 ? 6 : m <= 5 ? 7 - m : m <= 10 ? 1 : 0;   // son beş dakikada her dakika
+        if (!b.arac.equals(arac)) { arac = b.arac; level = -1; here = false; }
         if (lv > level) {
-            if (lv == 4) out.say(hat + " durağa geliyor.", true);
-            else if (lv > 0 || other || first) out.say(last, false);
+            if (lv == 7) { here = true; out.say(hat + " durakta.", true); }
+            else if (lv == 6) { here = true; out.say(hat + " bir dakika içinde geliyor, hazırlanın.", true); }
+            else out.say(status(), false);
             level = lv;
         }
-        first = false; lastNote = "";
     }
 }

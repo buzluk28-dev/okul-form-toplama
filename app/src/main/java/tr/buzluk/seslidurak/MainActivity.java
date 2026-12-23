@@ -120,23 +120,74 @@ public class MainActivity extends Activity {
         return stops.get(from);
     }
 
+    private static List<EgoApi.Bus> visible(List<EgoApi.Bus> r) {
+        List<EgoApi.Bus> v = new ArrayList<>();
+        for (EgoApi.Bus x : r) if (x.coming()) v.add(x);
+        for (EgoApi.Bus x : r) if (!x.live()) v.add(x);
+        return v;
+    }
+
     private void whereBus(boolean all) {
         Stop b = boardStop(); if (b == null) return;
-        String line = boardLine(); say("EGO'ya soruluyor.");
+        String line = all ? null : boardLine(); say("EGO'ya soruluyor.");
         new Thread(() -> {
             try {
-                List<EgoApi.Bus> r = EgoApi.buses(all ? null : line, b.kod);
-                List<String> t = new ArrayList<>();
-                for (EgoApi.Bus x : r) if (x.coming()) t.add(x.text());
-                for (EgoApi.Bus x : r) if (!x.live()) t.add(x.text());
-                runOnUiThread(() -> {
-                    if (isFinishing()) return;
-                    if (t.isEmpty()) { say("Bu durağa gelen otobüs görünmüyor."); return; }
-                    say(t.get(0));
-                    new AlertDialog.Builder(this).setTitle(b.ad + " durağı").setItems(t.toArray(new String[0]), null).setPositiveButton("Kapat", null).show();
-                });
+                List<EgoApi.Bus> r = visible(EgoApi.buses(line, b.kod));
+                runOnUiThread(() -> { if (!isFinishing()) busList(b, line, r); });
             } catch (Exception e) { runOnUiThread(() -> say("Otobüs bilgisi alınamadı. İnternet bağlantınızı denetleyin.")); }
         }).start();
+    }
+
+    /** Liste açık kaldıkça 10 saniyede bir yenilenir. Satırların yeri değişmez ki ekran okuyucu odağı kaybolmasın. */
+    private void busList(Stop b, String line, List<EgoApi.Bus> rows) {
+        if (rows.isEmpty()) { say("Bu durağa gelen otobüs görünmüyor."); return; }
+        say("");
+        ArrayAdapter<EgoApi.Bus> ad = new ArrayAdapter<EgoApi.Bus>(this, android.R.layout.simple_list_item_1, rows) {
+            @Override public View getView(int i, View v, ViewGroup g) {
+                TextView t = (TextView) super.getView(i, v, g); String s = getItem(i).text();
+                if (!s.contentEquals(t.getText())) t.setText(s);
+                return t;
+            }
+        };
+        AlertDialog d = new AlertDialog.Builder(this).setTitle(b.ad + " durağı. Takip etmek için bir otobüse dokunun")
+                .setAdapter(ad, (x, i) -> follow(b, rows.get(i), rows)).setNegativeButton("Kapat", null).create();
+        Handler h = new Handler(Looper.getMainLooper());
+        Runnable again = new Runnable() {
+            @Override public void run() {
+                new Thread(() -> {
+                    List<EgoApi.Bus> r = null;
+                    try { r = EgoApi.buses(line, b.kod); } catch (Exception ignored) { }
+                    List<EgoApi.Bus> q = r;
+                    h.post(() -> {
+                        if (!d.isShowing()) return;
+                        if (q != null) {
+                            Map<String, EgoApi.Bus> m = new LinkedHashMap<>();
+                            for (EgoApi.Bus x : q) if (!m.containsKey(x.key())) m.put(x.key(), x);
+                            for (int i = 0; i < rows.size(); i++) { EgoApi.Bus x = m.remove(rows.get(i).key()); if (x != null) rows.set(i, x); }
+                            for (EgoApi.Bus x : m.values()) if (x.coming()) rows.add(x);
+                        }
+                        ad.notifyDataSetChanged();
+                        h.postDelayed(this, 10000);
+                    });
+                }).start();
+            }
+        };
+        d.setOnDismissListener(x -> h.removeCallbacksAndMessages(null));
+        d.show(); h.postDelayed(again, 10000);
+    }
+
+    /** Listede dokunulan otobüsü izler. Henüz kalkmamış sefer seçildiyse yoldakiler atlanır. */
+    private void follow(Stop b, EgoApi.Bus x, List<EgoApi.Bus> all) {
+        if (!x.live() && !x.departs()) { say(x.text() + ". Takip edilecek sefer yok."); return; }
+        Intent i = new Intent(this, WaitService.class).putExtra("hat", x.hat).putExtra("kod", b.kod).putExtra("ad", b.ad);
+        if (x.live()) i.putExtra("arac", x.arac);
+        else {
+            ArrayList<String> skip = new ArrayList<>();
+            for (EgoApi.Bus o : all) if (o.coming() && o.hat.equals(x.hat)) skip.add(o.arac);
+            i.putStringArrayListExtra("haric", skip);
+        }
+        startForegroundService(i);
+        say(x.hat + " takip ediliyor. Kalan süreyi duymak için Neredeyim düğmesine basın.");
     }
 
     private void waitBus() {
@@ -194,6 +245,7 @@ public class MainActivity extends Activity {
             + "3. Durağa giderken Biniş durağına yönlendir düğmesini kullanın. Saat 12 tam karşınız, saat 3 sağınız, saat 9 solunuzdur. Yön kuş uçuşudur, trafiği bilmez.\n\n"
             + "4. Durağa gelince Yolculuğu başlat düğmesine basın. Otobüsün gelişini, sonra durakları ve ineceğiniz yeri söyler. Ekranı kapatabilirsiniz.\n\n"
             + "5. Yolculukta kulaklığın oynat düğmesine basınca nerede olduğunuzu söyler. O sırada müzik çalıyorsa düğme müziğe gidebilir.\n\n"
+            + "Otobüsüm nerede listesinde bir otobüse dokunursanız o otobüs takip edilir. Henüz kalkmamış seferi seçerseniz yoldaki otobüsler atlanır.\n\n"
             + "6. Aktarma için ilk otobüsün duraklarını seçin, Aktarma ekle düğmesine basın, sonra ikinci hattı seçin.\n\n"
             + "7. Yolculuğu kaydedince ana ekrana kısayol koyabilirsiniz.\n\n"
             + "Bilgiler EGO'dan alınır ve yanlış olabilir. İneceğiniz durağı şoföre de söyleyin.").setPositiveButton("Kapat", null).show();

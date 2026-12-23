@@ -53,7 +53,7 @@ public class TripService extends Service implements LocationListener, TripEngine
 
     private boolean where() {
         if (engine == null || sp == null) return false;
-        sp.say(engine.status() + (bus != null ? " " + bus.last : ""), true);
+        sp.say(engine.status() + (bus != null ? " " + bus.status() : ""), true);
         return true;
     }
 
@@ -150,7 +150,7 @@ public class TripService extends Service implements LocationListener, TripEngine
 
         // Durakta beklerken otobüsün gelişini de söyler; otobüs hareket edince susar.
         if (bus == null && !busTried && !WaitService.running && e.nextIndex() <= 1 && e.toBoard() < 250 && v < 3) {
-            busTried = true; bus = new BusWatch(hats.get(leg), board.kod, this::say);
+            busTried = true; bus = new BusWatch(hats.get(leg), board.kod, null, null, this::say);
         } else if (bus != null && (v > 5 || e.nextIndex() > 1)) { bus.stop(); bus = null; }
 
         long now = System.currentTimeMillis();
