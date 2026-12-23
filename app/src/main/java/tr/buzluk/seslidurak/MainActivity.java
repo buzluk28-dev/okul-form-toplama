@@ -32,6 +32,7 @@ public class MainActivity extends Activity {
         v.setOrientation(LinearLayout.VERTICAL);
         int p = (int) (16 * getResources().getDisplayMetrics().density);
         v.setPadding(p, p, p, p);
+        v.setFocusableInTouchMode(true);   // açılışta yazı kutusu klavyeyi açmasın
 
         info = new TextView(this); info.setTextSize(18); info.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE); v.addView(info);
         head(v, "Yolculuk");

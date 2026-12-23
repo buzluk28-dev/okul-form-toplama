@@ -46,8 +46,8 @@ final class Speaker {
     }
 
     synchronized void say(String text, boolean urgent) {
-        android.util.Log.i("SesliDurak", text);
         if (!ready) { waiting.add(text); return; }
+        android.util.Log.i("SesliDurak", text);
         am.requestAudioFocus(focus);
         tts.speak(text, urgent ? TextToSpeech.QUEUE_FLUSH : TextToSpeech.QUEUE_ADD, new Bundle(), "d" + (n++));
     }
