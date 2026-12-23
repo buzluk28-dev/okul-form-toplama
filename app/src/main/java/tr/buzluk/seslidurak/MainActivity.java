@@ -37,6 +37,7 @@ public class MainActivity extends Activity {
         info = new TextView(this); info.setTextSize(18); info.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE); v.addView(info);
         head(v, "Bir yere git");
         button(v, "Nereye gideceksiniz?", x -> askWhere());
+        button(v, "Yürüyüşü Google Haritalar'da aç", x -> openMaps(false));
         button(v, "Buradan yeniden hesapla", x -> replan());
         button(v, "Sonraki adıma geç", x -> { if (TripService.running) startService(new Intent(this, TripService.class).setAction(TripService.NEXT)); else say("Çalışan yönlendirme yok."); });
         head(v, "Yolculuk");
@@ -68,6 +69,8 @@ public class MainActivity extends Activity {
         CheckBox all = new CheckBox(this); all.setText("Her durağı söyle"); all.setTextSize(18); all.setMinHeight(3 * p);
         all.setChecked(pref.getBoolean("hepsi", true));
         all.setOnCheckedChangeListener((x, on) -> pref.edit().putBoolean("hepsi", on).apply()); v.addView(all);
+        CheckBox gm = new CheckBox(this); gm.setText("Yürüyüşü Google Haritalar anlatsın"); gm.setTextSize(18); gm.setMinHeight(3 * p);
+        gm.setChecked(pref.getBoolean("google", true)); gm.setOnCheckedChangeListener((x, on) -> pref.edit().putBoolean("google", on).apply()); v.addView(gm);
         button(v, "Ses motorunu seç", x -> pickEngine());
         button(v, "Hattın duraklarını güncelle", x -> loadLine(true));
         button(v, "Nasıl kullanılır?", x -> help());
@@ -216,6 +219,15 @@ public class MainActivity extends Activity {
         }).start());
     }
 
+    /** transit: Google'ın toplu taşıma önerileri; değilse şu anki yürüyüşün ya da son hedefin yaya tarifi. */
+    private void openMaps(boolean transit) {
+        double[] t = transit ? null : TripService.walkTo;
+        if (t == null) try { JSONObject o = new JSONObject(pref.getString("hedef", "")); t = new double[]{o.getDouble("lat"), o.getDouble("lng")}; } catch (JSONException e) { say("Önce bir hedef seçin."); return; }
+        try {
+            startActivity(transit ? new Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://www.google.com/maps/dir/?api=1&travelmode=transit&destination=" + t[0] + "," + t[1])).setPackage(Notes.MAPS) : Notes.mapsWalk(t[0], t[1]));
+        } catch (ActivityNotFoundException e) { say("Google Haritalar telefonda bulunamadı."); }
+    }
+
     // --- Bir yere git ---
     private EditText whereBox;
 
@@ -276,8 +288,8 @@ public class MainActivity extends Activity {
             say(p.ad + " için yol aranıyor.");
             new Thread(() -> {
                 try {
-                    List<Planner.Route> all = Planner.plan(l.getLatitude(), l.getLongitude(), p), r = new ArrayList<>();
-                    for (Planner.Route x : all) if (!walkOnly || x.legs.size() == 1 && x.legs.get(0).type == Leg.WALK) r.add(x);
+                    List<Planner.Route> r = new ArrayList<>(); double la = l.getLatitude(), ln = l.getLongitude();
+                    if (walkOnly) r.add(Planner.walkRoute(la, ln, p.lat, p.lng, p.ad)); else r.addAll(Planner.plan(la, ln, p));
                     runOnUiThread(() -> {
                         if (isFinishing()) return;
                         if (r.isEmpty()) {
@@ -285,31 +297,39 @@ public class MainActivity extends Activity {
                             else say("Buradan " + p.ad + " için toplu taşıma yolu bulunamadı.");
                             return;
                         }
-                        if (walkOnly) { launch(r.get(0), p, false); return; }
+                        if (walkOnly) { launch(r.get(0), p, false, la, ln); return; }
                         String[] t = new String[r.size()]; for (int i = 0; i < t.length; i++) t[i] = r.get(i).summary();
                         say(r.size() + " yol bulundu.");
-                        new AlertDialog.Builder(this).setTitle(p.ad + " için yollar").setItems(t, (d, i) -> detail(r.get(i), p)).setNegativeButton("Vazgeç", null).show();
+                        new AlertDialog.Builder(this).setTitle(p.ad + " için yollar").setItems(t, (d, i) -> detail(r.get(i), p, la, ln)).setNeutralButton("Google önerileri", (d, i) -> openMaps(true)).setNegativeButton("Vazgeç", null).show();
                     });
                 } catch (Exception e) { runOnUiThread(() -> say("Yol tarifi alınamadı. İnternet bağlantınızı denetleyin.")); }
             }).start();
         });
     }
 
-    private void detail(Planner.Route r, Planner.Place p) {
-        new AlertDialog.Builder(this).setTitle("Yolun ayrıntısı").setMessage(r.detail()).setPositiveButton("Yönlendirmeyi başlat", (d, w) -> launch(r, p, false))
-                .setNeutralButton("Evde dene", (d, w) -> launch(r, p, true)).setNegativeButton("Vazgeç", null).show();
+    private void detail(Planner.Route r, Planner.Place p, double la, double ln) {
+        new AlertDialog.Builder(this).setTitle("Yolun ayrıntısı").setMessage(r.detail()).setPositiveButton("Yönlendirmeyi başlat", (d, w) -> launch(r, p, false, la, ln))
+                .setNeutralButton("Evde dene", (d, w) -> launch(r, p, true, la, ln)).setNegativeButton("Vazgeç", null).show();
     }
 
-    private void launch(Planner.Route r, Planner.Place p, boolean sim) {
-        try {
-            Planner.save(this, r.raw, p); stopService(new Intent(this, WaitService.class)); stopService(new Intent(this, WalkService.class));
-            startForegroundService(new Intent(this, TripService.class).putExtra("plan", true).putExtra("deneme", sim)); say(p.ad + " için yönlendirme başladı.");
-        } catch (Exception e) { say("Yönlendirme başlatılamadı."); }
+    private void launch(Planner.Route r, Planner.Place p, boolean sim, double la, double ln) {
+        say("Yürüyüş yolu hazırlanıyor.");
+        boolean maps = !sim && pref.getBoolean("google", true) && Notes.hasMaps(this);
+        new Thread(() -> {
+            try { Planner.save(this, Planner.detailWalks(r.raw, la, ln), p); } catch (Exception e) { runOnUiThread(() -> say("Yönlendirme başlatılamadı.")); return; }
+            runOnUiThread(() -> {
+                if (isFinishing()) return;
+                stopService(new Intent(this, WaitService.class)); stopService(new Intent(this, WalkService.class));
+                startForegroundService(new Intent(this, TripService.class).putExtra("plan", true).putExtra("deneme", sim).putExtra("google", maps)); say(p.ad + " için yönlendirme başladı.");
+                Leg f = null; for (Leg x : r.legs) if (!x.trivial()) { f = x; break; }
+                if (maps && f != null && f.type == Leg.WALK) { double a = f.lat, b = f.lng; new Handler(Looper.getMainLooper()).postDelayed(() -> { try { startActivity(Notes.mapsWalk(a, b)); } catch (ActivityNotFoundException e) { say("Google Haritalar açılamadı."); } }, 1200); }
+            });
+        }).start();
     }
 
     private void sources() {
-        new AlertDialog.Builder(this).setTitle("Veri kaynakları").setMessage("Canlı otobüs ve durak bilgisi: EGO Genel Müdürlüğü.\n\nYol tarifi: Transitous, transitous.org.\n\nHarita ve adres verisi: OpenStreetMap katkıcıları, openstreetmap.org/copyright. Adres araması: Photon ve telefonunuzun adres servisi.\n\n"
-                + "Yol ararken bulunduğunuz konum Transitous sunucusuna, yazdığınız yer adı adres servislerine gönderilir. Uygulama bunları başka yere göndermez.")
+        new AlertDialog.Builder(this).setTitle("Veri kaynakları").setMessage("Canlı otobüs ve durak bilgisi: EGO Genel Müdürlüğü.\n\nToplu taşıma yolları: Transitous, transitous.org. Yaya yolu: Valhalla, FOSSGIS sunucusu. İsterseniz yürüyüşü Google Haritalar anlatır.\n\nHarita ve adres verisi: OpenStreetMap katkıcıları, openstreetmap.org/copyright. Adres araması: Photon ve telefonunuzun adres servisi.\n\n"
+                + "Yol ararken bulunduğunuz konum Transitous ve FOSSGIS sunucularına, yazdığınız yer adı adres servislerine gönderilir. Uygulama bunları başka yere göndermez.")
                 .setPositiveButton("Kapat", null).setNeutralButton("Transitous kaynak sayfası", (d, w) -> startActivity(new Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://transitous.org/sources/")))).show();
     }
 

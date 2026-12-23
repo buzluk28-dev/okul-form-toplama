@@ -6,7 +6,9 @@ import java.util.*;
 public final class WalkGuide {
     public interface Listener { void say(String text, boolean urgent); void arrived(); void lostPath(); }
 
-    static final class Turn { double at; double angle; String street; boolean stairs, pre, now; }
+    static final class Turn { double at; double angle; String street; boolean stairs, cross, pre, now; String text; }
+    /** Google Haritalar anlatırken yalnızca varış denetlenir. */
+    public boolean quiet;
 
     private final double[] la, ln, cum;           // yol noktaları ve baştan uzaklıkları
     private final List<Turn> turns = new ArrayList<>();
@@ -15,6 +17,34 @@ public final class WalkGuide {
     private double s = 0, off, saidLeft; private long lastSay = -100000, offSince = -1, wrongSince = -1, lastWrong = -100000;
     private boolean started, done, saidOff, saidLost;
     private double curLat = Double.NaN, curLng, curHead = Double.NaN;
+
+    /** Valhalla manevraları: {nokta dizini, tür, sokak adı}. Türler: 8 kavşaktan düz geçiş, 9-11 sağ, 14-16 sol, 12-13 geri, 40 merdiven. */
+    public static WalkGuide of(List<double[]> pts, List<Object[]> man, Listener out) {
+        WalkGuide g = new WalkGuide(pts, new ArrayList<>(), out); g.turns.clear();
+        for (Object[] x : man) {
+            int type = (Integer) x[1]; double at = g.cum[Math.min(g.cum.length - 1, (Integer) x[0])]; String name = (String) x[2];
+            if (type != 8 && !name.isEmpty()) g.streets.put(at, name);
+            Turn t = new Turn(); t.at = at; t.street = name;
+            switch (type) {
+                case 8: if (name.isEmpty()) continue; t.cross = true; break;
+                case 9: t.angle = 50; break; case 10: t.angle = 90; break; case 11: t.angle = 130; break;
+                case 14: t.angle = -130; break; case 15: t.angle = -90; break; case 16: t.angle = -50; break;
+                case 12: t.angle = 170; break; case 13: t.angle = -170; break; case 40: t.stairs = true; break;
+                default: continue;
+            }
+            Turn p = g.turns.isEmpty() ? null : g.turns.get(g.turns.size() - 1);
+            boolean slight = Math.abs(t.angle) == 50;
+            // Aynı sokakta kalırken yapılan hafif kıvrılmalar ve art arda gelen minik dönüşler söylenmez.
+            if (slight && p != null && name.equals(g.street(at - 1)) ) continue;
+            if (p != null && at - p.at < 10) {
+                if (t.cross || slight && !p.cross) continue;
+                if (p.cross) g.turns.remove(p);
+                else if (!p.stairs && !t.stairs) { double sum = p.angle + t.angle; if (Math.abs(sum) < 40) { g.turns.remove(p); continue; } p.angle = Math.max(-170, Math.min(170, sum)); p.street = t.street; continue; }
+            }
+            g.turns.add(t);
+        }
+        return g;
+    }
 
     /** steps: {başlangıç noktası dizini, sokak adı, merdiven mi} */
     public WalkGuide(List<double[]> pts, List<Object[]> steps, Listener out) {
@@ -86,8 +116,9 @@ public final class WalkGuide {
         s = p[0]; off = p[1];
 
         double end = TripEngine.dist(a, b, la[la.length - 1], ln[ln.length - 1]);
-        if (end <= Math.max(12, Math.min(18, acc)) || left() < 4 && off < 20) { done = true; out.arrived(); return; }
+        if (end <= (quiet ? 25 : Math.max(12, Math.min(18, acc))) || left() < 4 && off < 20) { done = true; out.arrived(); return; }
 
+        if (quiet) return;
         if (!started) {
             started = true; int c = clock();
             String st = street(s + 15);
@@ -108,6 +139,10 @@ public final class WalkGuide {
         for (Turn t : turns) {
             double d = t.at - s;
             if (d < -6) { t.pre = t.now = true; continue; }
+            if (t.cross) {
+                if (!t.now && d <= 22) { t.pre = t.now = true; say(m(Math.max(5, d)) + " sonra " + t.street + " kavşağı, düz devam. Dikkatli geçin.", false, now); return; }
+                continue;
+            }
             if (!t.now && d <= 9) {
                 t.pre = t.now = true;
                 if (t.stairs) say("Dikkat, merdiven.", true, now);
@@ -126,16 +161,17 @@ public final class WalkGuide {
         if (saidLeft - left() >= 80 || now - lastSay > 40000) say(nextText(), false, now);
     }
 
-    private Turn after(Turn t) { for (Turn x : turns) if (x.at > t.at + 1) return x; return null; }
+    private Turn after(Turn t) { for (Turn x : turns) if (!x.cross && x.at > t.at + 1) return x; return null; }
     /** Yolun 15 metre ilerisine göre saat yönü. */
     private int clock() { if (Double.isNaN(curHead)) return 0; double[] q = at(s + 15); return TripEngine.clock(TripEngine.bearing(curLat, curLng, q[0], q[1]), curHead); }
     private String back() { double[] q = at(s); int c = Double.isNaN(curHead) ? 0 : TripEngine.clock(TripEngine.bearing(curLat, curLng, q[0], q[1]), curHead);
         return "Yol " + m(off) + (c > 0 ? ", saat " + c + " yönünde." : " uzakta."); }
     private String nextText() {
-        for (Turn t : turns) if (t.at > s + 1) return m(t.at - s) + " sonra " + (t.stairs ? "merdiven var" : turnText(t.angle)) + ". Toplam " + m(left()) + " kaldı.";
+        for (Turn t : turns) if (!t.cross && t.at > s + 1) return m(t.at - s) + " sonra " + (t.stairs ? "merdiven var" : turnText(t.angle)) + ". Toplam " + m(left()) + " kaldı.";
         return m(left()) + " düz gidin.";
     }
     public String status() {
+        if (quiet) return "Hedefe " + m(left()) + " kaldı. Yolu Google Haritalar anlatıyor.";
         if (Double.isNaN(curLat)) return "Konum henüz alınamadı.";
         if (saidOff) return "Yoldan ayrıldınız. " + back();
         int c = clock(); String st = street(s + 1);

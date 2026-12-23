@@ -45,6 +45,8 @@ final class Speaker {
         for (String s : w) say(s, false);
     }
 
+    synchronized boolean busy() { return !ready || tts.isSpeaking(); }
+
     synchronized void say(String text, boolean urgent) {
         if (!ready) { waiting.add(text); return; }
         android.util.Log.i("SesliDurak", text);

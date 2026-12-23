@@ -22,12 +22,11 @@ final class Planner {
                     + (transfers == 0 ? "Aktarmasız" : transfers + " aktarma") + ", " + WalkGuide.m(walk()) + " yürüme";
         }
         String detail() { StringBuilder b = new StringBuilder(); int n = 1; for (Leg l : legs) if (!l.trivial()) b.append(n++).append(". ").append(l.describe()).append("\n\n"); return b.toString().trim(); }
-        double cost() { return (end - System.currentTimeMillis()) / 60000.0 + (end - start) / 120000.0 + transfers * 10 + walk() / 100; }
     }
 
     private static String get(String u) throws IOException {
         HttpURLConnection h = (HttpURLConnection) new URL(u).openConnection(); h.setConnectTimeout(15000); h.setReadTimeout(30000);
-        h.setRequestProperty("User-Agent", "EgoSesliDurak/1.3 (https://github.com/buzluk28-dev/okul-form-toplama)");
+        h.setRequestProperty("User-Agent", "EgoSesliDurak/1.4 (https://github.com/buzluk28-dev/okul-form-toplama)");
         try {
             if (h.getResponseCode() != 200) throw new IOException("Sunucu yanıtı " + h.getResponseCode());
             ByteArrayOutputStream o = new ByteArrayOutputStream(); byte[] b = new byte[16384]; int n;
@@ -82,20 +81,142 @@ final class Planner {
         r.add(p);
     }
 
+    private static final String API = "https://api.transitous.org/api/v5/plan?";
+    private static String iso(long t) { java.text.SimpleDateFormat f = new java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US); f.setTimeZone(TimeZone.getTimeZone("UTC")); return f.format(new Date(t)); }
+    private static String kod(JSONObject stop) { String id = stop.optString("stopId"); return id.substring(id.lastIndexOf('_') + 1); }
+
+    /** Bir aday: hatların sırası Transitous'tan, saatleri EGO'nun kendi tarifesinden. */
+    private static final class Cand { JSONArray legs; List<JSONObject> ride = new ArrayList<>(); double walk, cost; long start, end; int transfers; }
+
     static List<Route> plan(double a, double b, Place to) throws Exception {
-        java.text.SimpleDateFormat f = new java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US); f.setTimeZone(TimeZone.getTimeZone("UTC"));
-        String u = "https://api.transitous.org/api/v5/plan?numItineraries=6&maxTransfers=3&fromPlace=" + a + "," + b + "&toPlace=" + to.lat + "," + to.lng + "&time=" + e(f.format(new Date()));
-        JSONObject o = new JSONObject(get(u)); List<Route> r = new ArrayList<>(); Set<String> seen = new HashSet<>();
-        for (String k : new String[]{"itineraries", "direct"}) {
-            JSONArray x = o.optJSONArray(k);
-            for (int i = 0; x != null && i < x.length(); i++) {
-                Route t = route(x.getJSONObject(i).getJSONArray("legs"), to.ad); t.transfers = x.getJSONObject(i).optInt("transfers");
-                String s = t.summary(); if (seen.add(s) && (!k.equals("direct") || t.walk() < 3000)) r.add(t);
+        String from = "fromPlace=" + a + "," + b + "&time=" + e(iso(System.currentTimeMillis())) + "&maxPreTransitTime=1500", point = "&toPlace=" + to.lat + "," + to.lng + "&maxPostTransitTime=1800&numItineraries=5";
+        List<String> q = new ArrayList<>(); List<Double> extra = new ArrayList<>();
+        // Az aktarmalı yollar ayrıca sorulur, yoksa servis yalnızca birkaç dakika kazandıran aktarmaları gösteriyor.
+        q.add(from + point + "&maxTransfers=0"); q.add(from + point + "&maxTransfers=1&additionalTransferTime=3"); q.add(from + point + "&maxTransfers=2&additionalTransferTime=4");
+        for (int i = 0; i < 3; i++) extra.add(0.0);
+        // Hedefin yakınındaki metro ve durak: haritada bahçe, kampüs gibi yerler yüzünden atlanabiliyor.
+        try {
+            int rail = 0, bus = 0;
+            for (Object[] s : EgoApi.near(to.lat, to.lng, 1300)) {
+                String k = (String) s[0]; boolean r = !k.matches("\\d+");
+                if (r ? k.startsWith("B") || rail++ >= 2 : bus++ >= 1) continue;
+                q.add(from + "&toPlace=tr-ankara_" + k + "&numItineraries=4&maxTransfers=2&additionalTransferTime=3"); extra.add((Double) s[1] * 1.3);
             }
-        }
-        r.sort(Comparator.comparingDouble(Route::cost));
+        } catch (Exception ignored) { }
+        java.util.concurrent.ExecutorService ex = java.util.concurrent.Executors.newFixedThreadPool(4);
+        List<Cand> all = new ArrayList<>(); Exception err = null; int ok = 0; Route direct = null;
+        Map<String, List<Integer>> times = new java.util.concurrent.ConcurrentHashMap<>();
+        try {
+            List<java.util.concurrent.Future<JSONObject>> f = new ArrayList<>();
+            for (String u : q) f.add(ex.submit(() -> new JSONObject(get(API + u))));
+            Set<String> need = new LinkedHashSet<>();
+            for (int i = 0; i < f.size(); i++) try {
+                JSONObject o = f.get(i).get(); ok++; JSONArray it = o.optJSONArray("itineraries"), d = o.optJSONArray("direct");
+                if (i == 0 && d != null && d.length() > 0) { Route r = route(d.getJSONObject(0).getJSONArray("legs"), to.ad); if (r.walk() < 3000) direct = r; }
+                for (int j = 0; it != null && j < it.length(); j++) {
+                    Cand c = new Cand(); c.legs = it.getJSONObject(j).getJSONArray("legs");
+                    if (extra.get(i) > 0) c.legs = finish(c.legs, to, extra.get(i));
+                    for (int k = 0; k < c.legs.length(); k++) { JSONObject l = c.legs.getJSONObject(k); if (l.getString("mode").equals("WALK")) c.walk += l.optDouble("distance", 0); else { c.ride.add(l); need.add(l.optString("routeShortName") + "|" + kod(l.getJSONObject("from"))); } }
+                    if (c.ride.isEmpty()) continue;
+                    c.transfers = c.ride.size() - 1; all.add(c);
+                }
+            } catch (java.util.concurrent.ExecutionException x) { err = x; }
+            List<java.util.concurrent.Future<?>> g = new ArrayList<>();
+            for (String n : need) g.add(ex.submit(() -> { int p = n.indexOf('|'); try { times.put(n, EgoApi.times(n.substring(0, p), n.substring(p + 1))); } catch (Exception ignored) { } }));
+            for (java.util.concurrent.Future<?> x : g) x.get();
+        } finally { ex.shutdown(); }
+        if (ok == 0) throw err == null ? new IOException("yanıt yok") : err;
+
+        Calendar c = Calendar.getInstance(TimeZone.getTimeZone("Europe/Istanbul")); int now = c.get(Calendar.HOUR_OF_DAY) * 60 + c.get(Calendar.MINUTE); if (now < 180) { now += 1440; c.add(Calendar.DATE, -1); }
+        c.set(Calendar.HOUR_OF_DAY, 0); c.set(Calendar.MINUTE, 0); c.set(Calendar.SECOND, 0); c.set(Calendar.MILLISECOND, 0);
+        List<Cand> good = pick(all, times, now, c.getTimeInMillis());
+        // Bugün sefer kalmadıysa yarın sabahtan itibaren bakılır.
+        if (good.isEmpty()) { c.add(Calendar.DATE, 1); good = pick(all, times, 330, c.getTimeInMillis()); }
+        List<Route> r = new ArrayList<>();
+        for (Cand x : good) { Route t = route(x.legs, to.ad); t.transfers = x.transfers; r.add(t); }
+        if (direct != null) { if (r.isEmpty() || direct.walk() < 1200) r.add(0, direct); else r.add(direct); }
         return r;
     }
+
+    /** Durağa kadar olan yola hedefe yürüyüşü ekler. */
+    private static JSONArray finish(JSONArray legs, Place to, double metre) throws JSONException {
+        JSONArray n = new JSONArray(); int last = legs.length(); while (last > 0 && legs.getJSONObject(last - 1).getString("mode").equals("WALK")) last--;
+        if (last == 0) return legs;
+        for (int i = 0; i < last; i++) n.put(legs.getJSONObject(i));
+        JSONObject s = legs.getJSONObject(last - 1).getJSONObject("to");
+        return n.put(new JSONObject().put("mode", "WALK").put("distance", Math.round(metre)).put("duration", Math.round(metre / 70 * 60)).put("from", s)
+                .put("to", new JSONObject().put("name", to.ad).put("lat", to.lat).put("lon", to.lng)));
+    }
+
+    private static List<Cand> pick(List<Cand> all, Map<String, List<Integer>> times, int start, long day) throws JSONException {
+        Map<String, Cand> best = new LinkedHashMap<>();
+        for (Cand c : all) {
+            double now = start; boolean bad = false, first = true; int shortRides = 0; double pre = 0; List<double[]> t = new ArrayList<>(); StringBuilder sig = new StringBuilder();
+            for (int i = 0; i < c.legs.length() && !bad; i++) {
+                JSONObject l = c.legs.getJSONObject(i); double dur = Math.max(1, l.optDouble("duration", 60) / 60);
+                if (l.getString("mode").equals("WALK")) { double w = l.optDouble("distance", 0) / 65; t.add(new double[]{now, now + w}); now += w; if (first) pre += w; continue; }
+                List<Integer> p = times.get(l.optString("routeShortName") + "|" + kod(l.getJSONObject("from"))); int dep = -1;
+                for (int x : p == null ? new ArrayList<Integer>() : p) if (x >= now + (first ? 2 : 4)) { dep = x; break; }
+                if (dep < 0) { bad = true; break; }
+                if (first) { c.start = (long) (day + (dep - pre - 2) * 60000); t.clear(); if (i > 0) t.add(new double[]{dep - pre - 2, dep - 2}); }
+                first = false; t.add(new double[]{dep, dep + dur}); now = dep + dur;
+                JSONArray m = l.optJSONArray("intermediateStops"); if (dur <= 5 || (m == null ? 0 : m.length()) < 2) shortRides++;
+                sig.append(l.optString("routeShortName")).append('|').append(kod(l.getJSONObject("from"))).append('|').append(kod(l.getJSONObject("to"))).append(';');
+            }
+            if (bad || t.size() != c.legs.length()) continue;
+            c.end = (long) (day + now * 60000);
+            c.cost = now - start + 12 * c.transfers + c.walk / 80 + Math.max(0, c.walk - 1000) / 60 + (c.transfers > 0 ? 10 * shortRides : 0);
+            JSONArray n = new JSONArray(); for (int i = 0; i < c.legs.length(); i++) n.put(new JSONObject(c.legs.getJSONObject(i).toString()).put("startTime", iso((long) (day + t.get(i)[0] * 60000))).put("endTime", iso((long) (day + t.get(i)[1] * 60000))));
+            Cand o = best.get(sig.toString()); if (o != null && o.cost <= c.cost) continue;
+            Cand z = new Cand(); z.legs = n; z.ride = c.ride; z.walk = c.walk; z.cost = c.cost; z.start = c.start; z.end = c.end; z.transfers = c.transfers; best.put(sig.toString(), z);
+        }
+        List<Cand> s = new ArrayList<>(best.values()), keep = new ArrayList<>(); s.sort(Comparator.comparingDouble(x -> x.cost));
+        for (Cand x : s) {
+            if (!keep.isEmpty() && x.cost > keep.get(0).cost * 1.35 + 10) continue;
+            boolean drop = false;
+            for (Cand y : keep) {
+                // Aynı duraktan binip aynı durakta inilen hatlar tek öneride toplanır: "487 ya da 487-3".
+                if (same(x, y)) { merge(y, x); drop = true; break; }
+                if (y.transfers < x.transfers && y.end <= x.end + 12 * 60000 && y.walk <= x.walk + 700) { drop = true; break; }
+            }
+            if (!drop && keep.size() < 5) keep.add(x);
+        }
+        return keep;
+    }
+    private static boolean same(Cand x, Cand y) throws JSONException {
+        if (x.legs.length() != y.legs.length()) return false; int diff = 0;
+        for (int i = 0; i < x.legs.length(); i++) {
+            JSONObject a = x.legs.getJSONObject(i), b = y.legs.getJSONObject(i); if (!a.getString("mode").equals(b.getString("mode"))) return false;
+            if (a.getString("mode").equals("WALK")) continue;
+            if (!kod(a.getJSONObject("from")).equals(kod(b.getJSONObject("from"))) || !kod(a.getJSONObject("to")).equals(kod(b.getJSONObject("to")))) return false;
+            if (!a.optString("routeShortName").equals(b.optString("routeShortName"))) { if (!a.getString("mode").equals("BUS")) return false; diff++; }
+        }
+        return diff > 0;
+    }
+    private static void merge(Cand to, Cand x) throws JSONException {
+        for (int i = 0; i < to.legs.length(); i++) {
+            JSONObject a = to.legs.getJSONObject(i); if (!a.getString("mode").equals("BUS")) continue;
+            String h = a.optString("hatlar", a.optString("routeShortName")), n = x.legs.getJSONObject(i).optString("routeShortName"); if (!Arrays.asList(h.split(",")).contains(n)) a.put("hatlar", h + "," + n);
+        }
+    }
+
+    /** Yaya yolu: kavşak ve dönüşleri Türkçe veren Valhalla (OpenStreetMap). */
+    private static JSONObject valhalla(double a, double b, double c, double d) throws Exception {
+        String q = "{\"locations\":[{\"lat\":" + a + ",\"lon\":" + b + "},{\"lat\":" + c + ",\"lon\":" + d + "}],\"costing\":\"pedestrian\",\"costing_options\":{\"pedestrian\":{\"type\":\"blind\"}},\"language\":\"tr-TR\",\"directions_options\":{\"language\":\"tr-TR\"},\"units\":\"kilometers\"}";
+        JSONObject t = new JSONObject(get("https://valhalla1.openstreetmap.de/route?json=" + e(q))).getJSONObject("trip"), l = t.getJSONArray("legs").getJSONObject(0);
+        return new JSONObject().put("shape", l.getString("shape")).put("maneuvers", l.getJSONArray("maneuvers")).put("length", t.getJSONObject("summary").getDouble("length"));
+    }
+    /** Seçilen yolun yürüyüşlerine ayrıntılı yaya tarifi ekler; alınamazsa eldeki yol kalır. */
+    static JSONArray detailWalks(JSONArray legs, double a, double b) throws JSONException {
+        for (int i = 0; i < legs.length(); i++) {
+            JSONObject l = legs.getJSONObject(i); if (!l.getString("mode").equals("WALK") || l.has("yaya")) continue;
+            JSONObject f = l.getJSONObject("from"), t = l.getJSONObject("to"); double la = i == 0 ? a : f.getDouble("lat"), ln = i == 0 ? b : f.getDouble("lon");
+            if (TripEngine.dist(la, ln, t.getDouble("lat"), t.getDouble("lon")) < 25) continue;
+            try { l.put("yaya", valhalla(la, ln, t.getDouble("lat"), t.getDouble("lon"))); } catch (Exception ignored) { }
+        }
+        return legs;
+    }
+
     static Route route(JSONArray legs, String dest) throws JSONException {
         Route t = new Route(); t.raw = legs;
         for (int j = 0; j < legs.length(); j++) { Leg l = Leg.parse(legs.getJSONObject(j), dest); l.stopLike = j + 1 < legs.length(); t.legs.add(l); }
@@ -103,11 +224,12 @@ final class Planner {
         return t;
     }
     /** Yalnızca yürüyüş yolu. */
-    static Leg walk(double a, double b, double c, double d, String ad, boolean stop) throws Exception {
-        JSONArray x = new JSONObject(get("https://api.transitous.org/api/v5/plan?directModes=WALK&transitModes=&maxDirectTime=5400&fromPlace=" + a + "," + b + "&toPlace=" + c + "," + d)).optJSONArray("direct");
-        if (x == null || x.length() == 0) throw new IOException("Yürüyüş yolu bulunamadı");
-        JSONObject o = x.getJSONObject(0).getJSONArray("legs").getJSONObject(0); Leg l = Leg.parse(o, ad); l.to = ad; l.stopLike = stop; return l;
+    static Route walkRoute(double a, double b, double c, double d, String ad) throws Exception {
+        long now = System.currentTimeMillis(); JSONObject y = valhalla(a, b, c, d); double m = y.getDouble("length") * 1000;
+        return route(new JSONArray().put(new JSONObject().put("mode", "WALK").put("distance", m).put("startTime", iso(now)).put("endTime", iso(now + (long) (m / 65 * 60000)))
+                .put("from", new JSONObject().put("name", "").put("lat", a).put("lon", b)).put("to", new JSONObject().put("name", ad).put("lat", c).put("lon", d)).put("yaya", y)), ad);
     }
+    static Leg walk(double a, double b, double c, double d, String ad, boolean stop) throws Exception { Leg l = walkRoute(a, b, c, d, ad).legs.get(0); l.to = ad; l.stopLike = stop; return l; }
 
     static void save(Context c, JSONArray legs, Place to) throws Exception {
         try (OutputStream o = new FileOutputStream(new File(c.getFilesDir(), "plan.json"))) { o.write(new JSONObject().put("ad", to.ad).put("lat", to.lat).put("lng", to.lng).put("legs", legs).toString().getBytes(StandardCharsets.UTF_8)); }

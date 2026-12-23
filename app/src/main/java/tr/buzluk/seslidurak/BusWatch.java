@@ -25,6 +25,12 @@ final class BusWatch {
     Runnable onChange;
     void stop() { on = false; h.removeCallbacksAndMessages(null); }
 
+    /** "487,487-3" gibi birden çok hat verilebilir. */
+    static List<EgoApi.Bus> ask(String hat, String kod) throws Exception {
+        if (!hat.contains(",")) return EgoApi.buses(hat, kod);
+        List<EgoApi.Bus> r = EgoApi.buses(null, kod); Set<String> h = new HashSet<>(Arrays.asList(hat.split(","))); r.removeIf(b -> !h.contains(b.hat)); return r;
+    }
+
     /** Son sorgudan beri geçen süre düşülerek söylenir. */
     String status() {
         if (now == null) return note;
@@ -38,7 +44,7 @@ final class BusWatch {
     void ask() {
         new Thread(() -> {
             List<EgoApi.Bus> r = null;
-            try { r = EgoApi.buses(hat, kod); } catch (Exception ignored) { }
+            try { r = ask(hat, kod); } catch (Exception ignored) { }
             List<EgoApi.Bus> q = r;
             h.post(() -> { if (!on) return; if (q != null) take(q, false); out.say((q == null ? "Güncel bilgi alınamadı. " : "") + status(), true); });
         }).start();
@@ -48,7 +54,7 @@ final class BusWatch {
         if (!on) return;
         new Thread(() -> {
             List<EgoApi.Bus> r = null;
-            try { r = EgoApi.buses(hat, kod); } catch (Exception ignored) { }
+            try { r = ask(hat, kod); } catch (Exception ignored) { }
             List<EgoApi.Bus> q = r;
             h.post(() -> {
                 if (!on) return;
@@ -83,7 +89,7 @@ final class BusWatch {
         if (onChange != null) onChange.run();
         if (b == null) {
             here = false;
-            note = plan != null ? hat + ": " + plan.note + "." : "Şu anda bu durağa gelen " + hat + " görünmüyor.";
+            note = plan != null ? plan.hat + ": " + plan.note + "." : "Şu anda bu durağa gelen " + hat.replace(",", " ya da ") + " görünmüyor.";
             String key = note.replaceAll("\\d+ (saat|dakika|saniye)", "");
             if (speak && !key.equals(lastNote)) { out.say(note, false); lastNote = key; }
             arac = "";
@@ -94,8 +100,8 @@ final class BusWatch {
         int m = b.minutes(), lv = b.arrived() ? 7 : b.left() <= 60 ? 6 : m <= 5 ? 7 - m : m <= 10 ? 1 : 0;   // son beş dakikada her dakika
         if (!b.arac.equals(arac)) { arac = b.arac; level = -1; here = false; }
         if (lv > level) {
-            if (lv == 7) { here = true; out.say(hat + " durakta.", true); }
-            else if (lv == 6) { here = true; out.say(hat + " bir dakika içinde geliyor, hazırlanın.", true); }
+            if (lv == 7) { here = true; out.say(b.hat + " durakta.", true); }
+            else if (lv == 6) { here = true; out.say(b.hat + " bir dakika içinde geliyor, hazırlanın.", true); }
             else out.say(status(), false);
             level = lv;
         }

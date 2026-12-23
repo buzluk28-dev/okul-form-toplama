@@ -100,6 +100,19 @@ final class EgoApi {
         }
     }
 
+    /** Hattın bugün bu duraktan resmi geçiş saatleri, günün dakikası. Gece yarısından sonrası 1440 eklenerek verilir. */
+    static List<Integer> times(String hat, String kod) throws Exception {
+        JSONArray t = table("DuraktanGecisSaatleri&HAT=" + URLEncoder.encode(hat, "UTF-8") + "&DURAK=" + kod); TreeSet<Integer> r = new TreeSet<>();
+        for (int i = 0; i < t.length(); i++) { JSONObject o = t.getJSONObject(i); int v = (int) (num(o, "saat") * 60 + num(o, "dakika")); r.add(v < 180 ? v + 1440 : v); }
+        return new ArrayList<>(r);
+    }
+    /** Noktaya yakın duraklar, yakından uzağa: {kod, metre}. */
+    static List<Object[]> near(double lat, double lng, int m) throws Exception {
+        JSONArray t = table("YakinDuraklar&LAT=" + lat + "&LNG=" + lng + "&MSF=" + m); List<Object[]> r = new ArrayList<>();
+        for (int i = 0; i < t.length(); i++) { JSONObject o = t.getJSONObject(i); r.add(new Object[]{o.optString("kod").trim(), num(o, "msf")}); }
+        return r;
+    }
+
     static List<Planner.Place> findStops(String q) throws Exception {
         JSONArray t = table("Duraklar&QUERY=" + URLEncoder.encode(q, "UTF-8")); List<Planner.Place> r = new ArrayList<>();
         for (int i = 0; i < t.length() && r.size() < 5; i++) {
@@ -183,7 +196,7 @@ final class EgoApi {
                 HttpURLConnection h = (HttpURLConnection) url.openConnection();
                 h.setInstanceFollowRedirects(false);
                 h.setConnectTimeout(15000); h.setReadTimeout(20000);
-                h.setRequestProperty("User-Agent", "EgoSesliDurak/1.3 (Android)");
+                h.setRequestProperty("User-Agent", "EgoSesliDurak/1.4 (Android)");
                 try {
                     int code = h.getResponseCode();
                     if (code / 100 == 3 && h.getHeaderField("Location") != null && hops++ < 4) {

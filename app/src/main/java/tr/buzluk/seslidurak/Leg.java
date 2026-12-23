@@ -9,6 +9,7 @@ final class Leg {
     static final int WALK = 0, BUS = 1, RAIL = 2;
     int type; String hat = "", yon = "", to = ""; double lat, lng, metre; long start, end;
     List<Stop> stops = new ArrayList<>();
+    List<Object[]> man = new ArrayList<>();   // varsa hazır yürüyüş manevraları
     List<double[]> path = new ArrayList<>(); List<Object[]> steps = new ArrayList<>();
 
     static long time(String s) {
@@ -24,7 +25,18 @@ final class Leg {
     static Leg parse(JSONObject o, String dest) throws JSONException {
         Leg l = new Leg(); String mode = o.getString("mode"); JSONObject f = o.getJSONObject("from"), t = o.getJSONObject("to");
         l.start = time(o.optString("startTime")); l.end = time(o.optString("endTime")); l.lat = t.getDouble("lat"); l.lng = t.getDouble("lon");
-        if (mode.equals("WALK")) {
+        if (mode.equals("WALK") && o.has("yaya")) {
+            JSONObject y = o.getJSONObject("yaya"); l.path = WalkGuide.decode(y.getString("shape"), 6); JSONArray m = y.getJSONArray("maneuvers");
+            for (int i = 0; i < m.length(); i++) {
+                JSONObject x = m.getJSONObject(i); JSONArray n = x.optJSONArray("street_names"); int type = x.getInt("type");
+                String name = n != null && n.length() > 0 ? n.getString(0) : "";
+                // Kavşakta geçilen sokağın adı yalnızca cümlede bulunur.
+                if (type == 8) { String s = x.optString("instruction"); int k = s.indexOf(" hizasından geçin"); name = k > 0 ? s.substring(0, k).replace("/", " ve ") : ""; }
+                l.man.add(new Object[]{x.getInt("begin_shape_index"), type, Names.speak(name)});
+            }
+            l.metre = Math.round(y.getDouble("length") * 1000); l.to = t.optString("stopId").isEmpty() ? dest : Names.speak(t.optString("name"));
+            l.end = Math.max(l.end, l.start + (long) (l.metre / 70 * 60000));
+        } else if (mode.equals("WALK")) {
             l.metre = o.optDouble("distance", 0); l.to = t.optString("stopId").isEmpty() ? dest : Names.speak(t.optString("name"));
             JSONArray st = o.optJSONArray("steps");
             for (int i = 0; st != null && i < st.length(); i++) {
@@ -36,7 +48,7 @@ final class Leg {
             double[] e = l.path.get(l.path.size() - 1); if (TripEngine.dist(e[0], e[1], l.lat, l.lng) > 1) l.path.add(new double[]{l.lat, l.lng});
         } else {
             l.type = mode.equals("BUS") || mode.equals("COACH") ? BUS : RAIL;
-            l.hat = o.optString("routeShortName", o.optString("displayName")); l.yon = Names.speak(o.optString("headsign"));
+            l.hat = o.optString("hatlar", o.optString("routeShortName", o.optString("displayName"))); l.yon = Names.speak(o.optString("headsign"));
             l.stops.add(stop(f, 1, "departure")); JSONArray m = o.optJSONArray("intermediateStops");
             for (int i = 0; m != null && i < m.length(); i++) l.stops.add(stop(m.getJSONObject(i), i + 2, "arrival"));
             l.stops.add(stop(t, l.stops.size() + 1, "arrival"));
@@ -49,9 +61,10 @@ final class Leg {
     Stop first() { return stops.get(0); }
     Stop last() { return stops.get(stops.size() - 1); }
     /** "M1-D" gibi yön ekleri okunmaz. */
-    String line() { return type == RAIL ? (hat.startsWith("A") ? "Ankaray" : hat.startsWith("B") ? "banliyö treni" : hat.replaceAll("-[DG]$", "") + " metrosu") : hat + (type == BUS ? " otobüsü" : ""); }
+    String line() { return type == RAIL ? (hat.startsWith("A") ? "Ankaray" : hat.startsWith("B") ? "banliyö treni" : hat.replaceAll("-[DG]$", "") + " metrosu") : hat.replace(",", " ya da ") + (type == BUS ? " otobüsü" : ""); }
     /** Aynı yerde bekleme anlamına gelen çok kısa yürümeler. */
     boolean trivial() { return type == WALK && metre < 12; }
+    WalkGuide guide(WalkGuide.Listener o) { return man.isEmpty() ? new WalkGuide(path, steps, o) : WalkGuide.of(path, man, o); }
 
     static String clock(long t) {
         SimpleDateFormat f = new SimpleDateFormat("HH:mm", Locale.US), d = new SimpleDateFormat("yyyyDDD", Locale.US); TimeZone z = TimeZone.getTimeZone("Europe/Istanbul"); f.setTimeZone(z); d.setTimeZone(z);

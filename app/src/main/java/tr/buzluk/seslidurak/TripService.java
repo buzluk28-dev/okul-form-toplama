@@ -24,6 +24,8 @@ public class TripService extends Service implements LocationListener, TripEngine
     private Compass compass;
     private List<Stop> seg;
     private final List<Leg> legs = new ArrayList<>();
+    static volatile double[] walkTo;          // şu anki yürüyüşün hedefi, Google Haritalar için
+    private boolean google; private int firstLeg;
     private boolean plan, walking;            // walking: yeni yürüyüş yolu isteniyor
     private long legStart; private double[] here;
     private int leg;
@@ -73,7 +75,7 @@ public class TripService extends Service implements LocationListener, TripEngine
             else startForeground(1, n);
         } catch (RuntimeException e) { stopSelf(); return; }
         sp = Speaker.acquire(this);
-        plan = i.getBooleanExtra("plan", false);
+        plan = i.getBooleanExtra("plan", false); google = plan && !simulated && i.getBooleanExtra("google", false);
         try {
             if (plan) legs.addAll(Planner.load(this).legs);
             JSONArray a = new JSONArray(plan ? "[]" : i.getStringExtra("yol"));
@@ -95,7 +97,7 @@ public class TripService extends Service implements LocationListener, TripEngine
             compass = new Compass(this);
             say((simulated ? "Deneme başladı. " : "Yönlendirme başladı. ") + "Karşıdan karşıya geçişleri, ışıkları ve araçları bilmiyorum. Bastonunuzu ve kulağınızı esas alın.", false);
             while (leg + 1 < legs.size() && legs.get(leg).trivial()) leg++;
-            startLeg(leg); say(intro(), false);
+            firstLeg = leg; startLeg(leg); say(intro(), false);
         } else startLeg(0);
         if (!plan) say((simulated ? "Deneme yolculuğu başladı. " : "Takip başlatıldı. ") + legs.get(0).hat + " hattı. İneceğiniz durak " + end(0)
                 + "." + (legs.size() > 1 ? " Oradan " + legs.get(1).hat + " hattına aktarma var." : ""), false);
@@ -109,7 +111,8 @@ public class TripService extends Service implements LocationListener, TripEngine
 
     private void startLeg(int k) {
         leg = k; Leg l = legs.get(k); legStart = SystemClock.elapsedRealtime(); engine = null; guide = null;
-        if (l.type == Leg.WALK) guide = walkGuide(l);
+        walkTo = null;
+        if (l.type == Leg.WALK) { guide = walkGuide(l); guide.quiet = google; walkTo = new double[]{l.lat, l.lng}; }
         else { seg = l.stops; engine = new TripEngine(seg, this, k == 0 && !plan ? 200 : 1500); }
         // Yürürken "Otobüsüm nerede?" bir sonraki otobüsü sorar.
         Leg b = l; for (int j = k; j < legs.size() && b.type != Leg.BUS; j++) b = legs.get(j);
@@ -119,7 +122,7 @@ public class TripService extends Service implements LocationListener, TripEngine
     }
 
     private WalkGuide walkGuide(Leg l) {
-        return new WalkGuide(l.path, l.steps, new WalkGuide.Listener() {
+        return l.guide(new WalkGuide.Listener() {
             @Override public void say(String t, boolean urgent) { if (urgent) buzz(150, 1); TripService.this.say(t, urgent); }
             @Override public void arrived() { h.post(() -> { if (running && legs.get(leg) == l) advance(false); }); }
             @Override public void lostPath() { if (!simulated) rewalk(l); }
@@ -136,7 +139,7 @@ public class TripService extends Service implements LocationListener, TripEngine
             h.post(() -> {
                 walking = false; if (!running || leg != k) return;
                 if (q == null) { say("Yeni yol alınamadı.", false); return; }
-                legs.set(k, q); guide = walkGuide(q); say("Yeni yol bulundu, " + WalkGuide.m(q.metre) + ".", false);
+                legs.set(k, q); guide = walkGuide(q); guide.quiet = google; say("Yeni yol bulundu, " + WalkGuide.m(q.metre) + ".", false);
             });
         }).start();
     }
@@ -144,7 +147,13 @@ public class TripService extends Service implements LocationListener, TripEngine
     /** Başlayan adımın kısa anlatımı. */
     private String intro() {
         Leg l = legs.get(leg);
-        if (l.type == Leg.WALK) return l.goal() + WalkGuide.m(l.metre) + " yürüyeceksiniz.";
+        if (l.type == Leg.WALK) {
+            String s = l.goal() + WalkGuide.m(l.metre) + " yürüyeceksiniz.";
+            if (!google) return s;
+            if (leg == firstLeg) return s + " Yolu Google Haritalar anlatacak. Varınca ben devam ederim.";
+            Notes.walk(this, l.to, l.lat, l.lng);
+            return s + " Yol tarifi için gelen bildirime dokunun, Google Haritalar açılır.";
+        }
         if (l.type == Leg.RAIL) return l.describe() + " Yön: " + l.yon + ". Yer altında konum alınamaz, istasyon anonslarını dinleyin. Trenden inip dışarı çıkınca devam ederim. Devam etmezsem Sonraki adıma geç düğmesine basın.";
         return l.describe();
     }
@@ -247,7 +256,7 @@ public class TripService extends Service implements LocationListener, TripEngine
         String hat = legs.get(leg).hat; int k = leg; String kod = seg.get(seg.size() - 1).kod;
         new Thread(() -> {
             List<EgoApi.Bus> r = null;
-            try { r = EgoApi.buses(hat, kod); } catch (Exception ignored) { }
+            try { r = BusWatch.ask(hat, kod); } catch (Exception ignored) { }
             List<EgoApi.Bus> q = r;
             h.post(() -> { if (running && k == leg) compare(hat, q); });
         }).start();
@@ -259,11 +268,11 @@ public class TripService extends Service implements LocationListener, TripEngine
             for (double[] p : track) if (Math.abs(p[0] - b.time) <= 6000 && p[3] > 3 && TripEngine.dist(p[1], p[2], b.lat, b.lng) < 130) {
                 Set<Long> s = match.get(b.arac); if (s == null) match.put(b.arac, s = new HashSet<>());
                 s.add(b.time);
-                if (s.size() >= 2) { checkDone = true; say("Doğru otobüstesiniz: " + hat + ", araç numarası " + b.arac.replace("-", " ") + ".", false); return; }
+                if (s.size() >= 2) { checkDone = true; say("Doğru otobüstesiniz: " + b.hat + ", araç numarası " + b.arac.replace("-", " ") + ".", false); return; }
                 break;
             }
         }
-        if (++checks >= 10) { checkDone = true; say(hat + " otobüsünde olduğunuzu EGO bilgisinden doğrulayamadım. Emin değilseniz şoföre sorun.", false); }
+        if (++checks >= 10) { checkDone = true; say(hat.replace(",", " ya da ") + " otobüsünde olduğunuzu EGO bilgisinden doğrulayamadım. Emin değilseniz şoföre sorun.", false); }
         else h.postDelayed(this::check, 30000);
     }
 
@@ -308,37 +317,40 @@ public class TripService extends Service implements LocationListener, TripEngine
         if (v != null) v.vibrate(VibrationEffect.createWaveform(p, -1));
     }
 
-    /** Otobüse binmeden uyarıları dinlemek için: duraklar arasında yaklaşık 8 saniyede bir ilerler. */
+    /** Otobüse binmeden dinlemek için. Konuşma bitmeden bir sonraki noktaya geçilmez, söylenen metreler tutar. */
     private void simulate() {
-        long t = 5000, clock = 0;
+        ArrayDeque<Runnable> q = new ArrayDeque<>(); long clock = 0;
         for (int k = 0; k < legs.size(); k++) {
-            Stop prev = null; int mine = k; Leg w = legs.get(k);
-            if (w.trivial()) continue;
-            if (w.type == Leg.WALK) {        // saniyede yaklaşık 6 metre
-                for (int j = 1; j < w.path.size(); j++) {
-                    double[] p = w.path.get(j - 1), q = w.path.get(j); double d = TripEngine.dist(p[0], p[1], q[0], q[1]); int n = (int) Math.max(1, Math.round(d / 6)); double dir = TripEngine.bearing(p[0], p[1], q[0], q[1]);
-                    for (int x = 0; x <= n; x++) {
-                        double la = p[0] + (q[0] - p[0]) * x / n, ln = p[1] + (q[1] - p[1]) * x / n; t += 1000; clock += 5000; long c = clock;
-                        h.postDelayed(() -> { if (running && guide != null && leg == mine) guide.onLocation(la, ln, 5, dir, c); }, t);
+            int mine = k; Leg w = legs.get(k); if (w.trivial()) continue;
+            if (w.type == Leg.WALK) for (int j = 1; j < w.path.size(); j++) {
+                double[] p = w.path.get(j - 1), z = w.path.get(j); double d = TripEngine.dist(p[0], p[1], z[0], z[1]), dir = TripEngine.bearing(p[0], p[1], z[0], z[1]); int n = (int) Math.max(1, Math.round(d / 4));
+                for (int x = 1; x <= n; x++) {
+                    double la = p[0] + (z[0] - p[0]) * x / n, ln = p[1] + (z[1] - p[1]) * x / n; clock += 3500; long c = clock;
+                    q.add(() -> { if (guide != null && leg == mine) guide.onLocation(la, ln, 5, dir, c); });
+                }
+            } else {
+                Stop prev = null;
+                for (Stop s : w.stops) {
+                    if (!s.hasPos()) continue;
+                    for (int j = prev == null ? 8 : 1; j <= 8; j++) {
+                        double la = prev == null ? s.lat : prev.lat + (s.lat - prev.lat) * j / 8, ln = prev == null ? s.lng : prev.lng + (s.lng - prev.lng) * j / 8; clock += 15000; long c = clock;
+                        q.add(() -> { if (engine != null && leg == mine) engine.onLocation(la, ln, 5, c); });
                     }
+                    prev = s;
                 }
-                t += 9000; continue;
             }
-            for (Stop s : w.stops) {
-                if (!s.hasPos()) continue;
-                for (int j = prev == null ? 8 : 1; j <= 8; j++) {
-                    double la = prev == null ? s.lat : prev.lat + (s.lat - prev.lat) * j / 8, ln = prev == null ? s.lng : prev.lng + (s.lng - prev.lng) * j / 8;
-                    t += 1000; clock += 15000; long c = clock;
-                    h.postDelayed(() -> { if (running && engine != null && leg == mine) engine.onLocation(la, ln, 5, c); }, t);
-                }
-                prev = s;
-            }
-            t += 18000;
         }
+        h.postDelayed(new Runnable() {
+            @Override public void run() {
+                if (!running || q.isEmpty()) return;
+                if (sp != null && sp.busy()) { h.postDelayed(this, 250); return; }
+                q.poll().run(); h.postDelayed(this, 130);
+            }
+        }, 1500);
     }
 
     private void finish(String text) {
-        running = false; board = null;
+        running = false; board = null; walkTo = null;
         h.removeCallbacksAndMessages(null);
         if (lm != null) { lm.removeUpdates(this); lm = null; }
         if (bus != null) { bus.stop(); bus = null; }
@@ -348,7 +360,7 @@ public class TripService extends Service implements LocationListener, TripEngine
     }
 
     private void cleanup() {
-        running = false; board = null;
+        running = false; board = null; walkTo = null;
         h.removeCallbacksAndMessages(null);
         if (lm != null) { lm.removeUpdates(this); lm = null; }
         if (bus != null) { bus.stop(); bus = null; }

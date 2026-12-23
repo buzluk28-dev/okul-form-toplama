@@ -16,6 +16,18 @@ final class Notes {
         return b.build();
     }
 
+    static final String MAPS = "com.google.android.apps.maps";
+    static Intent mapsWalk(double lat, double lng) { return new Intent(Intent.ACTION_VIEW, android.net.Uri.parse("google.navigation:q=" + lat + "," + lng + "&mode=w")).setPackage(MAPS); }
+    static boolean hasMaps(Context c) { return mapsWalk(0, 0).resolveActivity(c.getPackageManager()) != null; }
+
+    /** Yolculuğun ortasındaki yürüyüş: Android arka plandan ekran açtırmadığı için bildirimle açılır. */
+    static void walk(Context c, String to, double lat, double lng) {
+        NotificationManager nm = c.getSystemService(NotificationManager.class);
+        nm.createNotificationChannel(new NotificationChannel("yuru", "Yürüyüş tarifi", NotificationManager.IMPORTANCE_HIGH));
+        PendingIntent p = PendingIntent.getActivity(c, 51, mapsWalk(lat, lng), PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+        nm.notify(8, new Notification.Builder(c, "yuru").setSmallIcon(R.drawable.ic_note).setContentTitle("Yürüyüşü Google Haritalar'da başlat").setContentText(to).setAutoCancel(true).setContentIntent(p).build());
+    }
+
     /** İndikten sonra yakına haber vermek için: dokununca mesaj hazır açılır, göndermek kullanıcıya kalır. */
     static void arrived(Context c, String message) {
         NotificationManager nm = c.getSystemService(NotificationManager.class);
