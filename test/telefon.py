@@ -51,4 +51,5 @@ c = [n[0] for n in nodes() if n[0] and n[0] != "VAZGEÇ" and "yollar" not in n[0
 adb("logcat", "-b", "main", "-c"); tap("EVDE DENE"); time.sleep(6); top(); tap("Neredeyim"); time.sleep(3); time.sleep(125); log("metro")
 A = (40.2386, 33.0325); top(); tap("Durdur"); time.sleep(6)
 ask("cubuk%sdevlet%shastanesi"); pick(0); fixes(12); show("yollar")
-print("== cokme kaydi"); print(adb("logcat", "-d", "-b", "crash")[-5000:])
+print("== cokme kaydi"); print(adb("logcat", "-d", "-b", "crash")[:6000])
+print(adb("shell", "dumpsys", "dropbox")[-1500:])
