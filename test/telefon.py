@@ -15,7 +15,7 @@ def tap(t, scroll=True):
         for n, (a, b, c, d) in nodes():
             if n.startswith(t) and d > b: adb("shell", "input", "tap", str((a + c) // 2), str((b + d) // 2)); time.sleep(2); return True
         if not scroll: break
-        adb("shell", "input", "swipe", "500", "1200", "500", "600", "300"); time.sleep(1)
+        adb("shell", "input", "swipe", "160", "480", "160", "250", "400"); time.sleep(1)
     print("BULUNAMADI:", t); return False
 print(adb("install", "-r", sys.argv[1]))
 for p in ("ACCESS_FINE_LOCATION", "ACCESS_COARSE_LOCATION", "POST_NOTIFICATIONS"): adb("shell", "pm", "grant", P, "android.permission." + p)
@@ -31,6 +31,6 @@ if "hattı hazır" in s:
     tap("İneceğim"); show("inis listesi"); tap("10. ")
     show("secim sonrasi"); tap("Deneme yolculuğu"); time.sleep(4)
     print(adb("shell", "dumpsys", "activity", "services", P)[:1500])
-    time.sleep(45); print(adb("shell", "dumpsys", "vibrator_manager")[-1500:])
-print("== cokme kaydi"); print(adb("logcat", "-d", "-s", "AndroidRuntime:E", "TextToSpeech:*")[-5000:])
+    time.sleep(50); print(adb("shell", "dumpsys", "vibrator_manager")[-1500:])
+print("== cokme kaydi"); print(adb("logcat", "-d", "-s", "AndroidRuntime:E", "TextToSpeech:*", "SesliDurak:*")[-5000:])
 print("SUREC:", adb("shell", "pidof", P))

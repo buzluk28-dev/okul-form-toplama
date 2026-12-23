@@ -112,7 +112,7 @@ public class TripService extends Service implements LocationListener, TripEngine
         }
     }
 
-    private void speak(String t, boolean urgent) { lastText = t; if (sp != null) sp.say(t, urgent); }
+    private void speak(String t, boolean urgent) { lastText = t; android.util.Log.i("SesliDurak", t); if (sp != null) sp.say(t, urgent); }
 
     private void buzz(int ms, int times) {
         long[] p = new long[times * 2];
