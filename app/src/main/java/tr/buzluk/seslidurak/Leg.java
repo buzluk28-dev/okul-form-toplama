@@ -39,7 +39,9 @@ final class Leg {
             l.hat = o.optString("routeShortName", o.optString("displayName")); l.yon = Names.speak(o.optString("headsign"));
             l.stops.add(stop(f, 1, "departure")); JSONArray m = o.optJSONArray("intermediateStops");
             for (int i = 0; m != null && i < m.length(); i++) l.stops.add(stop(m.getJSONObject(i), i + 2, "arrival"));
-            l.stops.add(stop(t, l.stops.size() + 1, "arrival")); l.to = l.last().ad;
+            l.stops.add(stop(t, l.stops.size() + 1, "arrival"));
+            if (l.type == RAIL) for (int i = 0; i < l.stops.size(); i++) { Stop s = l.stops.get(i), n = new Stop(s.sira, s.kod, s.ad.replaceAll("(?<=.) İstasyonu( \\d)?$", ""), s.lat, s.lng); n.dk = s.dk; l.stops.set(i, n); }
+            l.to = l.last().ad;
         }
         return l;
     }
@@ -55,8 +57,11 @@ final class Leg {
         SimpleDateFormat f = new SimpleDateFormat("HH:mm", Locale.US), d = new SimpleDateFormat("yyyyDDD", Locale.US); TimeZone z = TimeZone.getTimeZone("Europe/Istanbul"); f.setTimeZone(z); d.setTimeZone(z);
         return (d.format(new Date(t)).equals(d.format(new Date())) ? "" : "yarın ") + f.format(new Date(t));
     }
+    private boolean station() { return to.endsWith("İstasyonu"); }
+    String goal() { return station() ? to + "na " : to + (stopLike ? " durağına " : " hedefine "); }
+    String place() { return station() ? to : to + " durağı"; }
     String describe() {
-        if (type == WALK) return to + (stopLike ? " durağına " : " hedefine ") + WalkGuide.m(metre) + " yürüyün, yaklaşık " + Math.max(1, Math.round((end - start) / 60000.0)) + " dakika.";
+        if (type == WALK) return goal() + WalkGuide.m(metre) + " yürüyün, yaklaşık " + Math.max(1, Math.round((end - start) / 60000.0)) + " dakika.";
         return first().ad + (type == RAIL ? " istasyonundan " : " durağından ") + line().replace("otobüsü", "otobüsüne").replace("metrosu", "metrosuna").replace("treni", "trenine") + (hat.startsWith("A") && type == RAIL ? "'a" : "") + " binin. Kalkış " + clock(start) + ". "
                 + (stops.size() - 1) + (type == RAIL ? " istasyon" : " durak") + " sonra, " + clock(end).replaceAll("(\\d\\d:\\d\\d)", "saat $1") + " gibi " + to + (type == RAIL ? " istasyonunda" : " durağında") + " inin.";
     }

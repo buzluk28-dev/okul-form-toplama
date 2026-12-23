@@ -48,8 +48,7 @@ def fixes(k):
 A = (39.9205, 32.8545)
 ask("batikent%smetro"); pick(0); fixes(12); show("yollar")
 c = [n[0] for n in nodes() if n[0] and n[0] != "VAZGEÇ" and "yollar" not in n[0]]; pick(next((i for i, x in enumerate(c) if "metrosu" in x), 0)); show("ayrinti")
-adb("logcat", "-b", "main", "-c"); tap("EVDE DENE"); time.sleep(6); top(); tap("Neredeyim"); time.sleep(3); tap("Sonraki adıma"); time.sleep(5); log("sonraki adim"); 
-for _ in range(8): time.sleep(30); log("metro deneme")
+adb("logcat", "-b", "main", "-c"); tap("EVDE DENE"); time.sleep(6); top(); tap("Neredeyim"); time.sleep(3); time.sleep(125); log("metro")
 A = (40.2386, 33.0325); top(); tap("Durdur"); time.sleep(6)
 ask("cubuk%sdevlet%shastanesi"); pick(0); fixes(12); show("yollar")
 print("== cokme kaydi"); print(adb("logcat", "-d", "-b", "crash")[-5000:])

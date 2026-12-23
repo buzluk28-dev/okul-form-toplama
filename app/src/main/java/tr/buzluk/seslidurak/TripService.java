@@ -144,7 +144,7 @@ public class TripService extends Service implements LocationListener, TripEngine
     /** Başlayan adımın kısa anlatımı. */
     private String intro() {
         Leg l = legs.get(leg);
-        if (l.type == Leg.WALK) return l.to + (l.stopLike ? " durağına " : " hedefine ") + WalkGuide.m(l.metre) + " yürüyeceksiniz.";
+        if (l.type == Leg.WALK) return l.goal() + WalkGuide.m(l.metre) + " yürüyeceksiniz.";
         if (l.type == Leg.RAIL) return l.describe() + " Yön: " + l.yon + ". Yer altında konum alınamaz, istasyon anonslarını dinleyin. Trenden inip dışarı çıkınca devam ederim. Devam etmezsem Sonraki adıma geç düğmesine basın.";
         return l.describe();
     }
@@ -160,7 +160,7 @@ public class TripService extends Service implements LocationListener, TripEngine
             if (bus != null) { bus.stop(); bus = null; }
             engine = null; guide = null; running = false; h.postDelayed(() -> finish(null), 15000); return;
         }
-        String head = manual ? "Sonraki adım. " : old.type == Leg.WALK && old.stopLike ? old.to + " durağı birkaç metre yakınınızda, tam yerini bastonla bulun. " : "";
+        String head = manual ? "Sonraki adım. " : old.type == Leg.WALK && old.stopLike ? old.place() + " birkaç metre yakınınızda, tam yerini bastonla bulun. " : "";
         if (old.type == Leg.WALK) buzz(400, 2);
         startLeg(k); say(head + intro(), manual);
     }
@@ -272,7 +272,7 @@ public class TripService extends Service implements LocationListener, TripEngine
     @Override public void onStatusChanged(String p, int s, Bundle b) {}
 
     @Override public void onEvent(TripEngine.Kind k, String text) {
-        if (legs.get(leg).type == Leg.RAIL) text = text.replace(" İniş düğmesine basın.", "");
+        if (legs.get(leg).type == Leg.RAIL) text = text.replace(" İniş düğmesine basın.", "").replace("durağına", "istasyonuna").replace("durağa", "istasyona").replace("durağı", "istasyonu").replace("durakta", "istasyonda").replace("durak", "istasyon");
         if (k == TripEngine.Kind.MISSED && plan) text += " İnince Buradan yeniden hesapla düğmesine basın.";
         switch (k) {
             case STOP: if (everyStop) say(text, false); break;
