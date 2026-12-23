@@ -1,0 +1,17 @@
+plugins { id 'com.android.application' }
+android {
+    namespace 'tr.buzluk.seslidurak'
+    compileSdk 34
+    defaultConfig {
+        applicationId 'tr.buzluk.seslidurak'
+        minSdk 26
+        targetSdk 34
+        versionCode 1
+        versionName '1.0'
+    }
+    compileOptions {
+        encoding 'UTF-8'
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
