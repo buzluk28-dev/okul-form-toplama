@@ -45,34 +45,11 @@ def pick(i):
     n, (a, b, c, d) = r[i]; print("SECILEN:", n); adb("shell", "input", "tap", str((a + c) // 2), str((b + d) // 2)); time.sleep(1)
 def fixes(k):
     for _ in range(k): geo(*A); time.sleep(1)
-ask("esenboga%sjandarma"); pick(0); fixes(12); show("yollar"); 
-bus = next((i for i, n in enumerate([n for n in nodes() if n[0] and n[0] != "VAZGEÇ" and "yollar" not in n[0]]) if "otobüsü" in n[0]), 0); pick(bus); show("ayrinti")
-adb("logcat", "-b", "main", "-c"); tap("YÖNLENDIRMEYI"); time.sleep(3)
-plan = json.loads(adb("shell", "run-as", P, "cat", "files/plan.json")); print("adimlar", [(l["mode"], l.get("routeShortName"), l.get("distance"), len(l.get("intermediateStops", []))) for l in plan["legs"]])
-def dec(e, p):
-    i = a = b = 0; r = []
-    while i < len(e):
-        d = []
-        for _ in range(2):
-            v = s = 0
-            while True:
-                c = ord(e[i]) - 63; i += 1; v |= (c & 31) << s; s += 5
-                if c < 32: break
-            d.append(~(v >> 1) if v & 1 else v >> 1)
-        a += d[0]; b += d[1]; r.append((a / 10**p, b / 10**p))
-    return r
-def go(pts, step):
-    for p, q in zip(pts, pts[1:]):
-        d = math.hypot((q[0] - p[0]) * 111195, (q[1] - p[1]) * 111195 * math.cos(math.radians(p[0]))); n = max(1, round(d / step))
-        for k in range(1, n + 1): geo(p[0] + (q[0] - p[0]) * k / n, p[1] + (q[1] - p[1]) * k / n); time.sleep(.95)
-adb("shell", "input", "keyevent", "223")
-for j, l in enumerate(plan["legs"]):
-    g = dec(l["legGeometry"]["points"], l["legGeometry"].get("precision", 6))
-    if l["mode"] == "WALK": go(g, 3)
-    else:
-        S2 = [l["from"], *l.get("intermediateStops", []), l["to"]]; go([(x["lat"], x["lon"]) for x in S2], 45)
-    for _ in range(5): geo(l["to"]["lat"], l["to"]["lon"]); time.sleep(1)
-    log("adim %d %s" % (j + 1, l["mode"]))
-adb("shell", "input", "keyevent", "224"); adb("shell", "wm", "dismiss-keyguard"); time.sleep(20)
-ask("cubuk%sdevlet%shastanesi"); pick(0); fixes(12); show("yollar"); pick(0); tap("EVDE DENE"); time.sleep(100); log("evde dene"); top(); tap("Sonraki adıma"); time.sleep(4); log("sonraki adim"); top(); tap("Durdur"); time.sleep(6); show("son")
+A = (39.9205, 32.8545)
+ask("batikent%smetro"); pick(0); fixes(12); show("yollar")
+c = [n[0] for n in nodes() if n[0] and n[0] != "VAZGEÇ" and "yollar" not in n[0]]; pick(next((i for i, x in enumerate(c) if "metrosu" in x), 0)); show("ayrinti")
+adb("logcat", "-b", "main", "-c"); tap("EVDE DENE"); time.sleep(6); top(); tap("Neredeyim"); time.sleep(3); tap("Sonraki adıma"); time.sleep(5); log("sonraki adim"); 
+for _ in range(8): time.sleep(30); log("metro deneme")
+A = (40.2386, 33.0325); top(); tap("Durdur"); time.sleep(6)
+ask("cubuk%sdevlet%shastanesi"); pick(0); fixes(12); show("yollar")
 print("== cokme kaydi"); print(adb("logcat", "-d", "-b", "crash")[-5000:])

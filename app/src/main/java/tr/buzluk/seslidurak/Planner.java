@@ -51,6 +51,11 @@ final class Planner {
                 // Aranan ad adresin içinde geçiyorsa başa o yazılır ("Mebusevleri" yerine "Anıtkabir").
                 String key = Names.fold(q.trim().split("\\s+")[0]);
                 if (!Names.fold(p.ad).contains(key)) for (String part : line.split(",")) if (Names.fold(part).contains(key)) { p.ad = part.trim(); break; }
+                if (p.ad.equals(line)) {   // uzun adresin yalnızca başı ad olarak okunur
+                    StringBuilder b = new StringBuilder(); int k = 0;
+                    for (String part : line.split(",")) if (!part.trim().isEmpty() && k++ < 2) b.append(k > 1 ? ", " : "").append(part.trim());
+                    if (b.length() > 0) p.ad = b.toString();
+                }
                 p.adres = p.ad.equals(line) ? "" : line; p.lat = x.getLatitude(); p.lng = x.getLongitude(); add(r, p);
             }
             ok++;
