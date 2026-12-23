@@ -45,6 +45,8 @@ public class MainActivity extends Activity {
         button(v, "Neredeyim?", x -> control(TripService.WHERE));
         button(v, "Durdur", x -> control(TripService.STOP));
         button(v, "Kayıtlı yolculuklarım", x -> favorites());
+        button(v, "Arabada dene", x -> withLocation(() -> start(false, true)));
+        button(v, "Son yolculuğun kaydı", x -> record());
         head(v, "Otobüs bekleme");
         button(v, "Otobüsüm nerede?", x -> whereBus(false));
         button(v, "Duraktan geçen bütün hatlar", x -> whereBus(true));
@@ -307,9 +309,20 @@ public class MainActivity extends Activity {
         });
     }
 
+    /** Yürüyüşler gerçek yaya yoluyla hesaplandıktan sonra gösterilir ki okunan metreler yoldakiyle aynı olsun. */
     private void detail(Planner.Route r, Planner.Place p, double la, double ln) {
-        new AlertDialog.Builder(this).setTitle("Yolun ayrıntısı").setMessage(r.detail()).setPositiveButton("Yönlendirmeyi başlat", (d, w) -> launch(r, p, false, la, ln))
-                .setNeutralButton("Evde dene", (d, w) -> launch(r, p, true, la, ln)).setNegativeButton("Vazgeç", null).show();
+        say("Yürüyüş yolu hesaplanıyor.");
+        new Thread(() -> {
+            Planner.Route n = r;
+            try { int t = r.transfers; n = Planner.route(Planner.detailWalks(r.raw, la, ln), p.ad); n.transfers = t; } catch (JSONException ignored) { }
+            Planner.Route q = n;
+            runOnUiThread(() -> {
+                if (isFinishing()) return;
+                say("Yolun ayrıntısı açıldı.");
+                new AlertDialog.Builder(this).setTitle("Yolun ayrıntısı").setMessage(q.detail()).setPositiveButton("Yönlendirmeyi başlat", (d, w) -> launch(q, p, false, la, ln))
+                        .setNeutralButton("Evde dene", (d, w) -> launch(q, p, true, la, ln)).setNegativeButton("Vazgeç", null).show();
+            });
+        }).start();
     }
 
     private void launch(Planner.Route r, Planner.Place p, boolean sim, double la, double ln) {
@@ -325,6 +338,14 @@ public class MainActivity extends Activity {
                 if (maps && f != null && f.type == Leg.WALK) { double a = f.lat, b = f.lng; new Handler(Looper.getMainLooper()).postDelayed(() -> { try { startActivity(Notes.mapsWalk(a, b)); } catch (ActivityNotFoundException e) { say("Google Haritalar açılamadı."); } }, 1200); }
             });
         }).start();
+    }
+
+    private void record() {
+        String t;
+        try (Scanner c = new Scanner(openFileInput("kayit.txt"), "UTF-8").useDelimiter("\\A")) { t = c.hasNext() ? c.next() : ""; } catch (java.io.IOException e) { t = ""; }
+        if (t.isEmpty()) { say("Henüz kayıt yok. Kayıt, yolculuk bitince ya da Durdur düğmesine basınca oluşur."); return; }
+        String u = t;
+        new AlertDialog.Builder(this).setTitle("Son yolculuğun kaydı").setMessage(t).setPositiveButton("Gönder", (d, w) -> share(u)).setNegativeButton("Kapat", null).show();
     }
 
     private void sources() {
@@ -495,7 +516,9 @@ public class MainActivity extends Activity {
         } catch (SecurityException | IllegalArgumentException e) { say("Konum alınamadı. Konum iznini denetleyin."); }
     }
 
-    private void start(boolean sim) {
+    private void start(boolean sim) { start(sim, false); }
+
+    private void start(boolean sim, boolean car) {
         if (!ready()) return;
         if (from < 0 || to <= from) { say("Bineceğiniz ve ineceğiniz durağı seçin."); return; }
         try {
@@ -505,7 +528,7 @@ public class MainActivity extends Activity {
                 a.put(new JSONObject().put("hat", o.getString("hat")).put("bin", o.getInt("bi")).put("in", o.getInt("ii")));
             }
             stopService(new Intent(this, WaitService.class)); stopService(new Intent(this, WalkService.class));
-            startForegroundService(new Intent(this, TripService.class).putExtra("yol", a.toString()).putExtra("deneme", sim));
+            startForegroundService(new Intent(this, TripService.class).putExtra("yol", a.toString()).putExtra("deneme", sim).putExtra("araba", car));
         } catch (JSONException e) { say("Yolculuk başlatılamadı."); }
     }
 

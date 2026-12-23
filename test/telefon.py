@@ -45,13 +45,17 @@ def pick(i):
     n, (a, b, c, d) = r[i]; print("SECILEN:", n); adb("shell", "input", "tap", str((a + c) // 2), str((b + d) // 2)); time.sleep(1)
 def fixes(k):
     for _ in range(k): geo(*A); time.sleep(1)
-A = (40.2386, 33.0325)
-def routes(q):
-    ask(q); pick(0); fixes(18); show("yollar " + q)
-for q in ("kizilay%savm", "anitkabir", "asti", "ankara%ssehir%shastanesi"): routes(q); adb("shell", "input", "keyevent", "4"); time.sleep(1)
-A = (40.2425, 33.0290); routes("cubuk%sdevlet%shastanesi"); c = [n[0] for n in nodes() if n[0] and n[0] not in ("VAZGEÇ",) and "yollar" not in n[0] and "GOOGLE" not in n[0].upper()]; print(c)
-pick(next((i for i, x in enumerate(c) if "otobüsü" in x), 0)); show("ayrinti"); adb("logcat", "-b", "main", "-c"); tap("EVDE DENE"); time.sleep(200); log("evde dene")
-top(); tap("Durdur"); time.sleep(6)
-routes("cubuk%sdevlet%shastanesi"); pick(next((i for i, x in enumerate(c) if "otobüsü" in x), 0)); adb("logcat", "-b", "main", "-c"); tap("YÖNLENDIRMEYI"); time.sleep(12)
-print("== on ekran", [l.strip() for l in adb("shell", "dumpsys", "activity", "activities").splitlines() if "ResumedActivity" in l][:2]); log("google"); show("google ekrani")
+top(); tap("Hattı yükle"); t0 = time.time()
+while time.time() - t0 < 300 and not any("hattı hazır" in n[0] or "indirilemedi" in n[0] for n in nodes()): time.sleep(3)
+choose(); geo(*S[0]); adb("logcat", "-b", "main", "-c"); top(); tap("Arabada dene"); [(geo(*S[0]), time.sleep(1)) for _ in range(6)]
+adb("shell", "input", "keyevent", "223")
+def fast(v):
+    for (a, b), (c, d) in zip(S, S[1:]):
+        L = math.hypot((c - a) * 111195, (d - b) * 111195 * math.cos(math.radians(a))); n = max(1, round(L / v))
+        for k in range(n): geo(a + (c - a) * k / n, b + (d - b) * k / n + .0002); time.sleep(.97)
+    for k in range(5): geo(S[-1][0] - k * .0002, S[-1][1] + .0002); time.sleep(1)
+fast(20); time.sleep(4); log("araba 72 km, ekran kapali"); time.sleep(24)
+adb("shell", "input", "keyevent", "224"); adb("shell", "wm", "dismiss-keyguard"); time.sleep(2); top(); tap("Son yolculuğun"); show("kayit"); adb("shell", "input", "keyevent", "4")
+A = (40.2386, 33.0325); ask("ankara%ssehir%shastanesi"); adb("shell", "input", "keyevent", "4")
+A = (40.2425, 33.0290); ask("cubuk%sdevlet%shastanesi"); pick(0); fixes(18); show("yollar"); pick(0); time.sleep(8); show("ayrinti"); adb("logcat", "-b", "main", "-c"); tap("EVDE DENE"); time.sleep(150); log("evde dene")
 print("== cokme kaydi"); print(adb("logcat", "-d", "-b", "crash")[:6000])

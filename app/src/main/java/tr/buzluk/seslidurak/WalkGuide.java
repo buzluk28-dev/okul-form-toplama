@@ -138,7 +138,7 @@ public final class WalkGuide {
 
         for (Turn t : turns) {
             double d = t.at - s;
-            if (d < -6) { t.pre = t.now = true; continue; }
+            if (d < -6 || t.now) { t.pre = t.now = true; continue; }
             if (t.cross) {
                 if (!t.now && d <= 22) { t.pre = t.now = true; say(m(Math.max(5, d)) + " sonra " + t.street + " kavşağı, düz devam. Dikkatli geçin.", false, now); return; }
                 continue;
@@ -147,11 +147,11 @@ public final class WalkGuide {
                 t.pre = t.now = true;
                 if (t.stairs) say("Dikkat, merdiven.", true, now);
                 else { Turn n = after(t); double run = (n == null ? length() : n.at) - t.at;
-                    say("Şimdi " + turnText(t.angle) + (t.street.isEmpty() ? "" : ", " + t.street) + ". Sonra " + m(run) + " düz.", true, now); }
+                    say("Şimdi " + turnText(t.angle) + (t.street.isEmpty() ? "" : ", " + t.street) + ". " + (n != null && !n.stairs && run <= 40 ? near(n, run) : "Sonra " + m(run) + " düz."), true, now); }
                 return;
             }
             if (!t.pre && d <= 35) { t.pre = true; if (d > 14) { say(m(d) + " sonra " + (t.stairs ? "merdiven var." : turnText(t.angle) + "."), false, now); return; } }
-            if (d > 35) break;
+            break;      // önceki dönüş yapılmadan sonraki söylenmez
         }
         // Ters yöne bakıyor ya da yürüyorsa
         int c = clock();
@@ -161,6 +161,7 @@ public final class WalkGuide {
         if (saidLeft - left() >= 80 || now - lastSay > 40000) say(nextText(), false, now);
     }
 
+    private String near(Turn n, double run) { n.pre = true; return m(run) + " gidip " + turnText(n.angle) + "."; }
     private Turn after(Turn t) { for (Turn x : turns) if (!x.cross && x.at > t.at + 1) return x; return null; }
     /** Yolun 15 metre ilerisine göre saat yönü. */
     private int clock() { if (Double.isNaN(curHead)) return 0; double[] q = at(s + 15); return TripEngine.clock(TripEngine.bearing(curLat, curLng, q[0], q[1]), curHead); }

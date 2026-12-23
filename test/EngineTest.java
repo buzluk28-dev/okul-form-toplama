@@ -50,6 +50,11 @@ public class EngineTest {
         for(int i=0;i<5;i++){z2.get(i).dk=430+i*4;} TripEngine et=new TripEngine(z2,(k,x)->{}); et.onLocation(40.2300,33.0336,5,1000); et.onLocation(40.2260,33.0336,5,60000);
         ok(et.etaMinutes()==12,"tarifeye gore sure 12 dk: "+et.etaMinutes()+" / "+et.status());
         ok(TripEngine.clock(90,0)==3&&TripEngine.clock(10,350)==1&&TripEngine.clock(0,0)==12&&TripEngine.clock(0,90)==9&&Math.round(TripEngine.bearing(40,33,40,33.01))==90,"saat yonu");
+        // Araba: 90 km hız, yoldan 25 m yanda, durmadan
+        for (double kmh : new double[]{50, 90}) { ev.clear(); TripEngine car=new TripEngine(seg(0,12),(k,x)->ev.add(k+": "+x)); car.car=true; double vv=kmh/3.6; long tt=0;
+            for(int i=0;i<12;i++){double la=(Double)D[i][2],lo=(Double)D[i][3],lb=(Double)D[i+1][2],lc=(Double)D[i+1][3];int m=(int)Math.max(1,TripEngine.dist(la,lo,lb,lc)/vv);for(int k=0;k<m;k++)car.onLocation(la+(lb-la)*k/m+0.0001,lo+(lc-lo)*k/m+0.0002,8,tt+=1000);}
+            for(int k=0;k<4;k++)car.onLocation((Double)D[12][2]+k*0.0001,(Double)D[12][3],8,tt+=1000);
+            String rep=car.report(0); if(kmh==90)System.out.println(rep); ok(rep.contains("13 durak söylendi, 0 durak atlandı")&&c(ev,"ARRIVED")==1&&ev.stream().noneMatch(x->x.contains("oför")||x.contains("düğme")),"araba "+kmh+" km: "+rep.split("\n")[0]); }
         System.out.println(fails==0?"TUMU GECTI":"HATA "+fails); System.exit(fails);
     }
 }

@@ -25,7 +25,8 @@ public class TripService extends Service implements LocationListener, TripEngine
     private List<Stop> seg;
     private final List<Leg> legs = new ArrayList<>();
     static volatile double[] walkTo;          // şu anki yürüyüşün hedefi, Google Haritalar için
-    private boolean google; private int firstLeg;
+    private boolean google, car; private int firstLeg;
+    private final StringBuilder record = new StringBuilder();   // son yolculuğun kaydı, yalnızca telefonda durur
     private boolean plan, walking;            // walking: yeni yürüyüş yolu isteniyor
     private long legStart; private double[] here;
     private int leg;
@@ -67,7 +68,7 @@ public class TripService extends Service implements LocationListener, TripEngine
 
     private void begin(Intent i) {
         cleanup();
-        simulated = i.getBooleanExtra("deneme", false);
+        simulated = i.getBooleanExtra("deneme", false); car = i.getBooleanExtra("araba", false); record.setLength(0);
         Notification n = Notes.build(this, "Yolculuk takip ediliyor", new String[]{"Neredeyim", "Sonraki adıma geç", "Durdur"},
                 new Intent[]{new Intent(this, TripService.class).setAction(WHERE), new Intent(this, TripService.class).setAction(NEXT), new Intent(this, TripService.class).setAction(STOP)});
         try {
@@ -99,7 +100,7 @@ public class TripService extends Service implements LocationListener, TripEngine
             while (leg + 1 < legs.size() && legs.get(leg).trivial()) leg++;
             firstLeg = leg; startLeg(leg); say(intro(), false);
         } else startLeg(0);
-        if (!plan) say((simulated ? "Deneme yolculuğu başladı. " : "Takip başlatıldı. ") + legs.get(0).hat + " hattı. İneceğiniz durak " + end(0)
+        if (!plan) say((simulated ? "Deneme yolculuğu başladı. " : car ? "Araba denemesi başladı. Otobüs bilgisi söylenmeyecek. " : "Takip başlatıldı. ") + legs.get(0).hat + " hattı. İneceğiniz durak " + end(0)
                 + "." + (legs.size() > 1 ? " Oradan " + legs.get(1).hat + " hattına aktarma var." : ""), false);
         if (simulated) { simulate(); return; }
         lm = Gps.start(this, this);
@@ -110,10 +111,11 @@ public class TripService extends Service implements LocationListener, TripEngine
     private String end(int k) { return legs.get(k).to; }
 
     private void startLeg(int k) {
+        keep();
         leg = k; Leg l = legs.get(k); legStart = SystemClock.elapsedRealtime(); engine = null; guide = null;
         walkTo = null;
         if (l.type == Leg.WALK) { guide = walkGuide(l); guide.quiet = google; walkTo = new double[]{l.lat, l.lng}; }
-        else { seg = l.stops; engine = new TripEngine(seg, this, k == 0 && !plan ? 200 : 1500); }
+        else { seg = l.stops; engine = new TripEngine(seg, this, k == 0 && !plan ? 200 : 1500); engine.car = car; }
         // Yürürken "Otobüsüm nerede?" bir sonraki otobüsü sorar.
         Leg b = l; for (int j = k; j < legs.size() && b.type != Leg.BUS; j++) b = legs.get(j);
         board = b.type == Leg.BUS ? b.first() : null; boardHat = b.hat;
@@ -174,6 +176,15 @@ public class TripService extends Service implements LocationListener, TripEngine
         startLeg(k); say(head + intro(), manual);
     }
 
+    /** Biten otobüs parçasının durak kaydını dosyaya ekler. */
+    private void keep() {
+        if (engine == null || simulated || legs.isEmpty()) return;
+        long off = System.currentTimeMillis() - SystemClock.elapsedRealtime(); String r = engine.report(off);
+        if (record.length() == 0) record.append(new java.text.SimpleDateFormat("d MMMM yyyy, HH:mm", new Locale("tr", "TR")).format(new Date())).append(car ? ", araba denemesi" : "").append("\n");
+        record.append("\n").append(legs.get(leg).hat).append(" hattı, ").append(seg.get(0).ad).append(" - ").append(seg.get(seg.size() - 1).ad).append("\n").append(r);
+        try (java.io.Writer w = new java.io.OutputStreamWriter(openFileOutput("kayit.txt", 0), java.nio.charset.StandardCharsets.UTF_8)) { w.write(record.toString()); } catch (java.io.IOException ignored) { }
+    }
+
     /** Kulaklığın oynat/duraklat düğmesi "Neredeyim?" der. */
     private void headset() {
         ms = new MediaSession(this, "SesliDurak");
@@ -203,7 +214,7 @@ public class TripService extends Service implements LocationListener, TripEngine
             if (!running) return;
             if (!lost && SystemClock.elapsedRealtime() - lastGood > 45000) {
                 lost = true;
-                if (legs.get(leg).type != Leg.RAIL) say("Dikkat, konum alınamıyor. Durak uyarıları gelmeyebilir. Şoföre haber verin.", true);
+                if (legs.get(leg).type != Leg.RAIL) say("Dikkat, konum alınamıyor. Durak uyarıları gelmeyebilir." + (car ? "" : " Şoföre haber verin."), true);
             }
             h.postDelayed(this, 10000);
         }
@@ -238,7 +249,7 @@ public class TripService extends Service implements LocationListener, TripEngine
         if (e != engine || e.isDone() || acc > TripEngine.MAX_ACC) return;
 
         // Durakta beklerken otobüsün gelişini de söyler; otobüs hareket edince susar.
-        if (legs.get(leg).type != Leg.BUS) return;
+        if (legs.get(leg).type != Leg.BUS || car) return;
         if (bus == null && !busTried && !WaitService.running && e.nextIndex() <= 1 && e.toBoard() < 250 && v < 3) {
             busTried = true; bus = new BusWatch(legs.get(leg).hat, board.kod, null, null, this::say);
         } else if (bus != null && (v > 5 || e.nextIndex() > 1)) { bus.stop(); bus = null; }
@@ -294,7 +305,8 @@ public class TripService extends Service implements LocationListener, TripEngine
                 buzz(800, 4); say(text, true); say(text, false);
                 if (leg + 1 < legs.size()) { h.post(() -> { if (!running) return; if (plan) advance(false); else transfer(); }); break; }
                 lastArrival = end(leg) + " durağında otobüsten indim.";
-                if (!simulated) Notes.arrived(this, lastArrival);
+                if (car) say("Deneme kaydı hazır. Uygulamada Son yolculuğun kaydı düğmesinden okuyabilir ya da gönderebilirsiniz.", false);
+                else if (!simulated) Notes.arrived(this, lastArrival);
                 h.postDelayed(() -> finish(null), 25000);
                 break;
         }
@@ -350,6 +362,7 @@ public class TripService extends Service implements LocationListener, TripEngine
     }
 
     private void finish(String text) {
+        keep();
         running = false; board = null; walkTo = null;
         h.removeCallbacksAndMessages(null);
         if (lm != null) { lm.removeUpdates(this); lm = null; }

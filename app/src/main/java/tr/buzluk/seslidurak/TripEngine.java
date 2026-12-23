@@ -29,6 +29,10 @@ public final class TripEngine {
     private double travelled;              // son duraktan beri gidilen yol (metre)
     private boolean gapSince;              // son duraktan beri konum kesildi mi
     private boolean saidMissed;
+    /** Araba denemesi: otobüse ve şoföre dair sözler söylenmez. */
+    public boolean car;
+    private double speed;                  // metre/saniye, yumuşatılmış
+    public final double[] minDist, saidDist, saidSpeed; public final long[] saidAt, minAt;   // deneme kaydı
     private double ancLat, ancLng;
 
     private final double boardRadius;      // biniş durağına bu kadar yakınsa yolculuk oradan başlar
@@ -42,6 +46,8 @@ public final class TripEngine {
     public TripEngine(List<Stop> stops, Listener out, double boardRadius) {
         this.boardRadius = boardRadius;
         this.stops = stops; this.out = out; this.exit = stops.size() - 1;
+        int n = stops.size(); minDist = new double[n]; saidDist = new double[n]; saidSpeed = new double[n]; saidAt = new long[n]; minAt = new long[n];
+        java.util.Arrays.fill(minDist, 1e9);
     }
 
     public boolean isDone() { return done; }
@@ -54,6 +60,9 @@ public final class TripEngine {
         return 2 * r * Math.asin(Math.min(1, Math.sqrt(h)));
     }
 
+    /** Hızlı giderken cümle bitene kadar durak geçilmesin diye daha erken söylenir: 90 km hızda yaklaşık 100 metre. */
+    double reach() { return Math.max(REACH, Math.min(110, speed * 4)); }
+
     private double to(int i) {
         Stop s = stops.get(i);
         return s.hasPos() ? dist(lat, lng, s.lat, s.lng) : Double.MAX_VALUE;
@@ -61,9 +70,12 @@ public final class TripEngine {
 
     public void onLocation(double la, double ln, double acc, long timeMs) {
         if (done || acc > MAX_ACC) return;
+        long lastFix0 = lastFix;
         boolean gap = lastFix >= 0 && timeMs - lastFix > 20000;
         if (lastFix >= 0) {
             // Konum titremesi yol sayılmasın diye en az 25 metrelik ilerlemeler toplanır.
+            double dt = (timeMs - lastFix0) / 1000.0;
+            if (dt > 0.2) speed = dt > 10 ? 0 : speed * 0.6 + 0.4 * Math.min(45, dist(lat, lng, la, ln) / dt);
             double step = dist(ancLat, ancLng, la, ln);
             if (step > 25) { travelled += step; ancLat = la; ancLng = ln; }
         }
@@ -72,6 +84,7 @@ public final class TripEngine {
         lat = la; lng = ln;
         lastFix = timeMs;
 
+        for (int i = 0; i <= exit; i++) { double d = to(i); if (d < minDist[i]) { minDist[i] = d; minAt[i] = timeMs; } }
         if (next < 0) { begin(); if (next < 0) return; hitTime = timeMs; travelled = 0; }
 
         // İlerideki duraklardan birine ulaşıldı mı? Konum kesilmişse daha ileriye bakılır.
@@ -79,8 +92,12 @@ public final class TripEngine {
         // Karşı yöndeki durak yakın olabilir: durak atlanacaksa oraya kadar yol gerçekten gidilmiş olmalı.
         int hit = -1;
         for (int i = next; i <= last && hit < 0; i++)
-            if (to(i) <= REACH && plausible(i, timeMs)) hit = i;
-        if (hit >= 0) { lastHit = hit; hitTime = timeMs; travelled = 0; gapSince = false; mins[0] = mins[1] = mins[2] = 1e9; saidAway = false; reached(hit); if (done) return; }
+        {
+            // Atlayarak ileri geçmek için o durağa sıradakinden belirgin biçimde yakın olunmalı; karşı yöndeki durak öne geçmesin.
+            double d = to(i), lim = i == next || to(next) > d + 60 ? reach() : REACH;
+            if (d <= lim && plausible(i, timeMs)) hit = i;
+        }
+        if (hit >= 0) { lastHit = hit; hitTime = timeMs; travelled = 0; gapSince = false; saidAt[hit] = timeMs; saidDist[hit] = to(hit); saidSpeed[hit] = speed; mins[0] = mins[1] = mins[2] = 1e9; saidAway = false; reached(hit); if (done) return; }
 
         checkRoute(timeMs);
         if (exit - next >= 2 && !saidEta) {
@@ -92,15 +109,16 @@ public final class TripEngine {
         double de = to(exit);
         if (exit - next <= 4) {
             exitMin = Math.min(exitMin, de);
-            if (de <= NEAR_EXIT && !saidNear && enough(exit, NEAR_EXIT, timeMs)) {
-                saidNear = true;
+            double ne = Math.max(NEAR_EXIT, speed * 25);
+            if (de <= ne && !saidNear && enough(exit, ne, timeMs)) {
+                saidNear = true; exitMin = de;   // gidişte karşı kaldırımdan geçerken ölçülen uzaklık sayılmaz
                 out.onEvent(Kind.NEAR_EXIT, "İnmeye hazırlanın. " + stops.get(exit).ad + " durağına "
                         + meters(de) + " kaldı.");
             }
             if (saidNear && !saidMissed && de > exitMin + 200 && plausible(exit, timeMs)) {
                 saidMissed = true;
                 out.onEvent(Kind.MISSED, "Dikkat, " + stops.get(exit).ad
-                        + " durağını geçmiş olabilirsiniz. Şoföre sorun.");
+                        + " durağını geçmiş olabilirsiniz." + (car ? "" : " Şoföre sorun."));
             }
         }
     }
@@ -145,7 +163,7 @@ public final class TripEngine {
             if (offCount++ == 0) offSince = now;
             if (offCount >= 5 && now - offSince >= 20000 && !saidOff) {
                 saidOff = true;
-                out.onEvent(Kind.OFF_ROUTE, "Dikkat, güzergahtan ayrılmış görünüyorsunuz. Doğru otobüste olduğunuzu şoföre sorun.");
+                out.onEvent(Kind.OFF_ROUTE, "Dikkat, güzergahtan ayrılmış görünüyorsunuz." + (car ? "" : " Doğru otobüste olduğunuzu şoföre sorun."));
             }
         } else { offCount = 0; if (slack < -300) saidOff = false; }
 
@@ -159,7 +177,7 @@ public final class TripEngine {
         }
         if (seen > 0 && away && !saidAway && !saidOff && !saidMissed) {
             saidAway = true;
-            out.onEvent(Kind.OFF_ROUTE, "Dikkat, sıradaki duraklardan uzaklaşıyorsunuz. Ters yönde ya da başka bir otobüste olabilirsiniz. Şoföre sorun.");
+            out.onEvent(Kind.OFF_ROUTE, "Dikkat, sıradaki duraklardan uzaklaşıyorsunuz." + (car ? "" : " Ters yönde ya da başka bir otobüste olabilirsiniz. Şoföre sorun."));
         }
     }
 
@@ -235,7 +253,7 @@ public final class TripEngine {
         if (left == 1) {
             saidNextExit = true;
             out.onEvent(Kind.NEXT_IS_EXIT, s.ad + " durağı. Dikkat, sıradaki durakta ineceksiniz: "
-                    + stops.get(exit).ad + ". İniş düğmesine basın.");
+                    + stops.get(exit).ad + "." + (car ? "" : " İniş düğmesine basın."));
         } else {
             out.onEvent(left <= 3 ? Kind.REMAIN : Kind.STOP,
                     s.ad + " durağı. Sıradaki durak " + stops.get(next).ad + ". " + remain(left));
@@ -247,6 +265,22 @@ public final class TripEngine {
     static String meters(double d) {
         if (d >= 1000) return String.format(new java.util.Locale("tr", "TR"), "%.1f kilometre", d / 1000);
         return Math.max(50, Math.round(d / 50) * 50) + " metre";
+    }
+
+    /** Durak durak deneme kaydı. clockOffset: konum zamanını gerçek saate çevirir. */
+    public String report(long clockOffset) {
+        StringBuilder b = new StringBuilder(); int said = 0, skip = 0, far = 0; java.text.SimpleDateFormat f = new java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.US);
+        f.setTimeZone(java.util.TimeZone.getTimeZone("Europe/Istanbul"));
+        int first = -1, last = -1; for (int i = 0; i <= exit; i++) if (saidAt[i] > 0) { if (first < 0) first = i; last = i; }
+        if (first < 0) return "Hiçbir durak söylenmedi.";
+        for (int i = first; i <= last; i++) {
+            Stop s = stops.get(i); b.append(s.sira).append(". ").append(s.ad).append(" (").append(s.kod).append("): ");
+            if (saidAt[i] > 0) { said++; b.append("saat ").append(f.format(new java.util.Date(saidAt[i] + clockOffset))).append(", durağa ").append(Math.round(saidDist[i])).append(" metre kala söylendi, hız ").append(Math.round(saidSpeed[i] * 3.6)).append(" km"); }
+            else { skip++; b.append("SÖYLENMEDİ"); }
+            b.append(", en yakın geçiş ").append(minDist[i] > 1e8 ? "bilinmiyor" : Math.round(minDist[i]) + " metre").append(".\n");
+            if (minDist[i] > 45) far++;
+        }
+        return said + " durak söylendi, " + skip + " durak atlandı. " + far + " durağın yanından 45 metreden uzak geçildi.\n\n" + b;
     }
 
     /** "Neredeyim?" düğmesinin yanıtı. */

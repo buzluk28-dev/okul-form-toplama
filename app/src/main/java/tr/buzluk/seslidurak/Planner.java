@@ -47,12 +47,14 @@ final class Planner {
                 if (x.getThoroughfare() == null && (x.getFeatureName() == null || Names.fold(x.getFeatureName()).equals("ankara"))) continue;
                 Place p = new Place(); String line = x.getMaxAddressLineIndex() >= 0 ? x.getAddressLine(0) : "", n = x.getFeatureName();
                 p.ad = n == null || n.matches("[0-9/ -]*[A-Za-z]?") ? line : n; 
-                // Aranan ad adresin içinde geçiyorsa başa o yazılır ("Mebusevleri" yerine "Anıtkabir").
-                String key = Names.fold(q.trim().split("\\s+")[0]);
-                if (!Names.fold(p.ad).contains(key)) for (String part : line.split(",")) if (Names.fold(part).contains(key)) { p.ad = part.trim(); break; }
-                if (p.ad.equals(line)) {   // uzun adresin yalnızca başı ad olarak okunur
+                // Adresin aranan sözcükleri en çok taşıyan parçası ad olur ("Mebusevleri" yerine "Anıtkabir").
+                String[] words = Names.fold(q.trim()).split("\\s+"); int top = 0; String pick = null;
+                for (String part : line.split(",")) { String z = part.trim(); if (z.matches("\\d{5}.*")) continue; int k = 0; for (String o : words) if (o.length() > 2 && Names.fold(z).contains(o)) k++; if (k > top) { top = k; pick = z; } }
+                int own = 0; for (String o : words) if (Names.fold(p.ad).contains(o)) own++;
+                if (pick != null && top > own && !p.ad.equals(line)) p.ad = pick;
+                if (p.ad.equals(line) || p.ad.matches("\\d{5}.*")) {   // uzun adresin yalnızca başı ad olarak okunur
                     StringBuilder b = new StringBuilder(); int k = 0;
-                    for (String part : line.split(",")) if (!part.trim().isEmpty() && k++ < 2) b.append(k > 1 ? ", " : "").append(part.trim());
+                    for (String part : line.split(",")) if (!part.trim().isEmpty() && !part.trim().matches("\\d{5}.*") && k++ < 2) b.append(k > 1 ? ", " : "").append(part.trim());
                     if (b.length() > 0) p.ad = b.toString();
                 }
                 p.adres = p.ad.equals(line) ? "" : line; p.lat = x.getLatitude(); p.lng = x.getLongitude(); add(r, p);
