@@ -1,0 +1,23 @@
+name: Deneme
+on:
+  push:
+    branches: [ego-sesli-durak]
+    paths: ['apk/EgoSesliDurak.apk', 'test/telefon.py']
+permissions:
+  contents: read
+jobs:
+  telefon:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          $ANDROID_HOME/build-tools/34.0.0/apksigner verify --verbose --print-certs apk/EgoSesliDurak.apk
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          script: python3 test/telefon.py apk/EgoSesliDurak.apk

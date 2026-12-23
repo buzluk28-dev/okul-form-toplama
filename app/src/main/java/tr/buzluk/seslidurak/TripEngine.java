@@ -31,7 +31,16 @@ public final class TripEngine {
     private boolean saidMissed;
     private double ancLat, ancLng;
 
-    public TripEngine(List<Stop> stops, Listener out) {
+    private final double boardRadius;      // biniş durağına bu kadar yakınsa yolculuk oradan başlar
+    private final double[] mins = {1e9, 1e9, 1e9};   // sıradaki üç durağa en çok yaklaşılan uzaklık
+    private boolean saidAway, saidEta;
+    private int offCount; private long offSince;
+    private int firstEta = -1;
+
+    public TripEngine(List<Stop> stops, Listener out) { this(stops, out, 200); }
+
+    public TripEngine(List<Stop> stops, Listener out, double boardRadius) {
+        this.boardRadius = boardRadius;
         this.stops = stops; this.out = out; this.exit = stops.size() - 1;
     }
 
@@ -71,14 +80,14 @@ public final class TripEngine {
         int hit = -1;
         for (int i = next; i <= last && hit < 0; i++)
             if (to(i) <= REACH && plausible(i, timeMs)) hit = i;
-        if (hit >= 0) { lastHit = hit; hitTime = timeMs; travelled = 0; gapSince = false; reached(hit); if (done) return; }
+        if (hit >= 0) { lastHit = hit; hitTime = timeMs; travelled = 0; gapSince = false; mins[0] = mins[1] = mins[2] = 1e9; saidAway = false; reached(hit); if (done) return; }
 
-        double nearest = Double.MAX_VALUE;
-        for (int i = Math.max(0, next - 1); i <= Math.min(exit, next + WINDOW); i++) nearest = Math.min(nearest, to(i));
-        if (nearest > 4000 && !saidOff) {
-            saidOff = true;
-            out.onEvent(Kind.OFF_ROUTE, "Dikkat, güzergahtan uzak görünüyorsunuz. Doğru otobüste olduğunuzu şoföre sorun.");
-        } else if (nearest < 1500) saidOff = false;
+        checkRoute(timeMs);
+        if (exit - next >= 2 && !saidEta) {
+            int m = etaMinutes();
+            if (firstEta < 0) firstEta = m;
+            if (m <= 10 && firstEta >= 14) { saidEta = true; out.onEvent(Kind.INFO, "İnişe yaklaşık 10 dakika var."); }
+        }
 
         double de = to(exit);
         if (exit - next <= 4) {
@@ -120,6 +129,84 @@ public final class TripEngine {
         return sum;
     }
 
+    /** Güzergahtan ayrılma ve ters yöne gitme denetimi. Yol kıvrılabildiği için eşikler geniş tutulur. */
+    private void checkRoute(long now) {
+        if (lastHit < 0 && travelled < 1500) return;       // henüz binilmemiş olabilir
+        int a = Math.max(0, lastHit < 0 ? next : lastHit);
+        double slack = Double.MAX_VALUE; Stop p = null;    // en yakın iki durak arası koridora uzaklık payı
+        for (int i = a; i <= Math.min(exit, next + WINDOW); i++) {
+            Stop s = stops.get(i);
+            if (!s.hasPos()) continue;
+            if (p != null) slack = Math.min(slack, toLine(p, s) - Math.max(700, 0.4 * dist(p.lat, p.lng, s.lat, s.lng)));
+            else slack = Math.min(slack, to(i) - 700);
+            p = s;
+        }
+        if (slack > 0) {
+            if (offCount++ == 0) offSince = now;
+            if (offCount >= 5 && now - offSince >= 20000 && !saidOff) {
+                saidOff = true;
+                out.onEvent(Kind.OFF_ROUTE, "Dikkat, güzergahtan ayrılmış görünüyorsunuz. Doğru otobüste olduğunuzu şoföre sorun.");
+            }
+        } else { offCount = 0; if (slack < -300) saidOff = false; }
+
+        boolean away = true; int seen = 0;
+        for (int j = 0; j < 3 && next + j <= exit; j++) {
+            double d = to(next + j);
+            if (d > 1e8) continue;
+            seen++;
+            mins[j] = Math.min(mins[j], d);
+            if (d < mins[j] + 700) away = false;
+        }
+        if (seen > 0 && away && !saidAway && !saidOff && !saidMissed) {
+            saidAway = true;
+            out.onEvent(Kind.OFF_ROUTE, "Dikkat, sıradaki duraklardan uzaklaşıyorsunuz. Ters yönde ya da başka bir otobüste olabilirsiniz. Şoföre sorun.");
+        }
+    }
+
+    private double toLine(Stop a, Stop b) {
+        double k = Math.cos(Math.toRadians(a.lat)), m = 111195;
+        double bx = (b.lng - a.lng) * k * m, by = (b.lat - a.lat) * m, x = (lng - a.lng) * k * m, y = (lat - a.lat) * m;
+        double l2 = bx * bx + by * by, t = l2 == 0 ? 0 : Math.max(0, Math.min(1, (x * bx + y * by) / l2));
+        return Math.hypot(x - t * bx, y - t * by);
+    }
+
+    /** İki komşu durak arası süre: tarife varsa oradan, yoksa uzaklıktan. Dakika. */
+    private double leg(int i) {
+        Stop a = stops.get(i), b = stops.get(i + 1);
+        if (a.dk >= 0 && b.dk >= 0) {
+            int d = b.dk - a.dk; if (d < -1000) d += 1440;
+            if (d >= 0 && d <= 20) return d;
+        }
+        return a.hasPos() && b.hasPos() ? dist(a.lat, a.lng, b.lat, b.lng) * 1.3 / 420 : 1.5;
+    }
+
+    /** İnişe kalan tahmini süre, dakika. Bilinmiyorsa -1. */
+    public int etaMinutes() {
+        if (next < 0 || done || Double.isNaN(lat)) return -1;
+        double m = 0;
+        if (next > 0) {
+            Stop a = stops.get(next - 1), b = stops.get(next);
+            double f = a.hasPos() && b.hasPos() ? Math.min(1, to(next) / Math.max(1, dist(a.lat, a.lng, b.lat, b.lng))) : 0.5;
+            m += f * leg(next - 1);
+        }
+        for (int i = next; i < exit; i++) m += leg(i);
+        return (int) Math.max(1, Math.round(m));
+    }
+
+    public double toBoard() { return Double.isNaN(lat) ? Double.MAX_VALUE : to(0); }
+
+    public static double bearing(double a, double b, double c, double d) {
+        double y = Math.sin(Math.toRadians(d - b)) * Math.cos(Math.toRadians(c));
+        double x = Math.cos(Math.toRadians(a)) * Math.sin(Math.toRadians(c))
+                - Math.sin(Math.toRadians(a)) * Math.cos(Math.toRadians(c)) * Math.cos(Math.toRadians(d - b));
+        return (Math.toDegrees(Math.atan2(y, x)) + 360) % 360;
+    }
+    /** Baktığı yöne göre saat yönü: 12 tam karşı, 3 sağ, 6 arka, 9 sol. */
+    public static int clock(double bearing, double heading) {
+        int h = (int) Math.round((((bearing - heading) % 360) + 360) % 360 / 30) % 12;
+        return h == 0 ? 12 : h;
+    }
+
     private void begin() {
         double min = Double.MAX_VALUE;
         for (int i = 0; i <= exit; i++) min = Math.min(min, to(i));
@@ -128,10 +215,11 @@ public final class TripEngine {
             return;
         }
         // Gidiş ve dönüş durakları karşılıklı olabilir: yakın olanlardan biniş durağına en yakın sıradaki seçilir.
-        for (int i = 0; i <= exit; i++) if (to(i) <= min + 80) { next = i; break; }
+        if (to(0) <= boardRadius) next = 0;
+        else for (int i = 0; i <= exit; i++) if (to(i) <= min + 80) { next = i; break; }
         saidOff = false;
         if (next == exit && exit > 0) return;
-        if (to(next) > REACH)
+        if (next > 0 && to(next) > REACH)
             out.onEvent(Kind.INFO, "Takip başladı. En yakın durak " + stops.get(next).ad + ". " + remain(exit - next + 1));
     }
 
@@ -170,6 +258,8 @@ public final class TripEngine {
         double d = to(next);
         if (d < 1e6) s += ", kuş uçuşu " + meters(d);
         if (next == exit) return s + ". Bu, ineceğiniz durak.";
-        return s + ". " + remain(exit - next + 1).replace(".", "") + ": " + stops.get(exit).ad + ".";
+        s += ". " + remain(exit - next + 1).replace(".", "") + ": " + stops.get(exit).ad + ".";
+        int m = etaMinutes();
+        return m > 0 ? s + " Yaklaşık " + m + " dakika." : s;
     }
 }

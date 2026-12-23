@@ -3,7 +3,7 @@ package tr.buzluk.seslidurak;
 import android.Manifest;
 import android.app.*;
 import android.content.*;
-import android.content.pm.PackageManager;
+import android.content.pm.*;
 import android.location.*;
 import android.os.*;
 import android.speech.tts.TextToSpeech;
@@ -16,7 +16,8 @@ import java.util.*;
 public class MainActivity extends Activity {
     private EditText hatBox;
     private TextView info;
-    private Button load, board, exit;
+    private Button load, board, exit, transfer;
+    private JSONArray legs = new JSONArray();   // aktarmalı yolculukta önceki otobüsler
     private SharedPreferences pref;
     private String hat = "";
     private List<Stop> stops;
@@ -32,32 +33,39 @@ public class MainActivity extends Activity {
         int p = (int) (16 * getResources().getDisplayMetrics().density);
         v.setPadding(p, p, p, p);
 
+        info = new TextView(this); info.setTextSize(18); info.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE); v.addView(info);
+        head(v, "Yolculuk");
+        button(v, "Yolculuğu başlat", x -> withLocation(() -> start(false)));
+        button(v, "Neredeyim?", x -> control(TripService.WHERE));
+        button(v, "Durdur", x -> control(TripService.STOP));
+        button(v, "Kayıtlı yolculuklarım", x -> favorites());
+        head(v, "Otobüs bekleme");
+        button(v, "Otobüsüm nerede?", x -> whereBus(false));
+        button(v, "Duraktan geçen bütün hatlar", x -> whereBus(true));
+        button(v, "Otobüs yaklaşınca haber ver", x -> waitBus());
+        button(v, "Biniş durağına yönlendir", x -> withLocation(this::walk));
+        head(v, "Hat ve durak seçimi");
         TextView l = new TextView(this); l.setText("Hat numarası"); l.setTextSize(18); v.addView(l);
         hatBox = new EditText(this); hatBox.setId(View.generateViewId()); hatBox.setSingleLine();
         hatBox.setInputType(InputType.TYPE_CLASS_PHONE); hatBox.setTextSize(22); l.setLabelFor(hatBox.getId());
         hatBox.setText(pref.getString("hat", "487")); v.addView(hatBox);
         load = button(v, "Hattı yükle", x -> loadLine(false));
-        info = new TextView(this); info.setTextSize(18); info.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE); v.addView(info);
         board = button(v, "", x -> pickBoard(null));
-        button(v, "Biniş durağını yakınımdan seç", x -> withLocation(this::pickNearby));
+        button(v, "Biniş durağını yakınımdan seç", x -> withLocation(() -> here(this::pickBoard)));
         exit = button(v, "", x -> pickExit());
-        button(v, "Yolculuğu başlat", x -> withLocation(() -> start(false)));
-        button(v, "Neredeyim?", x -> {
-            if (TripService.running) startService(new Intent(this, TripService.class).setAction(TripService.WHERE));
-            else say("Şu anda takip edilen yolculuk yok.");
-        });
-        button(v, "Takibi durdur", x -> {
-            if (TripService.running) startService(new Intent(this, TripService.class).setAction(TripService.STOP));
-            else say("Şu anda takip edilen yolculuk yok.");
-        });
-        button(v, "Kayıtlı yolculuklarım", x -> favorites());
+        transfer = button(v, "", x -> addTransfer());
         button(v, "Bu yolculuğu kaydet", x -> saveFavorite());
+        head(v, "Ayarlar ve diğer");
         button(v, "Deneme yolculuğu", x -> withLocation(() -> start(true)));
+        button(v, "İndim mesajı hazırla", x -> share(TripService.lastArrival.isEmpty() ? "Otobüsten indim." : TripService.lastArrival));
+        button(v, "Bulunduğum durağın konumunu düzelt", x -> withLocation(() -> here(this::fixStop)));
+        button(v, "Konum düzeltmelerini sil", x -> { pref.edit().remove("duzelt").apply(); stops = EgoApi.cached(this, hat); say("Düzeltmeler silindi, EGO konumlarına dönüldü."); });
         CheckBox all = new CheckBox(this); all.setText("Her durağı söyle"); all.setTextSize(18); all.setMinHeight(3 * p);
         all.setChecked(pref.getBoolean("hepsi", true));
         all.setOnCheckedChangeListener((x, on) -> pref.edit().putBoolean("hepsi", on).apply()); v.addView(all);
         button(v, "Ses motorunu seç", x -> pickEngine());
         button(v, "Hattın duraklarını güncelle", x -> loadLine(true));
+        button(v, "Nasıl kullanılır?", x -> help());
 
         ScrollView s = new ScrollView(this); s.addView(v); s.setFitsSystemWindows(true); setContentView(s);
         hat = pref.getString("hat", "487");
@@ -67,18 +75,133 @@ public class MainActivity extends Activity {
         if (stops == null) info.setText("Önce hattı yükleyin. İnternet yalnızca bu adımda gerekir.");
         else info.setText(hat + " hattı hazır, " + stops.size() + " durak.");
         refresh();
-        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
+        handle(getIntent());
+        if (getIntent().getAction() != null && Intent.ACTION_MAIN.equals(getIntent().getAction()) && Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
             requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 2);
     }
 
     private Button button(LinearLayout v, String t, View.OnClickListener c) {
         Button b = new Button(this); b.setText(t); b.setAllCaps(false); b.setTextSize(20); b.setOnClickListener(c); v.addView(b); return b;
     }
+    private void head(LinearLayout v, String t) {
+        TextView h = new TextView(this); h.setText(t); h.setTextSize(22); h.setPadding(0, 40, 0, 8);
+        if (Build.VERSION.SDK_INT >= 28) h.setAccessibilityHeading(true);
+        v.addView(h);
+    }
     private void say(String s) { info.setText(s); }
+
+    @Override protected void onNewIntent(Intent i) { super.onNewIntent(i); setIntent(i); handle(i); }
+
+    /** Ana ekran kısayolu ya da "indim" bildirimi ile açıldıysa. */
+    private void handle(Intent i) {
+        if (i == null || i.getAction() == null) return;
+        if ("indim".equals(i.getAction())) share(i.getStringExtra("mesaj"));
+        else if ("baslat".equals(i.getAction())) {
+            JSONArray a = favs();
+            for (int k = 0; k < a.length(); k++) if (a.optJSONObject(k).optString("id").equals(i.getStringExtra("id"))) { i.setAction(null); run(a.optJSONObject(k)); return; }
+            say("Bu yolculuk silinmiş.");
+        }
+    }
+
+    private void control(String action) {
+        boolean any = false;
+        if (TripService.running) { any = true; startService(new Intent(this, TripService.class).setAction(action)); }
+        if (WalkService.running) { any = true; startService(new Intent(this, WalkService.class).setAction(action)); }
+        if (WaitService.running) { any = true; startService(new Intent(this, WaitService.class).setAction(action)); }
+        if (!any) say("Şu anda çalışan bir takip yok.");
+    }
+
+    private String boardLine() { return TripService.running && TripService.board != null ? TripService.boardHat : hat; }
+
+    private Stop boardStop() {
+        if (TripService.running && TripService.board != null) return TripService.board;
+        if (stops == null || from < 0) { say("Önce hattı yükleyip bineceğiniz durağı seçin."); return null; }
+        return stops.get(from);
+    }
+
+    private void whereBus(boolean all) {
+        Stop b = boardStop(); if (b == null) return;
+        String line = boardLine(); say("EGO'ya soruluyor.");
+        new Thread(() -> {
+            try {
+                List<EgoApi.Bus> r = EgoApi.buses(all ? null : line, b.kod);
+                List<String> t = new ArrayList<>();
+                for (EgoApi.Bus x : r) if (x.coming()) t.add(x.text());
+                for (EgoApi.Bus x : r) if (!x.live()) t.add(x.text());
+                runOnUiThread(() -> {
+                    if (isFinishing()) return;
+                    if (t.isEmpty()) { say("Bu durağa gelen otobüs görünmüyor."); return; }
+                    say(t.get(0));
+                    new AlertDialog.Builder(this).setTitle(b.ad + " durağı").setItems(t.toArray(new String[0]), null).setPositiveButton("Kapat", null).show();
+                });
+            } catch (Exception e) { runOnUiThread(() -> say("Otobüs bilgisi alınamadı. İnternet bağlantınızı denetleyin.")); }
+        }).start();
+    }
+
+    private void waitBus() {
+        Stop b = boardStop(); if (b == null) return;
+        startForegroundService(new Intent(this, WaitService.class).putExtra("hat", boardLine()).putExtra("kod", b.kod).putExtra("ad", b.ad));
+    }
+
+    private void walk() {
+        Stop b = boardStop(); if (b == null) return;
+        if (!b.hasPos()) { say("Bu durağın konumu yok."); return; }
+        startForegroundService(new Intent(this, WalkService.class).putExtra("lat", b.lat).putExtra("lng", b.lng).putExtra("ad", b.ad));
+    }
+
+    private void share(String text) {
+        startActivity(Intent.createChooser(new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), "Kime haber verilsin?"));
+    }
+
+    private void addTransfer() {
+        if (legs.length() > 0) { legs = new JSONArray(); refresh(); say("Aktarma kaldırıldı."); return; }
+        if (stops == null || from < 0 || to < 0) { say("Önce ilk otobüsün hattını, biniş ve iniş durağını seçin."); return; }
+        legs.put(legNow()); String first = stops.get(to).ad;
+        from = to = -1; refresh();
+        say("İlk otobüs tamam, " + first + " durağında ineceksiniz. Şimdi ikinci hattın numarasını yazıp yükleyin, sonra duraklarını seçin.");
+        hatBox.setText(""); hatBox.requestFocus();
+    }
+
+    private JSONObject legNow() {
+        try { return new JSONObject().put("hat", hat).put("bin", stops.get(from).kod).put("in", stops.get(to).kod).put("bi", from).put("ii", to)
+                .put("ad", hat + ", " + stops.get(from).ad + " durağından " + stops.get(to).ad + " durağına"); }
+        catch (JSONException e) { throw new IllegalStateException(e); }
+    }
+
+    private void fixStop(Location l) {
+        if (!ready()) return;
+        if (!l.hasAccuracy() || l.getAccuracy() > 25) { say("Konum yeterince kesin değil. Açık havada biraz bekleyip yeniden deneyin."); return; }
+        List<Integer> idx = new ArrayList<>(); List<String> t = new ArrayList<>();
+        for (int i = 0; i < stops.size(); i++) if (stops.get(i).hasPos() && away(l, i) < 500) idx.add(i);
+        idx.sort(Comparator.comparingDouble(i -> away(l, i)));
+        if (idx.isEmpty()) { say("500 metre içinde bu hattın durağı yok."); return; }
+        for (int i : idx) t.add(label(i) + ", " + Math.round(away(l, i)) + " metre");
+        list("Hangi duraktasınız?", idx, t, i -> new AlertDialog.Builder(this).setTitle(stops.get(i).ad)
+            .setMessage("Durağın konumu " + Math.round(away(l, i)) + " metre kaydırılacak. Şu anda tam durakta mısınız?")
+            .setPositiveButton("Evet, düzelt", (d, w) -> {
+                Stop s = stops.get(i);
+                try { EgoApi.fix(this, s.kod, l.getLatitude(), l.getLongitude()); } catch (Exception e) { say("Kaydedilemedi."); return; }
+                for (Stop x : stops) if (x.kod.equals(s.kod)) { x.lat = l.getLatitude(); x.lng = l.getLongitude(); }
+                if (TripService.running) startService(new Intent(this, TripService.class).setAction(TripService.RELOAD).putExtra("kod", s.kod).putExtra("lat", l.getLatitude()).putExtra("lng", l.getLongitude()));
+                say(s.ad + " durağının konumu düzeltildi.");
+            }).setNegativeButton("Vazgeç", null).show());
+    }
+
+    private void help() {
+        new AlertDialog.Builder(this).setTitle("Nasıl kullanılır?").setMessage(
+            "1. Hat numarasını yazıp Hattı yükle düğmesine basın.\n\n2. Bineceğiniz ve ineceğiniz durağı seçin.\n\n"
+            + "3. Durağa giderken Biniş durağına yönlendir düğmesini kullanın. Saat 12 tam karşınız, saat 3 sağınız, saat 9 solunuzdur. Yön kuş uçuşudur, trafiği bilmez.\n\n"
+            + "4. Durağa gelince Yolculuğu başlat düğmesine basın. Otobüsün gelişini, sonra durakları ve ineceğiniz yeri söyler. Ekranı kapatabilirsiniz.\n\n"
+            + "5. Yolculukta kulaklığın oynat düğmesine basınca nerede olduğunuzu söyler. O sırada müzik çalıyorsa düğme müziğe gidebilir.\n\n"
+            + "6. Aktarma için ilk otobüsün duraklarını seçin, Aktarma ekle düğmesine basın, sonra ikinci hattı seçin.\n\n"
+            + "7. Yolculuğu kaydedince ana ekrana kısayol koyabilirsiniz.\n\n"
+            + "Bilgiler EGO'dan alınır ve yanlış olabilir. İneceğiniz durağı şoföre de söyleyin.").setPositiveButton("Kapat", null).show();
+    }
 
     private void refresh() {
         board.setText("Bineceğim durak: " + (from < 0 ? "seçilmedi" : stops.get(from).ad));
         exit.setText("İneceğim durak: " + (to < 0 ? "seçilmedi" : stops.get(to).ad));
+        transfer.setText(legs.length() == 0 ? "Aktarma ekle" : "Aktarmayı kaldır. İlk otobüs: " + legs.optJSONObject(0).optString("ad"));
         pref.edit().putString("hat", hat).putInt("bin", from).putInt("in", to).apply();
     }
 
@@ -164,26 +287,37 @@ public class MainActivity extends Activity {
         });
     }
 
-    private void pickNearby() {
+    private interface Got { void at(Location l); }
+
+    private void here(Got g) {
         if (!ready()) return;
         LocationManager lm = (LocationManager) getSystemService(LOCATION_SERVICE);
         say("Konumunuz alınıyor.");
         try {
             if (Build.VERSION.SDK_INT >= 31)
-                lm.getCurrentLocation(LocationManager.FUSED_PROVIDER, null, getMainExecutor(), l -> { if (l == null) say("Konum alınamadı."); else pickBoard(l); });
+                lm.getCurrentLocation(LocationManager.FUSED_PROVIDER, new LocationRequest.Builder(1000).setQuality(LocationRequest.QUALITY_HIGH_ACCURACY).build(), null, getMainExecutor(),
+                        l -> { if (l == null) say("Konum alınamadı."); else g.at(l); });
             else lm.requestSingleUpdate(LocationManager.GPS_PROVIDER, new LocationListener() {
-                @Override public void onLocationChanged(Location l) { pickBoard(l); }
+                @Override public void onLocationChanged(Location l) { g.at(l); }
                 @Override public void onStatusChanged(String p, int s, Bundle b) {}
                 @Override public void onProviderEnabled(String p) {}
                 @Override public void onProviderDisabled(String p) { say("Telefonun konum özelliği kapalı."); }
             }, Looper.getMainLooper());
-        } catch (SecurityException e) { say("Konum izni verilmemiş."); }
+        } catch (SecurityException | IllegalArgumentException e) { say("Konum alınamadı. Konum iznini denetleyin."); }
     }
 
     private void start(boolean sim) {
         if (!ready()) return;
         if (from < 0 || to <= from) { say("Bineceğiniz ve ineceğiniz durağı seçin."); return; }
-        startForegroundService(new Intent(this, TripService.class).putExtra("hat", hat).putExtra("bin", from).putExtra("in", to).putExtra("deneme", sim));
+        try {
+            JSONArray a = new JSONArray();
+            for (int i = 0; i <= legs.length(); i++) {
+                JSONObject o = i < legs.length() ? legs.getJSONObject(i) : legNow();
+                a.put(new JSONObject().put("hat", o.getString("hat")).put("bin", o.getInt("bi")).put("in", o.getInt("ii")));
+            }
+            stopService(new Intent(this, WaitService.class)); stopService(new Intent(this, WalkService.class));
+            startForegroundService(new Intent(this, TripService.class).putExtra("yol", a.toString()).putExtra("deneme", sim));
+        } catch (JSONException e) { say("Yolculuk başlatılamadı."); }
     }
 
     private void withLocation(Runnable r) {
@@ -202,12 +336,25 @@ public class MainActivity extends Activity {
 
     private void saveFavorite() {
         if (stops == null || from < 0 || to < 0) { say("Önce hattı ve durakları seçin."); return; }
-        try {
-            JSONArray a = favs();
-            a.put(new JSONObject().put("hat", hat).put("bin", stops.get(from).kod).put("in", stops.get(to).kod)
-                    .put("ad", hat + ", " + stops.get(from).ad + " durağından " + stops.get(to).ad + " durağına"));
-            pref.edit().putString("favori", a.toString()).apply(); say("Yolculuk kaydedildi.");
-        } catch (JSONException e) { say("Kaydedilemedi."); }
+        EditText q = new EditText(this); q.setHint("Yolculuğun adı, örneğin İşe git"); q.setSingleLine();
+        new AlertDialog.Builder(this).setTitle("Yolculuğu kaydet").setView(q).setPositiveButton("Kaydet", (d, w) -> {
+            try {
+                JSONArray l = new JSONArray(legs.toString()).put(legNow()); String ad = q.getText().toString().trim();
+                if (ad.isEmpty()) ad = l.getJSONObject(l.length() - 1).getString("ad");
+                JSONObject o = new JSONObject().put("id", "y" + System.currentTimeMillis()).put("ad", ad).put("yol", l);
+                pref.edit().putString("favori", favs().put(o).toString()).apply(); say(ad + " kaydedildi.");
+                new AlertDialog.Builder(this).setTitle("Ana ekrana kısayol konsun mu?").setMessage("Kısayola dokununca yolculuk hemen başlar.")
+                        .setPositiveButton("Kısayol koy", (a, b) -> shortcut(o)).setNegativeButton("Hayır", null).show();
+            } catch (JSONException e) { say("Kaydedilemedi."); }
+        }).setNegativeButton("Vazgeç", null).show();
+    }
+
+    private void shortcut(JSONObject o) {
+        ShortcutManager m = getSystemService(ShortcutManager.class);
+        if (m == null || !m.isRequestPinShortcutSupported()) { say("Ana ekranınız kısayol eklemeyi desteklemiyor."); return; }
+        m.requestPinShortcut(new ShortcutInfo.Builder(this, o.optString("id")).setShortLabel(o.optString("ad"))
+                .setIcon(android.graphics.drawable.Icon.createWithResource(this, R.drawable.ic_app))
+                .setIntent(new Intent(this, MainActivity.class).setAction("baslat").putExtra("id", o.optString("id"))).build(), null);
     }
 
     private void favorites() {
@@ -216,19 +363,33 @@ public class MainActivity extends Activity {
         String[] t = new String[a.length()];
         for (int i = 0; i < t.length; i++) t[i] = a.optJSONObject(i).optString("ad");
         new AlertDialog.Builder(this).setTitle("Kayıtlı yolculuklarım").setItems(t, (d, i) ->
-            new AlertDialog.Builder(this).setTitle(t[i]).setItems(new String[]{"Başlat", "Sil"}, (e, w) -> {
-                if (w == 1) { a.remove(i); pref.edit().putString("favori", a.toString()).apply(); say("Silindi."); return; }
-                JSONObject o = a.optJSONObject(i);
-                List<Stop> r = EgoApi.cached(this, o.optString("hat"));
-                if (r == null) { say("Bu hattı yeniden yükleyin."); return; }
-                hatBox.setText(o.optString("hat")); use(o.optString("hat"), r);
-                for (int k = 0; k < r.size(); k++) if (r.get(k).kod.equals(o.optString("bin"))) { from = k; break; }
-                for (int k = from + 1; from >= 0 && k < r.size(); k++) if (r.get(k).kod.equals(o.optString("in"))) { to = k; break; }
-                refresh();
-                if (from < 0 || to < 0) { say("Hattın durakları değişmiş, durakları yeniden seçin."); return; }
-                withLocation(() -> start(false));
+            new AlertDialog.Builder(this).setTitle(t[i]).setItems(new String[]{"Başlat", "Ana ekrana kısayol koy", "Sil"}, (e, w) -> {
+                if (w == 0) run(a.optJSONObject(i));
+                else if (w == 1) shortcut(a.optJSONObject(i));
+                else { a.remove(i); pref.edit().putString("favori", a.toString()).apply(); say("Silindi."); }
             }).setNegativeButton("Vazgeç", null).show()
         ).setNegativeButton("Kapat", null).show();
+    }
+
+    /** Kayıtlı yolculuğu seçer ve başlatır. Duraklar numarasından bulunur, çünkü sıra güncellemeyle değişebilir. */
+    private void run(JSONObject fav) {
+        JSONArray l = fav.optJSONArray("yol"), out = new JSONArray();
+        for (int n = 0; l != null && n < l.length(); n++) {
+            JSONObject o = l.optJSONObject(n); String line = o.optString("hat");
+            List<Stop> r = EgoApi.cached(this, line);
+            if (r == null) { hatBox.setText(line); say(line + " hattını yeniden yükleyin."); return; }
+            int a = -1, b = -1, want = o.optInt("bi", -1), end = o.optInt("ii", -1);
+            if (want >= 0 && end > want && end < r.size() && r.get(want).kod.equals(o.optString("bin")) && r.get(end).kod.equals(o.optString("in"))) { a = want; b = end; }
+            else {
+                for (int k = 0; k < r.size() && a < 0; k++) if (r.get(k).kod.equals(o.optString("bin"))) a = k;
+                for (int k = a + 1; a >= 0 && k < r.size() && b < 0; k++) if (r.get(k).kod.equals(o.optString("in"))) b = k;
+            }
+            if (a < 0 || b < 0) { say(line + " hattının durakları değişmiş, yeniden seçin."); return; }
+            hatBox.setText(line); use(line, r); from = a; to = b;
+            if (n + 1 < l.length()) out.put(legNow());
+        }
+        legs = out; refresh();
+        withLocation(() -> start(false));
     }
 
     private void pickEngine() {

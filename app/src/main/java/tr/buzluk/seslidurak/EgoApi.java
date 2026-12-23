@@ -27,7 +27,9 @@ final class EgoApi {
             for (int i = 0; i < a.length(); i++) {
                 JSONObject o = a.getJSONObject(i);
                 r.add(new Stop(o.getInt("s"), o.getString("k"), o.getString("a"), o.optDouble("y", Double.NaN), o.optDouble("x", Double.NaN)));
+                r.get(i).dk = o.optInt("d", -1);
             }
+            applyFixes(c, r);
             return r.isEmpty() ? null : r;
         } catch (Exception e) { return null; }
     }
@@ -39,7 +41,12 @@ final class EgoApi {
             JSONObject o = t.getJSONObject(i);
             int sira = Integer.parseInt(o.getString("sira").trim());
             if (!map.containsKey(sira))
-                map.put(sira, new Stop(sira, o.getString("kod").trim(), Names.speak(o.getString("ad")), Double.NaN, Double.NaN));
+            {
+                Stop s = new Stop(sira, o.getString("kod").trim(), Names.speak(o.getString("ad")), Double.NaN, Double.NaN);
+                java.util.regex.Matcher m = java.util.regex.Pattern.compile("(\\d{1,2}):(\\d{2})").matcher(o.optString("saat"));
+                if (m.find()) s.dk = Integer.parseInt(m.group(1)) * 60 + Integer.parseInt(m.group(2));
+                map.put(sira, s);
+            }
         }
         if (map.isEmpty()) throw new IOException("Bu numarayla bir hat bulunamadı: " + hat);
         List<Stop> list = new ArrayList<>(map.values());
@@ -66,14 +73,80 @@ final class EgoApi {
 
         JSONArray a = new JSONArray();
         for (Stop s : list) {
-            JSONObject o = new JSONObject().put("s", s.sira).put("k", s.kod).put("a", s.ad);
+            JSONObject o = new JSONObject().put("s", s.sira).put("k", s.kod).put("a", s.ad).put("d", s.dk);
             if (s.hasPos()) o.put("y", s.lat).put("x", s.lng);
             a.put(o);
         }
         File tmp = new File(c.getFilesDir(), "indirilen.tmp");
         try (OutputStream o = new FileOutputStream(tmp)) { o.write(a.toString().getBytes(StandardCharsets.UTF_8)); }
         if (!tmp.renameTo(file(c, hat))) throw new IOException("Duraklar telefona kaydedilemedi.");
+        applyFixes(c, list);
         return list;
+    }
+
+    // --- Kullanıcının düzelttiği durak konumları ---
+    static JSONObject fixes(Context c) {
+        try { return new JSONObject(c.getSharedPreferences("ayar", 0).getString("duzelt", "{}")); } catch (Exception e) { return new JSONObject(); }
+    }
+    static void fix(Context c, String kod, double lat, double lng) throws Exception {
+        JSONObject o = fixes(c).put(kod, new JSONArray().put(lat).put(lng));
+        c.getSharedPreferences("ayar", 0).edit().putString("duzelt", o.toString()).apply();
+    }
+    private static void applyFixes(Context c, List<Stop> l) {
+        JSONObject o = fixes(c);
+        for (Stop s : l) {
+            JSONArray a = o.optJSONArray(s.kod);
+            if (a != null) { s.lat = a.optDouble(0); s.lng = a.optDouble(1); }
+        }
+    }
+
+    // --- Canlı otobüsler ---
+    static final class Bus {
+        String hat, ad, arac, note;
+        int sec = -1, stopsAway = -1;     // sec -1: durağı geçmiş ya da süresi bilinmiyor
+        double lat = Double.NaN, lng = Double.NaN;
+        long time;                        // konumun alındığı an
+        boolean live() { return arac != null; }
+        boolean coming() { return arac != null && sec >= 0; }
+        int minutes() { return Math.max(1, (sec + 59) / 60); }
+        boolean old() { return time > 0 && System.currentTimeMillis() - time > 180000; }
+        String text() {
+            if (!live()) return hat + ": " + note;
+            if (!coming()) return hat + ": bu durağı geçti";
+            return hat + ": yaklaşık " + minutes() + " dakika sonra" + (stopsAway > 0 ? ", " + stopsAway + " durak uzakta" : "")
+                    + (old() ? ", konum bilgisi eski olabilir" : "");
+        }
+    }
+
+    /** hat null ise duraktan geçen bütün hatlar. Gelenler önce, süreye göre sıralı. */
+    static List<Bus> buses(String hat, String kod) throws Exception {
+        String q = hat == null ? "Otobusler&DURAK=" + kod : "Otobus&HAT=" + URLEncoder.encode(hat, "UTF-8") + "&DURAK=" + kod;
+        JSONArray t = table2("https://egocptsrvand.ego.gov.tr/hibrit/srv.asp?LAN=tr&FNC=" + q);
+        java.text.SimpleDateFormat f = new java.text.SimpleDateFormat("dd.MM.yyyy HH:mm:ss", Locale.US);
+        f.setTimeZone(TimeZone.getTimeZone("Europe/Istanbul"));
+        List<Bus> r = new ArrayList<>();
+        for (int i = 0; i < t.length(); i++) {
+            JSONObject o = t.getJSONObject(i); Bus b = new Bus();
+            b.hat = o.optString("hat_kod", o.optString("hat_no")).trim(); b.ad = o.optString("hat_ad");
+            String arac = o.optString("arac_no", "-").trim(), sure = o.optString("sure").trim();
+            if (arac.isEmpty() || arac.equals("-")) {
+                b.note = sure.replaceAll("\\s+", " ").replace(" / ", ", ").replace(" sa ", " saat ").replace(" dk ", " dakika ").replace(" sn ", " saniye ").toLowerCase(new Locale("tr", "TR"));
+            } else {
+                b.arac = arac; b.lat = num(o, "lat"); b.lng = num(o, "lng");
+                int sec = (int) (Double.isNaN(num(o, "saniye")) ? -1 : num(o, "saniye"));
+                boolean gone = sec >= 999000 || sure.startsWith("Geçti") || "gecti".equals(o.optString("durum"));
+                b.sec = gone ? -1 : sec;
+                double x = num(o, "secili_durak_sira_no") - num(o, "durak_sira_no");
+                if (!Double.isNaN(x) && x >= 0) b.stopsAway = (int) x;
+                try { b.time = f.parse(o.optString("konum_tarihi")).getTime(); } catch (Exception ignored) { }
+            }
+            r.add(b);
+        }
+        r.sort(Comparator.comparingInt(b -> b.coming() ? b.sec : b.live() ? 2000000 : 1000000));
+        return r;
+    }
+    private static double num(JSONObject o, String k) {
+        try { return Double.parseDouble(o.optString(k).trim().replace(',', '.').replaceAll("[^0-9.-]", "")); } catch (Exception e) { return Double.NaN; }
     }
 
     private static void put(Map<String, double[]> m, JSONObject o) {
@@ -81,15 +154,24 @@ final class EgoApi {
         catch (Exception ignored) { /* konumu boş durak */ }
     }
 
-    private static JSONArray table(String q) throws Exception {
-        IOException last = null;
+    private static JSONArray table(String q) throws Exception { return table2(BASE + q); }
+
+    private static JSONArray table2(String address) throws Exception {
+        IOException last = null; URL url = new URL(address); int hops = 0;
         for (int i = 0; i < 3; i++) {
             try {
-                HttpURLConnection h = (HttpURLConnection) new URL(BASE + q).openConnection();
+                HttpURLConnection h = (HttpURLConnection) url.openConnection();
+                h.setInstanceFollowRedirects(false);
                 h.setConnectTimeout(15000); h.setReadTimeout(20000);
-                h.setRequestProperty("User-Agent", "EgoSesliDurak/1.0 (Android)");
+                h.setRequestProperty("User-Agent", "EgoSesliDurak/1.1 (Android)");
                 try {
                     int code = h.getResponseCode();
+                    if (code / 100 == 3 && h.getHeaderField("Location") != null && hops++ < 4) {
+                        // Yalnızca EGO'nun kendi sunucusuna ve güvenli bağlantıyla yönlenilir.
+                        URL to = new URL(url, h.getHeaderField("Location"));
+                        if (!to.getHost().endsWith("ego.gov.tr")) throw new IOException("Beklenmeyen yönlendirme");
+                        url = new URL("https", to.getHost(), to.getFile()); i--; continue;
+                    }
                     if (code != 200) throw new IOException("EGO sunucusu yanıt vermedi, kod " + code);
                     byte[] b; try (InputStream in = h.getInputStream()) { b = all(in); }
                     String s = decode(b).trim();

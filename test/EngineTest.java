@@ -35,6 +35,21 @@ public class EngineTest {
         List<Stop> q=seg(0,4); q.get(4).lng+=0.0012; List<String> ev=new ArrayList<>(); TripEngine e=new TripEngine(q,(k,t)->ev.add(k+": "+t));
         long t=0; for(int i=0;i<6;i++)for(int k=0;k<40;k++)e.onLocation((Double)D[i][2]+((Double)D[i+1][2]-(Double)D[i][2])*k/40,(Double)D[i][3]+((Double)D[i+1][3]-(Double)D[i][3])*k/40,10,t+=1000);
         ok(c(ev,"NEAR_EXIT")==1&&c(ev,"MISSED")==1,"durak konumu yanlissa da uyardi: "+ev.get(ev.size()-1));
+        // hiçbir doğru yolculukta güzergah uyarısı çıkmamalı
+        int off=0; for(int s=0;s<13;s++)for(int en=s+1;en<13;en++)off+=c(drive(s,en,en,8,-1,-1,false),"OFF_ROUTE"); ok(off==0,"dogru yolculukta yanlis guzergah uyarisi yok: "+off);
+        // Hastane'ye gidecekken 3. duraktan sonra batıya sapan otobüs
+        ev.clear(); TripEngine w=new TripEngine(seg(0,6),(k,x)->ev.add(k+": "+x)); t=0;
+        for(int i=0;i<3;i++)for(int k=0;k<30;k++)w.onLocation((Double)D[i][2]+((Double)D[i+1][2]-(Double)D[i][2])*k/30,(Double)D[i][3]+((Double)D[i+1][3]-(Double)D[i][3])*k/30,8,t+=1000);
+        int n=0; for(int k=0;k<300&&c(ev,"OFF_ROUTE")==0;k++,n++)w.onLocation(40.2378,33.0326-k*0.00012,8,t+=1000);
+        ok(c(ev,"OFF_ROUTE")==1,"yanlis yola sapinca uyardi, "+n*10+" m sonra: "+ev.get(ev.size()-1));
+        // ters yön: Hastane'den biner ama otobüs kuzeye gider
+        ev.clear(); List<Stop> z2=new ArrayList<>(); for(int i=0;i<5;i++)z2.add(new Stop(i,"","D"+i,40.2300-i*0.004,33.0336)); TripEngine v=new TripEngine(z2,(k,x)->ev.add(k+": "+x));
+        t=0; n=0; for(int k=0;k<300&&c(ev,"OFF_ROUTE")==0;k++,n++)v.onLocation(40.2300+k*0.00009,33.0336,8,t+=1000);
+        ok(c(ev,"OFF_ROUTE")==1,"ters yon uyarisi "+n*10+" m sonra: "+ev.get(ev.size()-1));
+        // süre: tarife
+        for(int i=0;i<5;i++){z2.get(i).dk=430+i*4;} TripEngine et=new TripEngine(z2,(k,x)->{}); et.onLocation(40.2300,33.0336,5,1000); et.onLocation(40.2260,33.0336,5,60000);
+        ok(et.etaMinutes()==12,"tarifeye gore sure 12 dk: "+et.etaMinutes()+" / "+et.status());
+        ok(TripEngine.clock(90,0)==3&&TripEngine.clock(10,350)==1&&TripEngine.clock(0,0)==12&&TripEngine.clock(0,90)==9&&Math.round(TripEngine.bearing(40,33,40,33.01))==90,"saat yonu");
         System.out.println(fails==0?"TUMU GECTI":"HATA "+fails); System.exit(fails);
     }
 }

@@ -5,6 +5,7 @@ public final class Stop {
     public final int sira;
     public final String kod;
     public final String ad;      // seslendirmeye uygun ad
+    public int dk = -1;          // tarifede ilk seferin bu duraktan geçişi (günün dakikası), -1: bilinmiyor
     public double lat = Double.NaN, lng = Double.NaN;
 
     public Stop(int sira, String kod, String ad, double lat, double lng) {

@@ -18,7 +18,12 @@ final class Speaker {
     private boolean ready;
     private int n;
 
-    Speaker(Context c) {
+    // Aynı anda çalışan takipler sırayla konuşsun diye tek konuşmacı paylaşılır.
+    private static Speaker shared; private static int users;
+    static synchronized Speaker acquire(Context c) { if (shared == null) shared = new Speaker(c); users++; return shared; }
+    static synchronized void release() { if (users > 0 && --users == 0) { shared.close(); shared = null; } }
+
+    private Speaker(Context c) {
         am = (AudioManager) c.getSystemService(Context.AUDIO_SERVICE);
         focus = new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK).setAudioAttributes(attr).build();
         String engine = c.getSharedPreferences("ayar", 0).getString("motor", null);
@@ -36,17 +41,18 @@ final class Speaker {
             private void end() { if (!tts.isSpeaking()) am.abandonAudioFocusRequest(focus); }
         });
         ready = true;
-        for (String s : waiting) say(s, false);
-        waiting.clear();
+        List<String> w = new ArrayList<>(waiting); waiting.clear();
+        for (String s : w) say(s, false);
     }
 
     synchronized void say(String text, boolean urgent) {
+        android.util.Log.i("SesliDurak", text);
         if (!ready) { waiting.add(text); return; }
         am.requestAudioFocus(focus);
         tts.speak(text, urgent ? TextToSpeech.QUEUE_FLUSH : TextToSpeech.QUEUE_ADD, new Bundle(), "d" + (n++));
     }
 
-    synchronized void close() {
+    private synchronized void close() {
         if (tts != null) { tts.shutdown(); }
         ready = false;
         am.abandonAudioFocusRequest(focus);

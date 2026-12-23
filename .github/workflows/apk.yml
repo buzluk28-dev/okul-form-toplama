@@ -2,6 +2,7 @@ name: APK
 on:
   push:
     branches: [ego-sesli-durak]
+    paths-ignore: ['apk/**', 'test/**']
 permissions:
   contents: write
 jobs:
@@ -16,17 +17,7 @@ jobs:
       - run: gradle --no-daemon assembleDebug
       - name: APK'yi bu dala koy
         run: |
-          mkdir -p apk && cp app/build/outputs/apk/debug/app-debug.apk apk/EgoSesliDurak.apk
+          mkdir -p apk && cp app/build/outputs/apk/debug/app-debug.apk apk/deneme.apk
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -f apk/EgoSesliDurak.apk && git commit -m "Derlenen APK" && git push origin HEAD:ego-sesli-durak
-      - run: |
-          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
-          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
-      - name: Sanal telefonda dene
-        uses: reactivecircus/android-emulator-runner@v2
-        with:
-          api-level: 34
-          target: google_apis
-          arch: x86_64
-          script: python3 test/telefon.py apk/EgoSesliDurak.apk
+          git add -f apk/deneme.apk && git commit -m "Derlenen APK" && git push origin HEAD:ego-sesli-durak
