@@ -35,6 +35,10 @@ public class MainActivity extends Activity {
         v.setFocusableInTouchMode(true);   // açılışta yazı kutusu klavyeyi açmasın
 
         info = new TextView(this); info.setTextSize(18); info.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE); v.addView(info);
+        head(v, "Bir yere git");
+        button(v, "Nereye gideceksiniz?", x -> askWhere());
+        button(v, "Buradan yeniden hesapla", x -> replan());
+        button(v, "Sonraki adıma geç", x -> { if (TripService.running) startService(new Intent(this, TripService.class).setAction(TripService.NEXT)); else say("Çalışan yönlendirme yok."); });
         head(v, "Yolculuk");
         button(v, "Yolculuğu başlat", x -> withLocation(() -> start(false)));
         button(v, "Neredeyim?", x -> control(TripService.WHERE));
@@ -67,6 +71,7 @@ public class MainActivity extends Activity {
         button(v, "Ses motorunu seç", x -> pickEngine());
         button(v, "Hattın duraklarını güncelle", x -> loadLine(true));
         button(v, "Nasıl kullanılır?", x -> help());
+        button(v, "Veri kaynakları", x -> sources());
 
         ScrollView s = new ScrollView(this); s.addView(v); s.setFitsSystemWindows(true); setContentView(s);
         hat = pref.getString("hat", "487");
@@ -198,7 +203,114 @@ public class MainActivity extends Activity {
     private void walk() {
         Stop b = boardStop(); if (b == null) return;
         if (!b.hasPos()) { say("Bu durağın konumu yok."); return; }
-        startForegroundService(new Intent(this, WalkService.class).putExtra("lat", b.lat).putExtra("lng", b.lng).putExtra("ad", b.ad));
+        if (TripService.running) { startForegroundService(new Intent(this, WalkService.class).putExtra("lat", b.lat).putExtra("lng", b.lng).putExtra("ad", b.ad)); return; }
+        locate(l -> new Thread(() -> {
+            Leg w = null; try { w = Planner.walk(l.getLatitude(), l.getLongitude(), b.lat, b.lng, b.ad, true); } catch (Exception ignored) { }
+            boolean ok = w != null && w.metre < 5000 && w.path.size() > 1;
+            runOnUiThread(() -> {
+                // Sokak yolu alınamazsa kuş uçuşu yön söylenir.
+                if (!ok) { startForegroundService(new Intent(this, WalkService.class).putExtra("lat", b.lat).putExtra("lng", b.lng).putExtra("ad", b.ad)); return; }
+                Planner.Place p = new Planner.Place(); p.ad = b.ad + " durağı"; p.lat = b.lat; p.lng = b.lng;
+                goTo(p, true);
+            });
+        }).start());
+    }
+
+    // --- Bir yere git ---
+    private EditText whereBox;
+
+    private void askWhere() {
+        LinearLayout v = new LinearLayout(this); v.setOrientation(LinearLayout.VERTICAL);
+        whereBox = new EditText(this); whereBox.setHint("Yer adı ya da adres"); whereBox.setSingleLine(); v.addView(whereBox);
+        AlertDialog[] d = new AlertDialog[1];
+        button(v, "Sesle söyle", x -> {
+            try { startActivityForResult(new Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH).putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                    .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE, "tr-TR"), 7); }
+            catch (ActivityNotFoundException e) { say("Telefonda sesle yazma bulunamadı. Klavyedeki mikrofonu kullanın."); }
+        });
+        JSONArray old; try { old = new JSONArray(pref.getString("yerler", "[]")); } catch (JSONException e) { old = new JSONArray(); }
+        for (int i = 0; i < Math.min(4, old.length()); i++) { Planner.Place p = place(old.optJSONObject(i)); button(v, "Son aranan: " + p.ad, x -> { d[0].dismiss(); withLocation(() -> goTo(p, false)); }); }
+        ScrollView s = new ScrollView(this); s.addView(v);
+        d[0] = new AlertDialog.Builder(this).setTitle("Nereye gideceksiniz?").setView(s).setPositiveButton("Ara", (x, w) -> find(whereBox.getText().toString().trim())).setNegativeButton("Vazgeç", null).create();
+        d[0].show();
+    }
+    @Override protected void onActivityResult(int code, int res, Intent i) {
+        super.onActivityResult(code, res, i);
+        ArrayList<String> r = code == 7 && i != null ? i.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS) : null;
+        if (r != null && !r.isEmpty() && whereBox != null) { whereBox.setText(r.get(0)); whereBox.announceForAccessibility("Yazılan: " + r.get(0) + ". Aramak için Ara düğmesine basın."); }
+    }
+
+    private static Planner.Place place(JSONObject o) { Planner.Place p = new Planner.Place(); p.ad = o.optString("ad"); p.adres = o.optString("adres"); p.lat = o.optDouble("lat"); p.lng = o.optDouble("lng"); return p; }
+
+    private void find(String q) {
+        if (q.length() < 2) { say("Bir yer adı ya da adres yazın."); return; }
+        say(q + " aranıyor.");
+        new Thread(() -> {
+            try {
+                List<Planner.Place> r = Planner.search(this, q);
+                runOnUiThread(() -> {
+                    if (isFinishing()) return;
+                    if (r.isEmpty()) { say(q + " bulunamadı. Mahalle ve sokak adını yazarak ya da yakındaki bilinen bir yeri yazarak deneyin."); return; }
+                    String[] t = new String[r.size()]; for (int i = 0; i < t.length; i++) t[i] = r.get(i).ad + (r.get(i).adres.isEmpty() ? "" : ", " + r.get(i).adres);
+                    say(r.size() + " sonuç bulundu.");
+                    new AlertDialog.Builder(this).setTitle("Hangisi?").setItems(t, (d, i) -> withLocation(() -> goTo(r.get(i), false))).setNegativeButton("Vazgeç", null).show();
+                });
+            } catch (Exception e) { runOnUiThread(() -> say("Arama yapılamadı. İnternet bağlantınızı denetleyin.")); }
+        }).start();
+    }
+
+    private void replan() {
+        String s = pref.getString("hedef", null);
+        if (s == null) { say("Henüz bir hedef seçmediniz."); return; }
+        try { Planner.Place p = place(new JSONObject(s)); withLocation(() -> goTo(p, false)); } catch (JSONException e) { say("Hedef okunamadı."); }
+    }
+
+    /** walkOnly: yalnızca yürüyüş, sorulmadan başlar. */
+    private void goTo(Planner.Place p, boolean walkOnly) {
+        if (!walkOnly) try {
+            JSONObject o = new JSONObject().put("ad", p.ad).put("adres", p.adres).put("lat", p.lat).put("lng", p.lng); JSONArray old = new JSONArray(pref.getString("yerler", "[]")), n = new JSONArray().put(o);
+            for (int i = 0; i < old.length() && n.length() < 8; i++) if (!old.getJSONObject(i).optString("ad").equals(p.ad)) n.put(old.getJSONObject(i));
+            pref.edit().putString("hedef", o.toString()).putString("yerler", n.toString()).apply();
+        } catch (JSONException ignored) { }
+        locate(l -> {
+            say(p.ad + " için yol aranıyor.");
+            new Thread(() -> {
+                try {
+                    List<Planner.Route> all = Planner.plan(l.getLatitude(), l.getLongitude(), p), r = new ArrayList<>();
+                    for (Planner.Route x : all) if (!walkOnly || x.legs.size() == 1 && x.legs.get(0).type == Leg.WALK) r.add(x);
+                    runOnUiThread(() -> {
+                        if (isFinishing()) return;
+                        if (r.isEmpty()) {
+                            if (walkOnly) startForegroundService(new Intent(this, WalkService.class).putExtra("lat", p.lat).putExtra("lng", p.lng).putExtra("ad", p.ad.replace(" durağı", "")));
+                            else say("Buradan " + p.ad + " için toplu taşıma yolu bulunamadı.");
+                            return;
+                        }
+                        if (walkOnly) { launch(r.get(0), p, false); return; }
+                        String[] t = new String[r.size()]; for (int i = 0; i < t.length; i++) t[i] = r.get(i).summary();
+                        say(r.size() + " yol bulundu.");
+                        new AlertDialog.Builder(this).setTitle(p.ad + " için yollar").setItems(t, (d, i) -> detail(r.get(i), p)).setNegativeButton("Vazgeç", null).show();
+                    });
+                } catch (Exception e) { runOnUiThread(() -> say("Yol tarifi alınamadı. İnternet bağlantınızı denetleyin.")); }
+            }).start();
+        });
+    }
+
+    private void detail(Planner.Route r, Planner.Place p) {
+        new AlertDialog.Builder(this).setTitle("Yolun ayrıntısı").setMessage(r.detail()).setPositiveButton("Yönlendirmeyi başlat", (d, w) -> launch(r, p, false))
+                .setNeutralButton("Evde dene", (d, w) -> launch(r, p, true)).setNegativeButton("Vazgeç", null).show();
+    }
+
+    private void launch(Planner.Route r, Planner.Place p, boolean sim) {
+        try {
+            Planner.save(this, r.raw, p); stopService(new Intent(this, WaitService.class)); stopService(new Intent(this, WalkService.class));
+            startForegroundService(new Intent(this, TripService.class).putExtra("plan", true).putExtra("deneme", sim)); say(p.ad + " için yönlendirme başladı.");
+        } catch (Exception e) { say("Yönlendirme başlatılamadı."); }
+    }
+
+    private void sources() {
+        new AlertDialog.Builder(this).setTitle("Veri kaynakları").setMessage("Canlı otobüs ve durak bilgisi: EGO Genel Müdürlüğü.\n\nYol tarifi: Transitous, transitous.org.\n\nHarita ve adres verisi: OpenStreetMap katkıcıları, openstreetmap.org/copyright. Adres araması: Photon ve telefonunuzun adres servisi.\n\n"
+                + "Yol ararken bulunduğunuz konum Transitous sunucusuna, yazdığınız yer adı adres servislerine gönderilir. Uygulama bunları başka yere göndermez.")
+                .setPositiveButton("Kapat", null).setNeutralButton("Transitous kaynak sayfası", (d, w) -> startActivity(new Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://transitous.org/sources/")))).show();
     }
 
     private void share(String text) {
@@ -241,7 +353,7 @@ public class MainActivity extends Activity {
 
     private void help() {
         new AlertDialog.Builder(this).setTitle("Nasıl kullanılır?").setMessage(
-            "1. Hat numarasını yazıp Hattı yükle düğmesine basın.\n\n2. Bineceğiniz ve ineceğiniz durağı seçin.\n\n"
+            "Bir yere gitmek için: Nereye gideceksiniz düğmesine basın, yeri yazın ya da söyleyin, sonucu ve yolu seçin. Durağa yürüyüşü, otobüsü, metroyu ve sonraki yürüyüşü sırayla anlatır. Yanlış yere gidilirse Buradan yeniden hesapla düğmesini kullanın.\n\nBildiğiniz bir hat için:\n\n1. Hat numarasını yazıp Hattı yükle düğmesine basın.\n\n2. Bineceğiniz ve ineceğiniz durağı seçin.\n\n"
             + "3. Durağa giderken Biniş durağına yönlendir düğmesini kullanın. Saat 12 tam karşınız, saat 3 sağınız, saat 9 solunuzdur. Yön kuş uçuşudur, trafiği bilmez.\n\n"
             + "4. Durağa gelince Yolculuğu başlat düğmesine basın. Otobüsün gelişini, sonra durakları ve ineceğiniz yeri söyler. Ekranı kapatabilirsiniz.\n\n"
             + "5. Yolculukta kulaklığın oynat düğmesine basınca nerede olduğunuzu söyler. O sırada müzik çalıyorsa düğme müziğe gidebilir.\n\n"
@@ -344,6 +456,10 @@ public class MainActivity extends Activity {
 
     private void here(Got g) {
         if (!ready()) return;
+        locate(g);
+    }
+
+    private void locate(Got g) {
         LocationManager lm = (LocationManager) getSystemService(LOCATION_SERVICE);
         say("Konumunuz alınıyor.");
         try {

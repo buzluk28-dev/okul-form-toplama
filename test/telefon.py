@@ -32,34 +32,48 @@ def choose():
 print(adb("install", "-r", sys.argv[1]))
 for p in ("ACCESS_FINE_LOCATION", "ACCESS_COARSE_LOCATION", "POST_NOTIFICATIONS"): adb("shell", "pm", "grant", P, "android.permission." + p)
 adb("shell", "am", "start", "-W", "-n", P + "/.MainActivity"); time.sleep(5); show("acilis")
-tap("Hattı yükle"); t0 = time.time()
-while time.time() - t0 < 300:
-    if any("hattı hazır" in n[0] or "indirilemedi" in n[0] for n in nodes()): break
-    time.sleep(3)
-import urllib.request, json
-def ego():
-    q = urllib.request.Request("https://egocptsrvand.ego.gov.tr/hibrit/srv.asp?LAN=tr&FNC=Otobusler&DURAK=11644", headers={"User-Agent": "EgoSesliDurak/1.2 (test)"})
-    t = json.loads(urllib.request.urlopen(q, timeout=20).read().decode())["table"]
-    return [(r["hat_kod"], r["arac_no"], r["saniye"], r["sure"], r["durak_sira_no"] + "/" + r["secili_durak_sira_no"]) for r in t if r.get("arac_no", "-") != "-" and r["sure"] != "Geçti"]
-top(); tap("Bineceğim"); 
-for n, (a, b, c, d) in nodes():
-    if n == "Durak ara": adb("shell", "input", "tap", str((a + c) // 2), str((b + d) // 2))
-time.sleep(1); adb("shell", "input", "text", "opera"); time.sleep(1); tap("81. "); 
-top(); tap("Duraktan geçen"); time.sleep(4)
-for k in range(5):
-    print("-- program:", [n[0] for n in nodes() if " dakika" in n[0] or "durakta" in n[0] or "gelmek" in n[0]][:6]); print("   EGO    :", sorted(ego(), key=lambda x: int(x[2]))[:6]); sys.stdout.flush(); time.sleep(16)
-row = [n[0] for n in nodes() if re.search(r": [3-6] dakika", n[0])]; print("secilen:", row[:1])
-tap((row or [n[0] for n in nodes() if " dakika" in n[0]])[0]); time.sleep(3); show("secim sonrasi")
-adb("logcat", "-b", "main", "-c"); hat = (row or ["?"])[0].split(":")[0]
-for k in range(30):
-    print(time.strftime("%H:%M:%S"), [x for x in ego() if x[0] == hat][:3]); time.sleep(15)
-    for l in adb("logcat", "-d", "-v", "time", "-s", "SesliDurak:*").splitlines():
-        if "SesliDurak" in l: print("   SES", l[6:14], l.split("): ", 1)[-1])
-    adb("logcat", "-b", "main", "-c"); sys.stdout.flush()
-top(); tap("Neredeyim"); time.sleep(5); log("neredeyim"); top(); tap("Durdur"); time.sleep(2)
-top(); tap("Duraktan geçen"); time.sleep(4); row = [n[0] for n in nodes() if "sonraki hareket" in n[0]]
-for _ in range(4):
-    if row: break
-    swipe(.7, .4); row = [n[0] for n in nodes() if "sonraki hareket" in n[0]]
-print("sefer:", row[:1]); tap(row[0][:14]) if row else None; time.sleep(15); log("sonraki sefer")
+import json, math
+A = (40.2386, 33.0325)
+def ask(q):
+    for _ in range(3): geo(*A); time.sleep(1)
+    top(); tap("Nereye gideceksiniz"); 
+    for n, (a, b, c, d) in nodes():
+        if n == "Yer adı ya da adres": adb("shell", "input", "tap", str((a + c) // 2), str((b + d) // 2))
+    time.sleep(1); adb("shell", "input", "text", q); time.sleep(1); adb("shell", "input", "keyevent", "111"); time.sleep(1); show("soru"); tap("ARA"); time.sleep(9); show("sonuclar " + q)
+def pick(i):
+    r = [n for n in nodes() if n[0] and n[0] not in ("Hangisi?", "VAZGEÇ") and "yollar" not in n[0]]
+    n, (a, b, c, d) = r[i]; print("SECILEN:", n); adb("shell", "input", "tap", str((a + c) // 2), str((b + d) // 2)); time.sleep(1)
+def fixes(k):
+    for _ in range(k): geo(*A); time.sleep(1)
+ask("anitkabir"); pick(0); fixes(12); show("anitkabir yollari"); pick(0); time.sleep(1); show("ayrinti"); adb("shell", "input", "keyevent", "4")
+ask("esenboga%sjandarma"); pick(0); fixes(12); show("yollar"); 
+bus = next((i for i, n in enumerate([n for n in nodes() if n[0] and n[0] != "VAZGEÇ" and "yollar" not in n[0]]) if "otobüsü" in n[0]), 0); pick(bus); show("ayrinti")
+adb("logcat", "-b", "main", "-c"); tap("YÖNLENDİRMEYİ"); time.sleep(3)
+plan = json.loads(adb("shell", "run-as", P, "cat", "files/plan.json")); print("adimlar", [(l["mode"], l.get("routeShortName"), l.get("distance"), len(l.get("intermediateStops", []))) for l in plan["legs"]])
+def dec(e, p):
+    i = a = b = 0; r = []
+    while i < len(e):
+        d = []
+        for _ in range(2):
+            v = s = 0
+            while True:
+                c = ord(e[i]) - 63; i += 1; v |= (c & 31) << s; s += 5
+                if c < 32: break
+            d.append(~(v >> 1) if v & 1 else v >> 1)
+        a += d[0]; b += d[1]; r.append((a / 10**p, b / 10**p))
+    return r
+def go(pts, step):
+    for p, q in zip(pts, pts[1:]):
+        d = math.hypot((q[0] - p[0]) * 111195, (q[1] - p[1]) * 111195 * math.cos(math.radians(p[0]))); n = max(1, round(d / step))
+        for k in range(1, n + 1): geo(p[0] + (q[0] - p[0]) * k / n, p[1] + (q[1] - p[1]) * k / n); time.sleep(.95)
+adb("shell", "input", "keyevent", "223")
+for j, l in enumerate(plan["legs"]):
+    g = dec(l["legGeometry"]["points"], l["legGeometry"].get("precision", 6))
+    if l["mode"] == "WALK": go(g, 3)
+    else:
+        S2 = [l["from"], *l.get("intermediateStops", []), l["to"]]; go([(x["lat"], x["lon"]) for x in S2], 45)
+    for _ in range(5): geo(l["to"]["lat"], l["to"]["lon"]); time.sleep(1)
+    log("adim %d %s" % (j + 1, l["mode"]))
+adb("shell", "input", "keyevent", "224"); adb("shell", "wm", "dismiss-keyguard"); time.sleep(20)
+ask("cubuk%sdevlet%shastanesi"); pick(0); fixes(12); show("yollar"); pick(0); tap("EVDE DENE"); time.sleep(100); log("evde dene"); top(); tap("Sonraki adıma"); time.sleep(4); log("sonraki adim"); top(); tap("Durdur"); time.sleep(6); show("son")
 print("== cokme kaydi"); print(adb("logcat", "-d", "-b", "crash")[-5000:])

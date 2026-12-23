@@ -100,6 +100,15 @@ final class EgoApi {
         }
     }
 
+    static List<Planner.Place> findStops(String q) throws Exception {
+        JSONArray t = table("Duraklar&QUERY=" + URLEncoder.encode(q, "UTF-8")); List<Planner.Place> r = new ArrayList<>();
+        for (int i = 0; i < t.length() && r.size() < 5; i++) {
+            JSONObject o = t.getJSONObject(i); Planner.Place p = new Planner.Place(); p.ad = Names.speak(o.optString("ad")) + " durağı"; p.adres = Names.speak(o.optString("konum"));
+            p.lat = num(o, "lat"); p.lng = num(o, "lng"); if (!Double.isNaN(p.lat)) r.add(p);
+        }
+        return r;
+    }
+
     // --- Canlı otobüsler ---
     static final class Bus {
         String hat, ad, arac, note;
@@ -174,7 +183,7 @@ final class EgoApi {
                 HttpURLConnection h = (HttpURLConnection) url.openConnection();
                 h.setInstanceFollowRedirects(false);
                 h.setConnectTimeout(15000); h.setReadTimeout(20000);
-                h.setRequestProperty("User-Agent", "EgoSesliDurak/1.2 (Android)");
+                h.setRequestProperty("User-Agent", "EgoSesliDurak/1.3 (Android)");
                 try {
                     int code = h.getResponseCode();
                     if (code / 100 == 3 && h.getHeaderField("Location") != null && hops++ < 4) {

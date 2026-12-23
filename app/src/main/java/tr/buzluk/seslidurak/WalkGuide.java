@@ -1,0 +1,155 @@
+package tr.buzluk.seslidurak;
+
+import java.util.*;
+
+/** Sokak sokak yaya yönlendirmesi. Android'e bağımlı değildir. Yaya geçidi, ışık ve trafik bilgisi içermez. */
+public final class WalkGuide {
+    public interface Listener { void say(String text, boolean urgent); void arrived(); void lostPath(); }
+
+    static final class Turn { double at; double angle; String street; boolean stairs, pre, now; }
+
+    private final double[] la, ln, cum;           // yol noktaları ve baştan uzaklıkları
+    private final List<Turn> turns = new ArrayList<>();
+    private final TreeMap<Double, String> streets = new TreeMap<>();
+    private final Listener out;
+    private double s = 0, off, saidLeft; private long lastSay = -100000, offSince = -1, wrongSince = -1, lastWrong = -100000;
+    private boolean started, done, saidOff, saidLost;
+    private double curLat = Double.NaN, curLng, curHead = Double.NaN;
+
+    /** steps: {başlangıç noktası dizini, sokak adı, merdiven mi} */
+    public WalkGuide(List<double[]> pts, List<Object[]> steps, Listener out) {
+        this.out = out; int n = pts.size();
+        la = new double[n]; ln = new double[n]; cum = new double[n];
+        for (int i = 0; i < n; i++) { la[i] = pts.get(i)[0]; ln[i] = pts.get(i)[1]; if (i > 0) cum[i] = cum[i - 1] + TripEngine.dist(la[i - 1], ln[i - 1], la[i], ln[i]); }
+        for (Object[] st : steps) {
+            double at = cum[Math.min(n - 1, (Integer) st[0])]; String name = (String) st[1];
+            if (name != null && !name.isEmpty()) streets.put(at, name); else if (!streets.containsKey(at)) streets.put(at, "");
+            if ((Boolean) st[2]) { Turn t = new Turn(); t.at = at; t.stairs = true; turns.add(t); }
+        }
+        // Dönüşler yolun biçiminden bulunur: 12 metre öncesi ve sonrasının yönü karşılaştırılır.
+        Turn best = null;
+        for (int i = 1; i < n - 1; i++) {
+            if (cum[i] < 8 || length() - cum[i] < 8) continue;
+            double a = diff(dir(cum[i] - 12, cum[i]), dir(cum[i], cum[i] + 12));
+            if (Math.abs(a) < 40) continue;
+            if (best != null && cum[i] - best.at < 15) { if (Math.abs(a) > Math.abs(best.angle)) { best.at = cum[i]; best.angle = a; } continue; }
+            best = new Turn(); best.at = cum[i]; best.angle = a; turns.add(best);
+        }
+        for (Turn t : turns) t.street = street(t.at + 6);
+        turns.sort(Comparator.comparingDouble(t -> t.at));
+        saidLeft = length();
+    }
+
+    public double length() { return cum.length == 0 ? 0 : cum[cum.length - 1]; }
+    public double left() { return Math.max(0, length() - s); }
+    public boolean isDone() { return done; }
+    public int turnCount() { return turns.size(); }
+
+    private String street(double at) { Map.Entry<Double, String> e = streets.floorEntry(at); return e == null ? "" : e.getValue(); }
+    private double[] at(double d) {
+        d = Math.max(0, Math.min(length(), d));
+        for (int i = 1; i < cum.length; i++) if (d <= cum[i]) {
+            double f = cum[i] == cum[i - 1] ? 0 : (d - cum[i - 1]) / (cum[i] - cum[i - 1]);
+            return new double[]{la[i - 1] + (la[i] - la[i - 1]) * f, ln[i - 1] + (ln[i] - ln[i - 1]) * f};
+        }
+        return new double[]{la[la.length - 1], ln[ln.length - 1]};
+    }
+    private double dir(double a, double b) { double[] p = at(a), q = at(b); return TripEngine.bearing(p[0], p[1], q[0], q[1]); }
+    private static double diff(double a, double b) { return ((b - a) % 360 + 540) % 360 - 180; }
+
+    static String turnText(double a) {
+        double m = Math.abs(a); String side = a > 0 ? "sağa" : "sola";
+        return m > 150 ? "geri dönün" : m > 115 ? "keskin " + side + " dönün" : m < 60 ? "hafif " + side + " dönün" : side + " dönün";
+    }
+    static String m(double d) { return d >= 1000 ? TripEngine.meters(d) : (d >= 100 ? Math.round(d / 10) * 10 : Math.max(5, Math.round(d / 5) * 5)) + " metre"; }
+
+    /** Yol üzerindeki en yakın nokta: {baştan uzaklık, yola uzaklık}. */
+    private double[] project(double a, double b, double from, double to) {
+        double bs = 0, bd = Double.MAX_VALUE, k = Math.cos(Math.toRadians(a)) * 111195;
+        for (int i = 1; i < cum.length; i++) {
+            if (cum[i] < from || cum[i - 1] > to) continue;
+            double x = (ln[i] - ln[i - 1]) * k, y = (la[i] - la[i - 1]) * 111195, px = (b - ln[i - 1]) * k, py = (a - la[i - 1]) * 111195;
+            double l2 = x * x + y * y, t = l2 == 0 ? 0 : Math.max(0, Math.min(1, (px * x + py * y) / l2)), d = Math.hypot(px - t * x, py - t * y);
+            if (d < bd) { bd = d; bs = cum[i - 1] + t * (cum[i] - cum[i - 1]); }
+        }
+        return new double[]{bs, bd};
+    }
+
+    private void say(String t, boolean urgent, long now) { out.say(t, urgent); lastSay = now; saidLeft = left(); }
+
+    /** heading: telefonun ya da yürüyüşün yönü, bilinmiyorsa NaN. */
+    public void onLocation(double a, double b, double acc, double heading, long now) {
+        if (done || acc > 50 || cum.length < 2) return;
+        curLat = a; curLng = b; curHead = heading;
+        double[] p = project(a, b, s - 40, s + 120);
+        if (p[1] > 40) { double[] q = project(a, b, 0, length()); if (q[1] < p[1] - 25) p = q; }
+        s = p[0]; off = p[1];
+
+        double end = TripEngine.dist(a, b, la[la.length - 1], ln[ln.length - 1]);
+        if (end <= Math.max(12, Math.min(18, acc)) || left() < 4 && off < 20) { done = true; out.arrived(); return; }
+
+        if (!started) {
+            started = true; int c = clock();
+            String st = street(s + 15);
+            say((c > 0 ? "Yol saat " + c + " yönünde. " : "") + (st.isEmpty() ? "" : st + ". ") + nextText(), false, now);
+            return;
+        }
+        double tol = 28 + Math.min(25, acc);
+        if (off > tol) {
+            if (offSince < 0) offSince = now;
+            if (now - offSince > 7000 && !saidOff) { saidOff = true; say("Yoldan ayrıldınız. " + back(), true, now); }
+            else if (now - offSince > 25000 && !saidLost) { saidLost = true; out.lostPath(); }
+            else if (saidOff && now - lastSay > 15000) say(back(), false, now);
+            return;
+        }
+        if (saidOff) { say("Yola döndünüz. " + nextText(), false, now); }
+        offSince = -1; saidOff = false; saidLost = false;
+
+        for (Turn t : turns) {
+            double d = t.at - s;
+            if (d < -6) { t.pre = t.now = true; continue; }
+            if (!t.now && d <= 9) {
+                t.pre = t.now = true;
+                if (t.stairs) say("Dikkat, merdiven.", true, now);
+                else { Turn n = after(t); double run = (n == null ? length() : n.at) - t.at;
+                    say("Şimdi " + turnText(t.angle) + (t.street.isEmpty() ? "" : ", " + t.street) + ". Sonra " + m(run) + " düz.", true, now); }
+                return;
+            }
+            if (!t.pre && d <= 35) { t.pre = true; if (d > 14) { say(m(d) + " sonra " + (t.stairs ? "merdiven var." : turnText(t.angle) + "."), false, now); return; } }
+            if (d > 35) break;
+        }
+        // Ters yöne bakıyor ya da yürüyorsa
+        int c = clock();
+        boolean wrong = c >= 4 && c <= 8;
+        if (!wrong) wrongSince = -1; else if (wrongSince < 0) wrongSince = now;
+        if (wrong && now - wrongSince > 6000 && now - lastWrong > 15000) { lastWrong = now; say("Yol saat " + c + " yönünde.", true, now); return; }
+        if (saidLeft - left() >= 80 || now - lastSay > 40000) say(nextText(), false, now);
+    }
+
+    private Turn after(Turn t) { for (Turn x : turns) if (x.at > t.at + 1) return x; return null; }
+    /** Yolun 15 metre ilerisine göre saat yönü. */
+    private int clock() { if (Double.isNaN(curHead)) return 0; double[] q = at(s + 15); return TripEngine.clock(TripEngine.bearing(curLat, curLng, q[0], q[1]), curHead); }
+    private String back() { double[] q = at(s); int c = Double.isNaN(curHead) ? 0 : TripEngine.clock(TripEngine.bearing(curLat, curLng, q[0], q[1]), curHead);
+        return "Yol " + m(off) + (c > 0 ? ", saat " + c + " yönünde." : " uzakta."); }
+    private String nextText() {
+        for (Turn t : turns) if (t.at > s + 1) return m(t.at - s) + " sonra " + (t.stairs ? "merdiven var" : turnText(t.angle)) + ". Toplam " + m(left()) + " kaldı.";
+        return m(left()) + " düz gidin.";
+    }
+    public String status() {
+        if (Double.isNaN(curLat)) return "Konum henüz alınamadı.";
+        if (saidOff) return "Yoldan ayrıldınız. " + back();
+        int c = clock(); String st = street(s + 1);
+        return (st.isEmpty() ? "" : st + ". ") + (c > 0 ? "Yol saat " + c + " yönünde. " : "") + nextText();
+    }
+
+    /** Google biçimli sıkıştırılmış çizgi. */
+    public static List<double[]> decode(String e, int precision) {
+        List<double[]> r = new ArrayList<>(); double f = Math.pow(10, precision); long a = 0, b = 0; int i = 0;
+        while (i < e.length()) {
+            long[] d = new long[2];
+            for (int k = 0; k < 2; k++) { long v = 0; int sh = 0, c; do { c = e.charAt(i++) - 63; v |= (long) (c & 31) << sh; sh += 5; } while (c >= 32 && i < e.length()); d[k] = (v & 1) != 0 ? ~(v >> 1) : v >> 1; }
+            a += d[0]; b += d[1]; r.add(new double[]{a / f, b / f});
+        }
+        return r;
+    }
+}

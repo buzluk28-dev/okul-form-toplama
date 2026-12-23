@@ -12,7 +12,7 @@ final class Notes {
                 .setContentTitle("EGO Sesli Durak").setContentText(text).setOngoing(true).setOnlyAlertOnce(true)
                 .setContentIntent(PendingIntent.getActivity(c, 0, new Intent(c, MainActivity.class), f));
         for (int i = 0; i < labels.length; i++)
-            b.addAction(new Notification.Action.Builder(null, labels[i], PendingIntent.getService(c, i + 1, services[i], f)).build());
+            b.addAction(new Notification.Action.Builder(null, labels[i], PendingIntent.getService(c, 10 + i, services[i], f)).build());
         return b.build();
     }
 
