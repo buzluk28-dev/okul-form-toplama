@@ -310,7 +310,7 @@ public class MainActivity extends Activity {
                         }
                         if (walkOnly) { launch(r.get(0), p, false, la, ln); return; }
                         String[] t = new String[r.size()]; for (int i = 0; i < t.length; i++) t[i] = r.get(i).summary();
-                        say(r.size() + " yol bulundu." + (Planner.noTimes ? " EGO'dan saatler alınamadığı için otobüslü yollar gösterilemedi. Google önerileri düğmesini deneyin." : ""));
+                        say(r.size() + " yol bulundu." + (Planner.noTimes ? " EGO yanıt vermediği için otobüslü yollar eksik olabilir. Google önerileri düğmesini deneyin." : ""));
                         new AlertDialog.Builder(this).setTitle(p.ad + " için yollar").setItems(t, (d, i) -> detail(r.get(i), p, la, ln)).setNeutralButton("Google önerileri", (d, i) -> openMaps(true)).setNegativeButton("Vazgeç", null).show();
                     });
                 } catch (Planner.NoTimes e) {

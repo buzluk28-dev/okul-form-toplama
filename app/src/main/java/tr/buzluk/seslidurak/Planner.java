@@ -111,7 +111,7 @@ final class Planner {
             }
         } catch (Exception ignored) { }
         java.util.concurrent.ExecutorService ex = java.util.concurrent.Executors.newFixedThreadPool(4);
-        List<Cand> all = new ArrayList<>(); Exception err = null; int ok = 0; Route direct = null;
+        List<Cand> all = new ArrayList<>(); Exception err = null; int ok = 0; Route direct = null; boolean egoDown = false;
         Map<String, List<Integer>> times = new java.util.concurrent.ConcurrentHashMap<>();
         try {
             List<java.util.concurrent.Future<JSONObject>> f = new ArrayList<>();
@@ -137,6 +137,7 @@ final class Planner {
                 if (v == null) { v = EgoApi.saved(ctx, h, k); if (v.isEmpty()) v = null; }
                 if (v != null) times.put(n, v); }));
             for (java.util.concurrent.Future<?> x : g) x.get();
+            egoDown = good0.get() == 0 && bad.get() > 0;
         } finally { ex.shutdown(); }
         if (ok == 0) throw err == null ? new IOException("yanıt yok") : err;
 
@@ -147,8 +148,8 @@ final class Planner {
         if (good.isEmpty()) { c.add(Calendar.DATE, 1); good = pick(all, times, 330, c.getTimeInMillis()); }
         List<Route> r = new ArrayList<>();
         for (Cand x : good) { Route t = route(x.legs, to.ad); t.transfers = x.transfers; r.add(t); }
-        if (r.isEmpty() && direct == null && !all.isEmpty() && times.isEmpty()) throw new NoTimes();
-        noTimes = !all.isEmpty() && times.isEmpty();
+        noTimes = !all.isEmpty() && egoDown;       // telefonda yalnızca yüklenmiş hatların saati var, öneriler eksik kalır
+        if (r.isEmpty() && direct == null && noTimes) throw new NoTimes();
         if (direct != null) { if (r.isEmpty() || direct.walk() < 1200) r.add(0, direct); else r.add(direct); }
         return r;
     }

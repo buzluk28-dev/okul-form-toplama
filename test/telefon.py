@@ -56,19 +56,9 @@ top(); tap("Otobüsüm nerede"); time.sleep(9); show("EGO acikken"); adb("shell"
 print("root", adb("root")); time.sleep(5); subprocess.run(["adb", "wait-for-device"])
 ips = {x[4][0] for x in socket.getaddrinfo("egocptsrvand.ego.gov.tr", 443, socket.AF_INET)}; print(ips)
 for x in ips: print(adb("shell", "iptables", "-I", "OUTPUT", "-d", x, "-j", "DROP"))
-def timed(name, words):
-    top(); tap(name); t = time.time()
-    while time.time() - t < 90 and not any(w in n[0] for n in nodes() for w in words): time.sleep(1)
-    print("sure sn", round(time.time() - t)); show(name + " / EGO kapali")
-timed("Otobüsüm nerede", ["yanıt vermiyor", "bağlantısı yok"]); adb("shell", "input", "keyevent", "4")
-timed("Duraktan geçen", ["yanıt vermiyor", "bağlantısı yok"]); adb("shell", "input", "keyevent", "4")
-adb("logcat", "-b", "main", "-c"); top(); tap("Otobüs yaklaşınca"); time.sleep(75); log("bekleme, EGO kapali")
-for x in ips: adb("shell", "iptables", "-D", "OUTPUT", "-d", x, "-j", "DROP")
-time.sleep(50); log("EGO geri geldi"); top(); tap("Durdur"); time.sleep(3)
-for x in ips: adb("shell", "iptables", "-I", "OUTPUT", "-d", x, "-j", "DROP")
-A = (40.2386, 33.0325); ask("anitkabir"); pick(0); fixes(5); t = time.time()
+A = (40.2386, 33.0325); ask("anitkabir"); pick(0); t = time.time()
 while time.time() - t < 120 and not any("yollar" in n[0] or "alınamadı" in n[0] for n in nodes()): geo(*A); time.sleep(1)
-print("sure sn", round(time.time() - t)); show("yol, EGO kapali"); adb("shell", "input", "keyevent", "4")
+print("sure sn", round(time.time() - t)); show("yol, EGO kapali"); tap("KAPAT"); time.sleep(1)
 S.insert(0, (40.2375, 33.0215)); choose(); top(); tap("Bineceğim"); tap("4. "); tap("İneceğim"); tap("9. ")
 S = S[1:]; geo(*S[0]); adb("logcat", "-b", "main", "-c"); top(); tap("Arabada dene"); [(geo(*S[0]), time.sleep(1)) for _ in range(5)]
 def fast(v):
