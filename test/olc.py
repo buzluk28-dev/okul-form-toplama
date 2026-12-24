@@ -1,16 +1,12 @@
-import urllib.request, urllib.error, time, json
-class N(urllib.request.HTTPRedirectHandler):
-    def redirect_request(self,*a): return None
-o=urllib.request.build_opener(N)
-B="https://egocptsrvand.ego.gov.tr/"
-for ua in ("EgoSesliDurak/1.4 (Android)","Mozilla/5.0"):
-    for p in ("hibrit/srv.asp?LAN=tr&FNC=Otobus&HAT=487&DURAK=40909","hibrit/srv.asp?LAN=tr&FNC=Otobusler&DURAK=40909","hibrit/srv.asp?LAN=tr&FNC=Otobusler&DURAK=11644","mblSrv14/service.asp?FNC=Otobus&VER=3.1.0&LAN=tr&HAT=487&DURAK=40909","mblSrv14/service.asp?FNC=Otobusler&VER=3.1.0&LAN=tr&DURAK=40909","hibrit/action.asp?FNC=Durak&KOD=40909","hibrit/action.asp?FNC=DuraktanGecisSaatleri&HAT=487&DURAK=40909"):
-        u=B+p
-        for hop in range(5):
-            t=time.time()
-            try: r=o.open(urllib.request.Request(u,headers={"User-Agent":ua}),timeout=25); c,h,b=r.status,r.headers,r.read()
-            except urllib.error.HTTPError as e: c,h,b=e.code,e.headers,e.read()
-            except Exception as e: print("##",u,"HATA",repr(e),round(time.time()-t,1)); break
-            print("##",c,round(time.time()-t,2),len(b),u,"->",h.get("Location"),h.get("Content-Type"))
-            if h.get("Location"): u=urllib.request.urljoin(u,h["Location"]) if hasattr(urllib.request,"urljoin") else __import__("urllib.parse").parse.urljoin(u,h["Location"]); continue
-            print("     ",b[:900].decode("utf-8","replace").replace("\n"," ").replace("\r"," ")); break
+import urllib.request, time
+from concurrent.futures import ThreadPoolExecutor
+def g(u,t=25):
+    s=time.time()
+    try: r=urllib.request.urlopen(urllib.request.Request(u,headers={"User-Agent":"EgoSesliDurak/1.4 (Android)"}),timeout=t); b=r.read(); return "TAMAM %d %.1fsn %d %s"%(r.status,time.time()-s,len(b),r.geturl()[:90]),b
+    except Exception as e: return "HATA %.1fsn %s"%(time.time()-s,str(e)[:90]),b""
+for u in ("https://www.ego.gov.tr/","https://www.ego.gov.tr/otobusnerede","https://egocptngapi.ego.gov.tr/api/geocode?q=kizilay","https://www.google.com/generate_204","https://api.transitous.org/api/v1/geocode?text=kizilay"): print("##",u,g(u)[0])
+L="https://egocptsrvand.ego.gov.tr/hibrit/srv.asp?LAN=tr&FNC=Otobus&HAT=487&DURAK=40909"
+ok=0
+for i in range(14):
+    r,b=g(L,15); ok+=r.startswith("TAMAM"); print("## canli",time.strftime("%H:%M:%S",time.gmtime(time.time()+10800)),r,b[:160].decode("utf-8","replace").replace("\n"," ") if b else ""); time.sleep(10)
+print("## basarili",ok,"/ 14")
