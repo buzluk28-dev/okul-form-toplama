@@ -132,11 +132,15 @@ final class EgoApi {
         if (saat != null) for (String x : saat.split(" ")) { int p = x.indexOf(':'); if (p < 0) continue; int v = Integer.parseInt(x.substring(0, p)) * 60 + Integer.parseInt(x.substring(p + 1)); r.add(v < 180 ? v + 1440 : v); }
         return new ArrayList<>(r);
     }
-    /** Dönüş seferinin ilk durağı: ilk sefer saatinin bir önceki duraktan kopuk olduğu yer. Yoksa -1. */
+    /** Gidişte ve dönüşte aynı durak kullanılıyorsa EGO iki yönün saatlerini birlikte verir. */
+    static boolean bothWays(List<Stop> l, int i, int day) { int n = minutes(l.get(0).saat[day]).size(); return n > 0 && minutes(l.get(i).saat[day]).size() > n * 1.4; }
+    /** Dönüş seferinin saatleri ayrı verilen ilk durağı: ilk sefer saatinin bir önceki duraktan kopuk olduğu yer. Yoksa -1. */
     static int returnStart(List<Stop> l, int day) {
-        for (int i = 1; i < l.size(); i++) {
-            List<Integer> a = minutes(l.get(i - 1).saat[day]), b = minutes(l.get(i).saat[day]); if (a.isEmpty() || b.isEmpty()) continue;
-            int d = b.get(0) - a.get(0); if ((d < 0 || d > 20) && i > l.size() / 5 && i < l.size() - 3) return i;
+        List<Integer> a = null;
+        for (int i = 0; i < l.size() - 3; i++) {
+            List<Integer> b = minutes(l.get(i).saat[day]); if (b.isEmpty() || bothWays(l, i, day)) continue;
+            if (a != null && i > l.size() / 5) { int d = b.get(0) - a.get(0); if (d < 0 || d > 20) return i; }
+            a = b;
         }
         return -1;
     }

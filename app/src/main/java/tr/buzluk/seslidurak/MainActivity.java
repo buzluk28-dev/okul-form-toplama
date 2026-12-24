@@ -295,7 +295,7 @@ public class MainActivity extends Activity {
     private void timetableStops(int day) {
         List<String> t = new ArrayList<>(); List<Runnable> go = new ArrayList<>(); int back = EgoApi.returnStart(stops, day);
         t.add("İlk duraktan kalkış: " + stops.get(0).ad); go.add(() -> times(0, day));
-        if (back > 0) { t.add("Dönüş kalkışı: " + stops.get(back).ad); go.add(() -> times(back, day)); }
+        if (back > 0) { t.add("Dönüşte ilk durak: " + stops.get(back).ad); go.add(() -> times(back, day)); }
         if (from > 0) { int f = from; t.add("Bineceğim duraktan geçiş: " + stops.get(f).ad); go.add(() -> times(f, day)); }
         t.add("Başka bir durak seç"); go.add(() -> { List<Integer> idx = new ArrayList<>(); List<String> n = new ArrayList<>(); for (int i = 0; i < stops.size(); i++) { idx.add(i); n.add(label(i)); } list("Hangi durağın saatleri?", idx, n, i -> times(i, day)); });
         for (int g = 0; g < 3; g++) if (g != day && stops.get(0).saat[g] != null) { int k = g; t.add("Kayıtlı " + DAYS[g] + " saatlerine geç"); go.add(() -> timetableStops(k)); }
@@ -313,7 +313,7 @@ public class MainActivity extends Activity {
         }
         if (m.isEmpty()) { say("Bu durak için saat bilgisi yok."); return; }
         if (today && next.isEmpty()) next.add("Bugün başka sefer yok");
-        next.addAll(past); String name = hat + ", " + stops.get(i).ad + ", " + DAYS[day];
+        next.addAll(past); String name = hat + ", " + stops.get(i).ad + ", " + DAYS[day] + (EgoApi.bothWays(stops, i, day) ? ", gidiş ve dönüş saatleri birlikte" : "");
         new AlertDialog.Builder(this).setTitle(name + ", " + m.size() + " sefer").setItems(next.toArray(new String[0]), null)
                 .setNeutralButton("Gönder", (d, w) -> share(name + " saatleri: " + plain)).setPositiveButton("Geri", (d, w) -> timetableStops(day)).setNegativeButton("Kapat", null).show();
     }
