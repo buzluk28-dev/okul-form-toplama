@@ -17,7 +17,7 @@ final class Planner {
         String summary() {
             StringBuilder b = new StringBuilder(); boolean any = false;
             for (Leg l : legs) if (l.type != Leg.WALK) { b.append(any ? ", sonra " : "").append(l.line()); any = true; }
-            if (!any) { Leg l = legs.get(0); int t = l.path.size() < 2 ? 0 : l.guide(null).realTurns(); return (l.own ? "Kendi yolum" + (title.isEmpty() ? "" : ", " + title) + ": " : "Yürüyerek: ") + WalkGuide.m(walk()) + ", " + Math.max(1, Math.round((end - start) / 60000.0)) + " dakika, " + (t == 0 ? "dönüş yok" : t + " dönüş") + ". " + l.outline(); }
+            if (!any) { Leg l = legs.get(0); int t = l.path.size() < 2 ? 0 : l.guide(null).realTurns(); return (l.own ? "Kendi yolum" + (title.isEmpty() ? "" : ", " + title) + ": " : "Yürüyerek: ") + WalkGuide.m(walk()) + ", " + mins(Math.max(1, Math.round((end - start) / 60000.0))) + ", " + (t == 0 ? "dönüş yok" : t + " dönüş") + ". " + (walk() > 5000 ? "Yürümek için uzak." : l.outline()); }
             return b + ". Toplam " + Math.round((end - start) / 60000.0) + " dakika. Çıkış " + Leg.clock(start) + ", varış " + Leg.clock(end) + ". "
                     + (transfers == 0 ? "Aktarmasız" : transfers + " aktarma") + ", " + WalkGuide.m(walk()) + " yürüme. " + rides();
         }
@@ -276,6 +276,7 @@ final class Planner {
     }
 
     /** Seçilen yolun yürüyüşlerine ayrıntılı yaya tarifi ekler; alınamazsa eldeki yol kalır. */
+    static String mins(long m) { return m < 60 ? m + " dakika" : m / 60 + " saat" + (m % 60 == 0 ? "" : " " + m % 60 + " dakika"); }
     static JSONArray detailWalks(Context x, JSONArray legs, double a, double b) throws JSONException {
         for (int i = 0; i < legs.length(); i++) {
             JSONObject l = legs.getJSONObject(i); if (!l.getString("mode").equals("WALK") || l.has("yaya") || l.has("kendi")) continue;

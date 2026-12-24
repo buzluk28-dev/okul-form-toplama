@@ -13,4 +13,9 @@ public class TrackTest { public static void main(String[] z){ int bad=0;
     for(int i=1;i<c.length;i++){double L=Math.hypot(c[i][0]-c[i-1][0],c[i][1]-c[i-1][1]);for(double d=0;d<L;d+=1.1){nx=nx*.9+r.nextGaussian()*1.3;ny=ny*.9+r.nextGaussian()*1.3;raw.add(new double[]{40.24+(c[i-1][1]+(c[i][1]-c[i-1][1])*d/L+ny)/111195,33.03+(c[i-1][0]+(c[i][0]-c[i-1][0])*d/L+nx)/111195/k,8});}}
     WalkGuide g=new WalkGuide(Track.clean(raw),new ArrayList<>(),null); if(g.realTurns()!=4&&g.realTurns()!=3||!g.outline().matches("(?s).*[Ss]ağa.*[Ss]ola.*[Ss]ola.*")){kayip++;if(kayip<4)System.out.println("sorun zigzag "+g.outline());} }
   System.out.println("L yolu hata "+bad+"/400, zigzag hata "+kayip+"/400"); if(bad<=8&&kayip<=20)bad=0;
+  // Yavaş yürüyüş, telefon cepte ters duruyor: yanlış yön uyarısı olmamalı; geri yürüyünce olmalı.
+  for(int geri=0;geri<2;geri++){ List<double[]> p=new ArrayList<>(); p.add(new double[]{40.24,33.03}); p.add(new double[]{40.2422,33.03}); List<String> dedi=new ArrayList<>();
+    WalkGuide g=new WalkGuide(p,new ArrayList<>(),new WalkGuide.Listener(){public void say(String t,boolean u){dedi.add(t);}public void arrived(){}public void lostPath(){}});
+    for(int t=0;t<150;t++){double y=geri==1&&t>70?56-(t-70)*.8:t*.8; g.onLocation(40.24+y/111195,33.03,8,180,t*1000L);}
+    boolean w=dedi.toString().contains("Geri gidiyorsunuz"); if(w!=(geri==1)){bad++;System.out.println("sorun ters "+geri+" "+dedi);} else System.out.println("GECTI ters yon "+geri); }
   System.out.println(bad==0?"TUMU GECTI":"HATA "+bad); } }

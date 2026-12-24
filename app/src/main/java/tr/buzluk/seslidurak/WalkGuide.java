@@ -10,6 +10,7 @@ public final class WalkGuide {
     /** Google Haritalar anlatırken yalnızca varış denetlenir. */
     public boolean quiet;
     /** "Köprübaşı durağı sol tarafınızda" gibi; belirsizse boş. */
+    private double ankLat = Double.NaN, ankLng, course, far; private long courseAt = -100000;
     public String sideText = ""; private boolean saidSide;
 
     private final double[] la, ln, cum;           // yol noktaları ve baştan uzaklıkları
@@ -112,7 +113,10 @@ public final class WalkGuide {
     /** heading: telefonun ya da yürüyüşün yönü, bilinmiyorsa NaN. */
     public void onLocation(double a, double b, double acc, double heading, long now) {
         if (done || acc > 50 || cum.length < 2) return;
-        curLat = a; curLng = b; curHead = heading;
+        // Cepteki telefonun pusulası yanıltır: yürürken yön, gidilen yoldan hesaplanır.
+        if (Double.isNaN(ankLat)) { ankLat = a; ankLng = b; }
+        else if (TripEngine.dist(ankLat, ankLng, a, b) >= 8) { course = TripEngine.bearing(ankLat, ankLng, a, b); courseAt = now; ankLat = a; ankLng = b; }
+        curLat = a; curLng = b; curHead = now - courseAt < 14000 ? course : heading;
         double[] p = project(a, b, s - 40, s + 120);
         if (p[1] > 40) { double[] q = project(a, b, 0, length()); if (q[1] < p[1] - 25) p = q; }
         s = p[0]; off = p[1];
@@ -158,9 +162,9 @@ public final class WalkGuide {
         }
         // Ters yöne bakıyor ya da yürüyorsa
         int c = clock();
-        boolean wrong = c >= 4 && c <= 8;
+        far = Math.max(far, s); boolean wrong = far - s >= 12 && c >= 4 && c <= 8;   // gerçekten geri gidiyorsa
         if (!wrong) wrongSince = -1; else if (wrongSince < 0) wrongSince = now;
-        if (wrong && now - wrongSince > 6000 && now - lastWrong > 15000) { lastWrong = now; say("Yol saat " + c + " yönünde.", true, now); return; }
+        if (wrong && now - wrongSince > 6000 && now - lastWrong > 15000) { lastWrong = now; far = s; say("Geri gidiyorsunuz. Yol saat " + c + " yönünde.", true, now); return; }
         if (saidLeft - left() >= 100 || now - lastSay > 45000) say(nextText(), false, now);
     }
 
