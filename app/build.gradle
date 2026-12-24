@@ -1,3 +1,4 @@
+// EGO Sesli Durak
 plugins { id 'com.android.application' }
 android {
     namespace 'tr.buzluk.seslidurak'
