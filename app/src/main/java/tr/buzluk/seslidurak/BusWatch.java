@@ -10,19 +10,20 @@ import java.util.*;
 final class BusWatch {
     interface Out { void say(String text, boolean urgent); }
     private final Handler h = new Handler(Looper.getMainLooper());
-    private final String hat, kod; private final Out out; private final Set<String> skip = new HashSet<>();
+    private final android.content.Context ctx; private final String hat, kod; private final Out out; private final Set<String> skip = new HashSet<>();
     private String target;                 // kullanıcının seçtiği araç
     private boolean on = true, saidErr, here;
     private int fails, level = -1, missing;
     private String arac = "", lastNote = "";
     private EgoApi.Bus now; private String note = "Otobüs bilgisi henüz alınamadı.";
 
-    BusWatch(String hat, String kod, String arac, Collection<String> haric, Out out) {
-        this.hat = hat; this.kod = kod; this.out = out; target = arac;
+    BusWatch(android.content.Context ctx, String hat, String kod, String arac, Collection<String> haric, Out out) {
+        this.ctx = ctx.getApplicationContext(); this.hat = hat; this.kod = kod; this.out = out; target = arac;
         if (haric != null) skip.addAll(haric);
         poll();
     }
     Runnable onChange;
+    private String down() { return (EgoApi.why(ctx) + " " + EgoApi.schedule(ctx, hat, kod)).trim(); }
     void stop() { on = false; h.removeCallbacksAndMessages(null); }
 
     /** "487,487-3" gibi birden çok hat verilebilir. */
@@ -33,10 +34,10 @@ final class BusWatch {
 
     /** Son sorgudan beri geçen süre düşülerek söylenir. */
     String status() {
-        if (now == null) return note;
+        if (now == null) return fails > 0 ? down() : note;
         // Bağlantı kesildiyse eski süre güncelmiş gibi söylenmez.
         long old = (SystemClock.elapsedRealtime() - now.asked) / 60000;
-        if (old >= 1) return hat + " için " + old + " dakikadır güncel bilgi alınamıyor. Otobüs gelmiş olabilir.";
+        if (old >= 1) return hat.replace(",", " ya da ") + " için " + old + " dakikadır güncel bilgi alınamıyor. Otobüs gelmiş olabilir.";
         return now.text() + ".";
     }
 
@@ -46,7 +47,7 @@ final class BusWatch {
             List<EgoApi.Bus> r = null;
             try { r = ask(hat, kod); } catch (Exception ignored) { }
             List<EgoApi.Bus> q = r;
-            h.post(() -> { if (!on) return; if (q != null) take(q, false); out.say((q == null ? "Güncel bilgi alınamadı. " : "") + status(), true); });
+            h.post(() -> { if (!on) return; if (q != null) take(q, false); out.say(q == null ? down() : status(), true); });
         }).start();
     }
 
@@ -59,8 +60,8 @@ final class BusWatch {
             h.post(() -> {
                 if (!on) return;
                 if (q == null) {
-                    if (++fails >= 4 && !saidErr) { saidErr = true; out.say("EGO'dan otobüs bilgisi alınamıyor. Otobüsü yanınızdakilere sorun.", false); }
-                } else { fails = 0; saidErr = false; take(q, true); }
+                    if (++fails >= 2 && !saidErr) { saidErr = true; out.say(down() + " Canlı bilgi gelince söyleyeceğim.", false); }
+                } else { if (saidErr) out.say("Canlı otobüs bilgisi yeniden geliyor.", false); fails = 0; saidErr = false; take(q, true); }
                 // Otobüs yaklaştıkça daha sık sorulur.
                 int s = now == null ? 9999 : now.left();
                 if (on) h.postDelayed(this::poll, s < 420 ? 10000 : 25000);

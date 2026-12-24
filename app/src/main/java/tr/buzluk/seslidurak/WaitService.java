@@ -28,7 +28,7 @@ public class WaitService extends Service {
         String arac = i.getStringExtra("arac");
         ArrayList<String> haric = i.getStringArrayListExtra("haric");
         sp.say(ad + " durağında " + (arac != null ? "seçtiğiniz " + hat : haric != null && !haric.isEmpty() ? "sonraki " + hat : hat) + " takip ediliyor. Yaklaşınca haber vereceğim.", false);
-        w = new BusWatch(hat, kod, arac, haric, sp::say);
+        w = new BusWatch(this, hat, kod, arac, haric, sp::say);
         BusWatch mine = w;
         w.onChange = () -> { if (running && w == mine) getSystemService(android.app.NotificationManager.class).notify(3, note(mine.status())); };
         h.removeCallbacksAndMessages(null);

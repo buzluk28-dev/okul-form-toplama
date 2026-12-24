@@ -86,6 +86,8 @@ public class MainActivity extends Activity {
         if (stops == null) info.setText("Önce hattı yükleyin. İnternet yalnızca bu adımda gerekir.");
         else info.setText(hat + " hattı hazır, " + stops.size() + " durak.");
         refresh();
+        // Kayıtlı hattın bugünkü tarifesi eksikse sessizce tamamlanır; EGO kapalıyken işe yarar.
+        if (stops != null) { String h = hat; new Thread(() -> { try { EgoApi.refreshTimes(this, h); } catch (Exception ignored) { } }).start(); }
         handle(getIntent());
         if (getIntent().getAction() != null && Intent.ACTION_MAIN.equals(getIntent().getAction()) && Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
             requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 2);
@@ -144,7 +146,14 @@ public class MainActivity extends Activity {
             try {
                 List<EgoApi.Bus> r = visible(EgoApi.buses(line, b.kod));
                 runOnUiThread(() -> { if (!isFinishing()) busList(b, line, r); });
-            } catch (Exception e) { runOnUiThread(() -> say("Otobüs bilgisi alınamadı. İnternet bağlantınızı denetleyin.")); }
+            } catch (Exception e) {
+                String t = EgoApi.schedule(this, line, b.kod), m = EgoApi.why(this) + (t.isEmpty() ? " Bu durak için telefonda kayıtlı saat de yok." : " " + t);
+                runOnUiThread(() -> {
+                    if (isFinishing()) return;
+                    say("");
+                    new AlertDialog.Builder(this).setTitle("Canlı bilgi alınamadı").setMessage(m).setPositiveButton("Yeniden dene", (d, w) -> whereBus(all)).setNegativeButton("Kapat", null).show();
+                });
+            }
         }).start();
     }
 
@@ -291,7 +300,7 @@ public class MainActivity extends Activity {
             new Thread(() -> {
                 try {
                     List<Planner.Route> r = new ArrayList<>(); double la = l.getLatitude(), ln = l.getLongitude();
-                    if (walkOnly) r.add(Planner.walkRoute(la, ln, p.lat, p.lng, p.ad)); else r.addAll(Planner.plan(la, ln, p));
+                    if (walkOnly) r.add(Planner.walkRoute(la, ln, p.lat, p.lng, p.ad)); else r.addAll(Planner.plan(this, la, ln, p));
                     runOnUiThread(() -> {
                         if (isFinishing()) return;
                         if (r.isEmpty()) {
@@ -301,10 +310,14 @@ public class MainActivity extends Activity {
                         }
                         if (walkOnly) { launch(r.get(0), p, false, la, ln); return; }
                         String[] t = new String[r.size()]; for (int i = 0; i < t.length; i++) t[i] = r.get(i).summary();
-                        say(r.size() + " yol bulundu.");
+                        say(r.size() + " yol bulundu." + (Planner.noTimes ? " EGO'dan saatler alınamadığı için otobüslü yollar gösterilemedi. Google önerileri düğmesini deneyin." : ""));
                         new AlertDialog.Builder(this).setTitle(p.ad + " için yollar").setItems(t, (d, i) -> detail(r.get(i), p, la, ln)).setNeutralButton("Google önerileri", (d, i) -> openMaps(true)).setNegativeButton("Vazgeç", null).show();
                     });
-                } catch (Exception e) { runOnUiThread(() -> say("Yol tarifi alınamadı. İnternet bağlantınızı denetleyin.")); }
+                } catch (Planner.NoTimes e) {
+                    runOnUiThread(() -> { if (isFinishing()) return; say("");
+                        new AlertDialog.Builder(this).setTitle("Otobüs saatleri alınamadı").setMessage(EgoApi.why(this) + " Bu yüzden otobüslü yol gösteremiyorum. Google Haritalar'ın toplu taşıma önerilerini açabilirsiniz.")
+                                .setPositiveButton("Google önerileri", (d, w) -> openMaps(true)).setNegativeButton("Kapat", null).show(); });
+                } catch (Exception e) { runOnUiThread(() -> say("Yol tarifi alınamadı. Yol tarifi sunucusuna ulaşılamıyor, biraz sonra yeniden deneyin.")); }
             }).start();
         });
     }
@@ -426,7 +439,7 @@ public class MainActivity extends Activity {
                 });
                 runOnUiThread(() -> { load.setEnabled(true); use(want, r); });
             } catch (Exception e) {
-                runOnUiThread(() -> { load.setEnabled(true); say("Duraklar indirilemedi. " + e.getMessage()); });
+                runOnUiThread(() -> { load.setEnabled(true); say("Duraklar indirilemedi. " + (e.getMessage() != null && e.getMessage().startsWith("Bu numarayla") ? e.getMessage() : EgoApi.why(this))); });
             }
         }).start();
     }

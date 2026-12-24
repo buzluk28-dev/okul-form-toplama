@@ -69,7 +69,12 @@ public final class TripEngine {
     }
 
     public void onLocation(double la, double ln, double acc, long timeMs) {
-        if (done || acc > MAX_ACC) return;
+        if (acc > MAX_ACC) return;
+        if (done) {     // yalnızca iniş durağına en yakın geçiş kaydedilir
+            Stop s = stops.get(exit); double d = s.hasPos() ? dist(la, ln, s.lat, s.lng) : 1e9;
+            if (d < minDist[exit]) { minDist[exit] = d; minAt[exit] = timeMs; }
+            return;
+        }
         long lastFix0 = lastFix;
         boolean gap = lastFix >= 0 && timeMs - lastFix > 20000;
         if (lastFix >= 0) {
@@ -273,6 +278,8 @@ public final class TripEngine {
         f.setTimeZone(java.util.TimeZone.getTimeZone("Europe/Istanbul"));
         int first = -1, last = -1; for (int i = 0; i <= exit; i++) if (saidAt[i] > 0) { if (first < 0) first = i; last = i; }
         if (first < 0) return "Hiçbir durak söylenmedi.";
+        for (int i = 0; i < first; i++) b.append(stops.get(i).sira).append(". ").append(stops.get(i).ad).append(" (").append(stops.get(i).kod).append("): bu duraktan geçilmedi, takip sonra başladı")
+                .append(minDist[i] < 5000 ? ", en yakın uzaklık " + Math.round(minDist[i]) + " metre" : "").append(".\n");
         for (int i = first; i <= last; i++) {
             Stop s = stops.get(i); b.append(s.sira).append(". ").append(s.ad).append(" (").append(s.kod).append("): ");
             if (saidAt[i] > 0) { said++; b.append("saat ").append(f.format(new java.util.Date(saidAt[i] + clockOffset))).append(", durağa ").append(Math.round(saidDist[i])).append(" metre kala söylendi, hız ").append(Math.round(saidSpeed[i] * 3.6)).append(" km"); }

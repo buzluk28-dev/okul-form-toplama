@@ -20,7 +20,9 @@ final class EgoApi {
         return new File(c.getFilesDir(), "hat_" + hat.replaceAll("[^0-9A-Za-z-]", "_") + ".json");
     }
 
-    static List<Stop> cached(Context c, String hat) {
+    static List<Stop> cached(Context c, String hat) { return load(c, hat, true); }
+
+    private static List<Stop> load(Context c, String hat, boolean fixed) {
         try (InputStream in = new FileInputStream(file(c, hat))) {
             JSONArray a = new JSONArray(new String(all(in), StandardCharsets.UTF_8));
             List<Stop> r = new ArrayList<>();
@@ -28,8 +30,9 @@ final class EgoApi {
                 JSONObject o = a.getJSONObject(i);
                 r.add(new Stop(o.getInt("s"), o.getString("k"), o.getString("a"), o.optDouble("y", Double.NaN), o.optDouble("x", Double.NaN)));
                 r.get(i).dk = o.optInt("d", -1);
+                for (int g = 0; g < 3; g++) if (o.has("t" + g)) r.get(i).saat[g] = o.getString("t" + g);
             }
-            applyFixes(c, r);
+            if (fixed) applyFixes(c, r);
             return r.isEmpty() ? null : r;
         } catch (Exception e) { return null; }
     }
@@ -45,6 +48,7 @@ final class EgoApi {
                 Stop s = new Stop(sira, o.getString("kod").trim(), Names.speak(o.getString("ad")), Double.NaN, Double.NaN);
                 java.util.regex.Matcher m = java.util.regex.Pattern.compile("(\\d{1,2}):(\\d{2})").matcher(o.optString("saat"));
                 if (m.find()) s.dk = Integer.parseInt(m.group(1)) * 60 + Integer.parseInt(m.group(2));
+                s.saat[day()] = clean(o.optString("saat"));
                 map.put(sira, s);
             }
         }
@@ -71,17 +75,75 @@ final class EgoApi {
             p.at(i + 1, list.size());
         }
 
+        List<Stop> old = cached(c, hat);       // başka günlerin kayıtlı saatleri korunur
+        if (old != null && old.size() == list.size()) for (int i = 0; i < list.size(); i++)
+            for (int g = 0; g < 3; g++) if (list.get(i).saat[g] == null && old.get(i).kod.equals(list.get(i).kod)) list.get(i).saat[g] = old.get(i).saat[g];
+        store(c, hat, list);
+        applyFixes(c, list);
+        return list;
+    }
+
+    /** 0 hafta içi, 1 cumartesi, 2 pazar. Gece üçten öncesi önceki günün seferidir. */
+    static int day() { Calendar k = Calendar.getInstance(TimeZone.getTimeZone("Europe/Istanbul")); k.add(Calendar.HOUR_OF_DAY, -3); int d = k.get(Calendar.DAY_OF_WEEK); return d == Calendar.SUNDAY ? 2 : d == Calendar.SATURDAY ? 1 : 0; }
+    private static String clean(String s) { java.util.regex.Matcher m = java.util.regex.Pattern.compile("\\d{1,2}:\\d{2}").matcher(s); StringBuilder b = new StringBuilder(); while (m.find()) b.append(b.length() > 0 ? " " : "").append(m.group()); return b.toString(); }
+
+    /** Kayıtlı hattın bugünkü saatleri yoksa tek istekle tamamlar. */
+    static void refreshTimes(Context c, String hat) throws Exception {
+        List<Stop> l = load(c, hat, false); if (l == null || l.get(0).saat[day()] != null) return;
+        JSONArray t = table("DuraklardanGecisSaatleri&HAT=" + URLEncoder.encode(hat, "UTF-8")); int n = 0;
+        Map<Integer, Stop> m = new HashMap<>(); for (Stop s : l) m.put(s.sira, s);
+        for (int i = 0; i < t.length(); i++) {
+            JSONObject o = t.getJSONObject(i); Stop s = m.get(Integer.parseInt(o.getString("sira").trim()));
+            if (s != null && s.kod.equals(o.getString("kod").trim()) && s.saat[day()] == null) { s.saat[day()] = clean(o.optString("saat")); n++; }
+        }
+        if (n > 0) store(c, hat, l);
+    }
+
+    /** Telefondaki tarifeden bugünkü geçişler, günün dakikası; gece yarısından sonrası 1440 eklenmiş. Kayıt yoksa boş. */
+    static List<Integer> saved(Context c, String hat, String kod) {
+        TreeSet<Integer> r = new TreeSet<>(); List<Stop> l = load(c, hat, false);
+        if (l != null) for (Stop s : l) if (s.kod.equals(kod) && s.saat[day()] != null) for (String x : s.saat[day()].split(" ")) {
+            if (x.isEmpty()) continue; int p = x.indexOf(':'), v = Integer.parseInt(x.substring(0, p)) * 60 + Integer.parseInt(x.substring(p + 1)); r.add(v < 180 ? v + 1440 : v);
+        }
+        return new ArrayList<>(r);
+    }
+    static int nowMinute() { Calendar k = Calendar.getInstance(TimeZone.getTimeZone("Europe/Istanbul")); int v = k.get(Calendar.HOUR_OF_DAY) * 60 + k.get(Calendar.MINUTE); return v < 180 ? v + 1440 : v; }
+
+    /** "Tarifeye göre sonraki 487: 16:32, 16:52." Kayıtlı saat yoksa boş yazı. hat null ise telefondaki bütün hatlar. */
+    static String schedule(Context c, String hat, String kod) {
+        List<String> lines = new ArrayList<>(); StringBuilder b = new StringBuilder();
+        if (hat != null) lines.addAll(Arrays.asList(hat.split(",")));
+        else { String[] f = c.getFilesDir().list(); if (f != null) for (String x : f) if (x.startsWith("hat_") && x.endsWith(".json")) lines.add(x.substring(4, x.length() - 5)); }
+        for (String h : lines) {
+            List<Integer> t = saved(c, h, kod); if (t.isEmpty()) continue;
+            StringBuilder q = new StringBuilder(); int n = 0;
+            for (int v : t) if (v >= nowMinute() && n++ < 3) q.append(n > 1 ? ", " : "").append(String.format(Locale.US, "%02d:%02d", v / 60 % 24, v % 60));
+            b.append(b.length() > 0 ? " " : "").append(n == 0 ? "Tarifeye göre bugün başka " + h + " seferi yok." : "Tarifeye göre sonraki " + h + ": " + q + ".");
+        }
+        return b.toString();
+    }
+
+    /** Arızanın kimde olduğunu söyler. */
+    static String why(Context c) {
+        try {
+            android.net.ConnectivityManager m = (android.net.ConnectivityManager) c.getSystemService(Context.CONNECTIVITY_SERVICE);
+            android.net.NetworkCapabilities n = m.getNetworkCapabilities(m.getActiveNetwork());
+            if (n == null || !n.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED)) return "Telefonunuzun internet bağlantısı yok.";
+        } catch (RuntimeException ignored) { }
+        return "EGO'nun sunucusu şu anda yanıt vermiyor. Sorun telefonunuzda değil.";
+    }
+
+    private static void store(Context c, String hat, List<Stop> list) throws Exception {
         JSONArray a = new JSONArray();
         for (Stop s : list) {
             JSONObject o = new JSONObject().put("s", s.sira).put("k", s.kod).put("a", s.ad).put("d", s.dk);
             if (s.hasPos()) o.put("y", s.lat).put("x", s.lng);
+            for (int g = 0; g < 3; g++) if (s.saat[g] != null) o.put("t" + g, s.saat[g]);
             a.put(o);
         }
         File tmp = new File(c.getFilesDir(), "indirilen.tmp");
         try (OutputStream o = new FileOutputStream(tmp)) { o.write(a.toString().getBytes(StandardCharsets.UTF_8)); }
         if (!tmp.renameTo(file(c, hat))) throw new IOException("Duraklar telefona kaydedilemedi.");
-        applyFixes(c, list);
-        return list;
     }
 
     // --- Kullanıcının düzelttiği durak konumları ---
@@ -188,15 +250,17 @@ final class EgoApi {
     }
 
     private static JSONArray table(String q) throws Exception { return table2(BASE + q); }
+    /** Yanıt en geç yaklaşık 15 saniyede gelir ya da vazgeçilir; kullanıcı beklerken susulmaz. */
 
     private static JSONArray table2(String address) throws Exception {
         IOException last = null; URL url = new URL(address); int hops = 0;
-        for (int i = 0; i < 3; i++) {
+        for (int i = 0; i < 2; i++) {
+            long begin = android.os.SystemClock.elapsedRealtime();
             try {
                 HttpURLConnection h = (HttpURLConnection) url.openConnection();
                 h.setInstanceFollowRedirects(false);
-                h.setConnectTimeout(15000); h.setReadTimeout(20000);
-                h.setRequestProperty("User-Agent", "EgoSesliDurak/1.4 (Android)");
+                h.setConnectTimeout(8000); h.setReadTimeout(10000);
+                h.setRequestProperty("User-Agent", "EgoSesliDurak/1.5 (Android)");
                 try {
                     int code = h.getResponseCode();
                     if (code / 100 == 3 && h.getHeaderField("Location") != null && hops++ < 4) {
@@ -212,7 +276,7 @@ final class EgoApi {
                     JSONArray t = new JSONObject(s).optJSONArray("table");
                     return t == null ? new JSONArray() : t;
                 } finally { h.disconnect(); }
-            } catch (IOException e) { last = e; Thread.sleep(800L * (i + 1)); }
+            } catch (IOException e) { last = e; if (android.os.SystemClock.elapsedRealtime() - begin > 6000) break; Thread.sleep(800); }
         }
         throw last;
     }

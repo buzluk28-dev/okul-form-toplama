@@ -26,7 +26,7 @@ final class Planner {
 
     private static String get(String u) throws IOException {
         HttpURLConnection h = (HttpURLConnection) new URL(u).openConnection(); h.setConnectTimeout(15000); h.setReadTimeout(30000);
-        h.setRequestProperty("User-Agent", "EgoSesliDurak/1.4 (https://github.com/buzluk28-dev/okul-form-toplama)");
+        h.setRequestProperty("User-Agent", "EgoSesliDurak/1.5 (https://github.com/buzluk28-dev/okul-form-toplama)");
         try {
             if (h.getResponseCode() != 200) throw new IOException("Sunucu yanıtı " + h.getResponseCode());
             ByteArrayOutputStream o = new ByteArrayOutputStream(); byte[] b = new byte[16384]; int n;
@@ -83,6 +83,8 @@ final class Planner {
         r.add(p);
     }
 
+    /** Son aramada saatler alınamadığı için otobüslü yollar gösterilemedi. */
+    static volatile boolean noTimes;
     private static final String API = "https://api.transitous.org/api/v5/plan?";
     private static String iso(long t) { java.text.SimpleDateFormat f = new java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US); f.setTimeZone(TimeZone.getTimeZone("UTC")); return f.format(new Date(t)); }
     private static String kod(JSONObject stop) { String id = stop.optString("stopId"); return id.substring(id.lastIndexOf('_') + 1); }
@@ -90,7 +92,10 @@ final class Planner {
     /** Bir aday: hatların sırası Transitous'tan, saatleri EGO'nun kendi tarifesinden. */
     private static final class Cand { JSONArray legs; List<JSONObject> ride = new ArrayList<>(); double walk, cost; long start, end; int transfers; }
 
-    static List<Route> plan(double a, double b, Place to) throws Exception {
+    /** Otobüs saatleri ne EGO'dan ne telefondan alınabildi. */
+    static final class NoTimes extends IOException { NoTimes() { super("saat yok"); } }
+
+    static List<Route> plan(Context ctx, double a, double b, Place to) throws Exception {
         String from = "fromPlace=" + a + "," + b + "&time=" + e(iso(System.currentTimeMillis())) + "&maxPreTransitTime=1500", point = "&toPlace=" + to.lat + "," + to.lng + "&maxPostTransitTime=1800&numItineraries=5";
         List<String> q = new ArrayList<>(); List<Double> extra = new ArrayList<>();
         // Az aktarmalı yollar ayrıca sorulur, yoksa servis yalnızca birkaç dakika kazandıran aktarmaları gösteriyor.
@@ -123,8 +128,14 @@ final class Planner {
                     c.transfers = c.ride.size() - 1; all.add(c);
                 }
             } catch (java.util.concurrent.ExecutionException x) { err = x; }
+            java.util.concurrent.atomic.AtomicInteger bad = new java.util.concurrent.atomic.AtomicInteger(), good0 = new java.util.concurrent.atomic.AtomicInteger();
             List<java.util.concurrent.Future<?>> g = new ArrayList<>();
-            for (String n : need) g.add(ex.submit(() -> { int p = n.indexOf('|'); try { times.put(n, EgoApi.times(n.substring(0, p), n.substring(p + 1))); } catch (Exception ignored) { } }));
+            for (String n : need) g.add(ex.submit(() -> { int p = n.indexOf('|'); String h = n.substring(0, p), k = n.substring(p + 1);
+                List<Integer> v = null;
+                // EGO kapalıysa her saat için ayrı ayrı beklenmez.
+                if (bad.get() < 3 || good0.get() > 0) try { v = EgoApi.times(h, k); good0.incrementAndGet(); } catch (Exception x) { bad.incrementAndGet(); }
+                if (v == null) { v = EgoApi.saved(ctx, h, k); if (v.isEmpty()) v = null; }
+                if (v != null) times.put(n, v); }));
             for (java.util.concurrent.Future<?> x : g) x.get();
         } finally { ex.shutdown(); }
         if (ok == 0) throw err == null ? new IOException("yanıt yok") : err;
@@ -136,6 +147,8 @@ final class Planner {
         if (good.isEmpty()) { c.add(Calendar.DATE, 1); good = pick(all, times, 330, c.getTimeInMillis()); }
         List<Route> r = new ArrayList<>();
         for (Cand x : good) { Route t = route(x.legs, to.ad); t.transfers = x.transfers; r.add(t); }
+        if (r.isEmpty() && direct == null && !all.isEmpty() && times.isEmpty()) throw new NoTimes();
+        noTimes = !all.isEmpty() && times.isEmpty();
         if (direct != null) { if (r.isEmpty() || direct.walk() < 1200) r.add(0, direct); else r.add(direct); }
         return r;
     }

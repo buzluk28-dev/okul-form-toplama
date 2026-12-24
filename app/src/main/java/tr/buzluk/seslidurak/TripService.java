@@ -26,6 +26,7 @@ public class TripService extends Service implements LocationListener, TripEngine
     private final List<Leg> legs = new ArrayList<>();
     static volatile double[] walkTo;          // şu anki yürüyüşün hedefi, Google Haritalar için
     private boolean google, car; private int firstLeg;
+    private boolean kept;
     private final StringBuilder record = new StringBuilder();   // son yolculuğun kaydı, yalnızca telefonda durur
     private boolean plan, walking;            // walking: yeni yürüyüş yolu isteniyor
     private long legStart; private double[] here;
@@ -111,7 +112,7 @@ public class TripService extends Service implements LocationListener, TripEngine
     private String end(int k) { return legs.get(k).to; }
 
     private void startLeg(int k) {
-        keep();
+        keep(); kept = false;
         leg = k; Leg l = legs.get(k); legStart = SystemClock.elapsedRealtime(); engine = null; guide = null;
         walkTo = null;
         if (l.type == Leg.WALK) { guide = walkGuide(l); guide.quiet = google; walkTo = new double[]{l.lat, l.lng}; }
@@ -178,7 +179,8 @@ public class TripService extends Service implements LocationListener, TripEngine
 
     /** Biten otobüs parçasının durak kaydını dosyaya ekler. */
     private void keep() {
-        if (engine == null || simulated || legs.isEmpty()) return;
+        if (engine == null || simulated || kept || legs.isEmpty()) return;
+        kept = true;
         long off = System.currentTimeMillis() - SystemClock.elapsedRealtime(); String r = engine.report(off);
         if (record.length() == 0) record.append(new java.text.SimpleDateFormat("d MMMM yyyy, HH:mm", new Locale("tr", "TR")).format(new Date())).append(car ? ", araba denemesi" : "").append("\n");
         record.append("\n").append(legs.get(leg).hat).append(" hattı, ").append(seg.get(0).ad).append(" - ").append(seg.get(seg.size() - 1).ad).append("\n").append(r);
@@ -234,7 +236,7 @@ public class TripService extends Service implements LocationListener, TripEngine
             // Durağa yaklaşırken otobüsün ne kadar kaldığı da izlenir.
             if (bus == null && !busTried && guide != null && guide.left() < 250 && leg + 1 < legs.size() && board != null) {
                 int j = leg + 1; while (j < legs.size() && legs.get(j).trivial()) j++;
-                if (j < legs.size() && legs.get(j).type == Leg.BUS) { busTried = true; bus = new BusWatch(boardHat, board.kod, null, null, this::say); }
+                if (j < legs.size() && legs.get(j).type == Leg.BUS) { busTried = true; bus = new BusWatch(this, boardHat, board.kod, null, null, this::say); }
             }
             return;
         }
@@ -251,7 +253,7 @@ public class TripService extends Service implements LocationListener, TripEngine
         // Durakta beklerken otobüsün gelişini de söyler; otobüs hareket edince susar.
         if (legs.get(leg).type != Leg.BUS || car) return;
         if (bus == null && !busTried && !WaitService.running && e.nextIndex() <= 1 && e.toBoard() < 250 && v < 3) {
-            busTried = true; bus = new BusWatch(legs.get(leg).hat, board.kod, null, null, this::say);
+            busTried = true; bus = new BusWatch(this, legs.get(leg).hat, board.kod, null, null, this::say);
         } else if (bus != null && (v > 5 || e.nextIndex() > 1)) { bus.stop(); bus = null; }
 
         long now = System.currentTimeMillis();
@@ -305,7 +307,8 @@ public class TripService extends Service implements LocationListener, TripEngine
                 buzz(800, 4); say(text, true); say(text, false);
                 if (leg + 1 < legs.size()) { h.post(() -> { if (!running) return; if (plan) advance(false); else transfer(); }); break; }
                 lastArrival = end(leg) + " durağında otobüsten indim.";
-                if (car) say("Deneme kaydı hazır. Uygulamada Son yolculuğun kaydı düğmesinden okuyabilir ya da gönderebilirsiniz.", false);
+                // Durağın gerçek geçiş mesafesi de ölçülsün diye kayıt biraz sonra yazılır.
+                if (car) h.postDelayed(() -> { keep(); say("Deneme kaydı hazır. Uygulamada Son yolculuğun kaydı düğmesinden okuyabilir ya da gönderebilirsiniz.", false); }, 14000);
                 else if (!simulated) Notes.arrived(this, lastArrival);
                 h.postDelayed(() -> finish(null), 25000);
                 break;
