@@ -115,7 +115,7 @@ public class TripService extends Service implements LocationListener, TripEngine
         keep(); kept = false;
         leg = k; Leg l = legs.get(k); legStart = SystemClock.elapsedRealtime(); engine = null; guide = null;
         walkTo = null;
-        if (l.type == Leg.WALK) { guide = walkGuide(l); guide.quiet = google; walkTo = new double[]{l.lat, l.lng}; }
+        if (l.type == Leg.WALK) { guide = walkGuide(l); guide.quiet = google && !l.own; walkTo = new double[]{l.lat, l.lng}; }
         else { seg = l.stops; engine = new TripEngine(seg, this, k == 0 && !plan ? 200 : 1500); engine.car = car; }
         // Yürürken "Otobüsüm nerede?" bir sonraki otobüsü sorar.
         Leg b = l; for (int j = k; j < legs.size() && b.type != Leg.BUS; j++) b = legs.get(j);
@@ -128,7 +128,7 @@ public class TripService extends Service implements LocationListener, TripEngine
         return l.guide(new WalkGuide.Listener() {
             @Override public void say(String t, boolean urgent) { if (urgent) buzz(150, 1); TripService.this.say(t, urgent); }
             @Override public void arrived() { h.post(() -> { if (running && legs.get(leg) == l) advance(false); }); }
-            @Override public void lostPath() { if (!simulated) rewalk(l); }
+            @Override public void lostPath() { if (simulated) return; if (l.own) TripService.this.say("Kendi yolunuzdan uzaklaştınız. Yola dönün ya da bilen birine sorun.", true); else rewalk(l); }
         });
     }
 
@@ -137,7 +137,7 @@ public class TripService extends Service implements LocationListener, TripEngine
         if (walking || here == null) return;
         walking = true; double a = here[0], b = here[1]; int k = leg; say("Yeni yol aranıyor.", false);
         new Thread(() -> {
-            Leg n = null; try { n = Planner.walk(a, b, l.lat, l.lng, l.to, l.stopLike); } catch (Exception ignored) { }
+            Leg n = null; try { n = Planner.walk(TripService.this, a, b, l.lat, l.lng, l.to, l.stopLike); } catch (Exception ignored) { }
             Leg q = n;
             h.post(() -> {
                 walking = false; if (!running || leg != k) return;
@@ -151,8 +151,8 @@ public class TripService extends Service implements LocationListener, TripEngine
     private String intro() {
         Leg l = legs.get(leg);
         if (l.type == Leg.WALK) {
-            String s = l.goal() + WalkGuide.m(l.metre) + " yürüyeceksiniz.";
-            if (!google) return s;
+            String s = l.goal() + (l.own ? "kendi yolunuzdan " : "") + WalkGuide.m(l.metre) + " yürüyeceksiniz." + (l.side.isEmpty() ? "" : " Varınca " + l.sideText() + ".");
+            if (!google || l.own) return s;
             if (leg == firstLeg) return s + " Yolu Google Haritalar anlatacak. Varınca ben devam ederim.";
             Notes.walk(this, l.to, l.lat, l.lng);
             return s + " Yol tarifi için gelen bildirime dokunun, Google Haritalar açılır.";
@@ -166,13 +166,13 @@ public class TripService extends Service implements LocationListener, TripEngine
         Leg old = legs.get(leg); int k = leg + 1;
         while (k < legs.size() && legs.get(k).trivial()) k++;
         if (k >= legs.size()) {
-            if (old.type == Leg.WALK) { buzz(800, 2); lastArrival = old.to + " hedefine vardım."; say("Hedefinize geldiniz: " + old.to + ". Girişi birkaç metre çevrenizde arayın.", true); }
+            if (old.type == Leg.WALK) { buzz(800, 2); lastArrival = old.to + " hedefine vardım."; say("Hedefinize geldiniz. " + (old.side.isEmpty() ? old.to + " birkaç metre çevrenizde." : old.sideText() + "."), true); }
             else say("Son adımdaydınız, yolculuk tamamlandı.", true);
             if (!simulated) Notes.arrived(this, lastArrival.isEmpty() ? "Vardım." : lastArrival);
             if (bus != null) { bus.stop(); bus = null; }
             engine = null; guide = null; running = false; h.postDelayed(() -> finish(null), 15000); return;
         }
-        String head = manual ? "Sonraki adım. " : old.type == Leg.WALK && old.stopLike ? old.place() + " birkaç metre yakınınızda, tam yerini bastonla bulun. " : "";
+        String head = manual ? "Sonraki adım. " : old.type == Leg.WALK && old.stopLike ? (old.side.isEmpty() ? old.place() + " birkaç metre yakınınızda" : old.sideText() + ", birkaç metre yakınınızda") + ". Tam yerini bastonla bulun. " : "";
         if (old.type == Leg.WALK) buzz(400, 2);
         startLeg(k); say(head + intro(), manual);
     }

@@ -212,10 +212,17 @@ final class EgoApi {
         return r;
     }
 
+    /** Noktanın yakınındaki duraklar, adı ve hatlarıyla. */
+    static List<Planner.Place> nearStops(double lat, double lng, int m) throws Exception {
+        JSONArray t = table("YakinDuraklar&LAT=" + lat + "&LNG=" + lng + "&MSF=" + m); List<Planner.Place> r = new ArrayList<>();
+        for (int i = 0; i < t.length() && r.size() < 6; i++) { JSONObject o = t.getJSONObject(i); Planner.Place p = new Planner.Place(); p.kod = o.optString("kod").trim(); p.ad = Names.speak(o.optString("ad")); p.adres = Math.round(num(o, "msf")) + " metre, hatlar " + o.optString("hatlar"); p.lat = num(o, "lat"); p.lng = num(o, "lng"); r.add(p); }
+        return r;
+    }
+
     static List<Planner.Place> findStops(String q) throws Exception {
         JSONArray t = table("Duraklar&QUERY=" + URLEncoder.encode(q, "UTF-8")); List<Planner.Place> r = new ArrayList<>();
         for (int i = 0; i < t.length() && r.size() < 5; i++) {
-            JSONObject o = t.getJSONObject(i); Planner.Place p = new Planner.Place(); p.ad = Names.speak(o.optString("ad")) + " durağı"; p.adres = Names.speak(o.optString("konum"));
+            JSONObject o = t.getJSONObject(i); Planner.Place p = new Planner.Place(); p.kod = o.optString("kod").trim(); p.ad = Names.speak(o.optString("ad")) + " durağı"; p.adres = Names.speak(o.optString("konum"));
             p.lat = num(o, "lat"); p.lng = num(o, "lng"); if (!Double.isNaN(p.lat)) r.add(p);
         }
         return r;
@@ -297,7 +304,7 @@ final class EgoApi {
                 HttpURLConnection h = (HttpURLConnection) url.openConnection();
                 h.setInstanceFollowRedirects(false);
                 h.setConnectTimeout(8000); h.setReadTimeout(10000);
-                h.setRequestProperty("User-Agent", "EgoSesliDurak/1.6 (Android)");
+                h.setRequestProperty("User-Agent", "EgoSesliDurak/1.7 (Android)");
                 try {
                     int code = h.getResponseCode();
                     if (code / 100 == 3 && h.getHeaderField("Location") != null && hops++ < 4) {

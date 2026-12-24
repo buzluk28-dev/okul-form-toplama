@@ -9,6 +9,8 @@ public final class WalkGuide {
     static final class Turn { double at; double angle; String street; boolean stairs, cross, pre, now; String text; }
     /** Google Haritalar anlatırken yalnızca varış denetlenir. */
     public boolean quiet;
+    /** "Köprübaşı durağı sol tarafınızda" gibi; belirsizse boş. */
+    public String sideText = ""; private boolean saidSide;
 
     private final double[] la, ln, cum;           // yol noktaları ve baştan uzaklıkları
     private final List<Turn> turns = new ArrayList<>();
@@ -118,6 +120,7 @@ public final class WalkGuide {
         double end = TripEngine.dist(a, b, la[la.length - 1], ln[ln.length - 1]);
         if (end <= (quiet ? 25 : Math.max(12, Math.min(18, acc))) || left() < 4 && off < 20) { done = true; out.arrived(); return; }
 
+        if (!sideText.isEmpty() && !saidSide && left() <= 35 && length() > 60) { saidSide = true; say(m(left()) + " sonra " + sideText + ".", false, now); return; }
         if (quiet) return;
         if (!started) {
             started = true; int c = clock();
@@ -158,7 +161,7 @@ public final class WalkGuide {
         boolean wrong = c >= 4 && c <= 8;
         if (!wrong) wrongSince = -1; else if (wrongSince < 0) wrongSince = now;
         if (wrong && now - wrongSince > 6000 && now - lastWrong > 15000) { lastWrong = now; say("Yol saat " + c + " yönünde.", true, now); return; }
-        if (saidLeft - left() >= 80 || now - lastSay > 40000) say(nextText(), false, now);
+        if (saidLeft - left() >= 100 || now - lastSay > 45000) say(nextText(), false, now);
     }
 
     private String near(Turn n, double run) { n.pre = true; return m(run) + " gidip " + turnText(n.angle) + "."; }
@@ -171,6 +174,18 @@ public final class WalkGuide {
         for (Turn t : turns) if (!t.cross && t.at > s + 1) return m(t.at - s) + " sonra " + (t.stairs ? "merdiven var" : turnText(t.angle)) + ". Toplam " + m(left()) + " kaldı.";
         return m(left()) + " düz gidin.";
     }
+    /** Baştan sona kısa anlatım: "PTT Caddesi, 270 metre düz. Sağa dönün, Atatürk Caddesi, 400 metre düz." */
+    public String outline() {
+        StringBuilder b = new StringBuilder(); double from = 0; Turn prev = null; List<Turn> t = new ArrayList<>(); for (Turn x : turns) if (!x.cross) t.add(x);
+        for (int i = 0; i <= t.size(); i++) {
+            Turn x = i < t.size() ? t.get(i) : null; double run = (x == null ? length() : x.at) - from; String st = prev == null ? street(6) : prev.stairs ? "" : prev.street;
+            if (prev != null) { String w = prev.stairs ? "Merdiven var" : turnText(prev.angle); b.append(Character.toUpperCase(w.charAt(0))).append(w.substring(1)).append(st.isEmpty() ? ", " : ", " + st + ", "); } else if (!st.isEmpty()) b.append(st).append(", ");
+            b.append(m(run)).append(" düz. "); if (x != null) { from = x.at; prev = x; }
+        }
+        return b.toString().trim();
+    }
+    public int realTurns() { int n = 0; for (Turn t : turns) if (!t.cross && !t.stairs) n++; return n; }
+
     public String status() {
         if (quiet) return "Hedefe " + m(left()) + " kaldı. Yolu Google Haritalar anlatıyor.";
         if (Double.isNaN(curLat)) return "Konum henüz alınamadı.";

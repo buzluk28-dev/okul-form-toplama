@@ -25,7 +25,10 @@ final class Leg {
     static Leg parse(JSONObject o, String dest) throws JSONException {
         Leg l = new Leg(); String mode = o.getString("mode"); JSONObject f = o.getJSONObject("from"), t = o.getJSONObject("to");
         l.start = time(o.optString("startTime")); l.end = time(o.optString("endTime")); l.lat = t.getDouble("lat"); l.lng = t.getDouble("lon");
-        if (mode.equals("WALK") && o.has("yaya")) {
+        if (mode.equals("WALK") && o.has("kendi")) {
+            JSONObject k = o.getJSONObject("kendi"); JSONArray p = k.getJSONArray("pts"); for (int i = 0; i < p.length(); i++) l.path.add(new double[]{p.getJSONArray(i).getDouble(0), p.getJSONArray(i).getDouble(1)});
+            l.own = true; l.side = k.optString("yan"); l.metre = Track.length(l.path); l.to = t.optString("stopId").isEmpty() ? dest : Names.speak(t.optString("name")); l.end = l.start + (long) (l.metre / 65 * 60000);
+        } else if (mode.equals("WALK") && o.has("yaya")) {
             JSONObject y = o.getJSONObject("yaya"); l.path = WalkGuide.decode(y.getString("shape"), 6); JSONArray m = y.getJSONArray("maneuvers");
             for (int i = 0; i < m.length(); i++) {
                 JSONObject x = m.getJSONObject(i); JSONArray n = x.optJSONArray("street_names"); int type = x.getInt("type");
@@ -35,7 +38,7 @@ final class Leg {
                 l.man.add(new Object[]{x.getInt("begin_shape_index"), type, Names.speak(name)});
             }
             l.metre = Math.round(y.getDouble("length") * 1000); l.to = t.optString("stopId").isEmpty() ? dest : Names.speak(t.optString("name"));
-            l.end = Math.max(l.end, l.start + (long) (l.metre / 70 * 60000));
+            l.end = Math.max(l.end, l.start + (long) (l.metre / 70 * 60000)); l.side = Track.side(l.path, l.lat, l.lng);
         } else if (mode.equals("WALK")) {
             l.metre = o.optDouble("distance", 0); l.to = t.optString("stopId").isEmpty() ? dest : Names.speak(t.optString("name"));
             JSONArray st = o.optJSONArray("steps");
@@ -64,7 +67,11 @@ final class Leg {
     String line() { return type == RAIL ? (hat.startsWith("A") ? "Ankaray" : hat.startsWith("B") ? "banliyö treni" : hat.replaceAll("-[DG]$", "") + " metrosu") : hat.replace(",", " ya da ") + (type == BUS ? " otobüsü" : ""); }
     /** Aynı yerde bekleme anlamına gelen çok kısa yürümeler. */
     boolean trivial() { return type == WALK && metre < 12; }
-    WalkGuide guide(WalkGuide.Listener o) { return man.isEmpty() ? new WalkGuide(path, steps, o) : WalkGuide.of(path, man, o); }
+    boolean own; String side = "";       // kendi kaydettiği yol; hedefin kaldığı el
+    WalkGuide guide(WalkGuide.Listener o) { WalkGuide g = man.isEmpty() ? new WalkGuide(path, steps, o) : WalkGuide.of(path, man, o); g.sideText = sideText(); return g; }
+    /** "Köprübaşı durağı sol tarafınızda" */
+    String sideText() { return side.isEmpty() ? "" : (stopLike ? place() : to) + " " + (side.equals("karşı") ? "tam karşınızda" : side + " tarafınızda") + (own ? "" : " olmalı"); }
+    String outline() { return path.size() < 2 ? "" : guide(null).outline() + (side.isEmpty() ? "" : " " + sideText() + "."); }
 
     static String clock(long t) {
         SimpleDateFormat f = new SimpleDateFormat("HH:mm", Locale.US), d = new SimpleDateFormat("yyyyDDD", Locale.US); TimeZone z = TimeZone.getTimeZone("Europe/Istanbul"); f.setTimeZone(z); d.setTimeZone(z);
@@ -80,7 +87,7 @@ final class Leg {
         return line() + ": " + first().ad + (type == RAIL ? " istasyonundan " + yon + " yönüne" : " durağından") + " binin, " + (stops.size() - 1) + d + ", yaklaşık " + minutes() + " dakika gidin, " + to + (type == RAIL ? " istasyonunda" : " durağında") + " inin";
     }
     String describe() {
-        if (type == WALK) return goal() + WalkGuide.m(metre) + " yürüyün, yaklaşık " + Math.max(1, Math.round((end - start) / 60000.0)) + " dakika.";
+        if (type == WALK) return goal() + WalkGuide.m(metre) + " yürüyün, yaklaşık " + Math.max(1, Math.round((end - start) / 60000.0)) + " dakika." + (own ? " Kendi kaydettiğiniz yol. " : " ") + outline();
         return first().ad + (type == RAIL ? " istasyonundan " : " durağından ") + line().replace("otobüsü", "otobüsüne").replace("metrosu", "metrosuna").replace("treni", "trenine") + (hat.startsWith("A") && type == RAIL ? "'a" : "") + (type == RAIL ? " " + yon + " yönüne" : "") + " binin. Kalkış " + clock(start) + ". "
                 + (stops.size() - 1) + (type == RAIL ? " istasyon" : " durak") + ", yaklaşık " + minutes() + " dakika sonra, " + clock(end).replaceAll("(\\d\\d:\\d\\d)", "saat $1") + " gibi " + to + (type == RAIL ? " istasyonunda" : " durağında") + " inin.";
     }

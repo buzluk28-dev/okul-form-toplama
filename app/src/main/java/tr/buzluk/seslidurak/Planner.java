@@ -10,14 +10,14 @@ import java.util.*;
 
 /** Adres arama ve yol tarifi. Yol tarifi: Transitous (transitous.org), harita: OpenStreetMap katkıcıları. */
 final class Planner {
-    static final class Place { String ad, adres = ""; double lat, lng; }
+    static final class Place { String ad, adres = "", kod = ""; double lat, lng; }
     static final class Route {
-        List<Leg> legs = new ArrayList<>(); long start, end; int transfers; JSONArray raw;
+        List<Leg> legs = new ArrayList<>(); long start, end; int transfers; JSONArray raw; String title = "";
         double walk() { double d = 0; for (Leg l : legs) if (l.type == Leg.WALK) d += l.metre; return d; }
         String summary() {
             StringBuilder b = new StringBuilder(); boolean any = false;
             for (Leg l : legs) if (l.type != Leg.WALK) { b.append(any ? ", sonra " : "").append(l.line()); any = true; }
-            if (!any) return "Yürüyerek " + Math.round((end - start) / 60000.0) + " dakika, " + WalkGuide.m(walk());
+            if (!any) { Leg l = legs.get(0); int t = l.path.size() < 2 ? 0 : l.guide(null).realTurns(); return (l.own ? "Kendi yolum" + (title.isEmpty() ? "" : ", " + title) + ": " : "Yürüyerek: ") + WalkGuide.m(walk()) + ", " + Math.max(1, Math.round((end - start) / 60000.0)) + " dakika, " + (t == 0 ? "dönüş yok" : t + " dönüş") + ". " + l.outline(); }
             return b + ". Toplam " + Math.round((end - start) / 60000.0) + " dakika. Çıkış " + Leg.clock(start) + ", varış " + Leg.clock(end) + ". "
                     + (transfers == 0 ? "Aktarmasız" : transfers + " aktarma") + ", " + WalkGuide.m(walk()) + " yürüme. " + rides();
         }
@@ -27,7 +27,7 @@ final class Planner {
 
     private static String get(String u) throws IOException {
         HttpURLConnection h = (HttpURLConnection) new URL(u).openConnection(); h.setConnectTimeout(15000); h.setReadTimeout(30000);
-        h.setRequestProperty("User-Agent", "EgoSesliDurak/1.6 (https://github.com/buzluk28-dev/okul-form-toplama)");
+        h.setRequestProperty("User-Agent", "EgoSesliDurak/1.7 (https://github.com/buzluk28-dev/okul-form-toplama)");
         try {
             if (h.getResponseCode() != 200) throw new IOException("Sunucu yanıtı " + h.getResponseCode());
             ByteArrayOutputStream o = new ByteArrayOutputStream(); byte[] b = new byte[16384]; int n;
@@ -244,18 +244,45 @@ final class Planner {
     }
 
     /** Yaya yolu: kavşak ve dönüşleri Türkçe veren Valhalla (OpenStreetMap). */
-    private static JSONObject valhalla(double a, double b, double c, double d) throws Exception {
-        String q = "{\"locations\":[{\"lat\":" + a + ",\"lon\":" + b + "},{\"lat\":" + c + ",\"lon\":" + d + "}],\"costing\":\"pedestrian\",\"costing_options\":{\"pedestrian\":{\"type\":\"blind\"}},\"language\":\"tr-TR\",\"directions_options\":{\"language\":\"tr-TR\"},\"units\":\"kilometers\"}";
-        JSONObject t = new JSONObject(get("https://valhalla1.openstreetmap.de/route?json=" + e(q))).getJSONObject("trip"), l = t.getJSONArray("legs").getJSONObject(0);
-        return new JSONObject().put("shape", l.getString("shape")).put("maneuvers", l.getJSONArray("maneuvers")).put("length", t.getJSONObject("summary").getDouble("length"));
+    private static List<JSONObject> valhalla(Context x, double a, double b, double c, double d, int alternates) throws Exception {
+        // Dönüş başına süre cezası verilir: birkaç metre kısaltmak için ara sokaklara sapılmaz.
+        boolean streets = x.getSharedPreferences("ayar", 0).getBoolean("sokak", false);
+        String q = "{\"locations\":[{\"lat\":" + a + ",\"lon\":" + b + "},{\"lat\":" + c + ",\"lon\":" + d + "}],\"costing\":\"pedestrian\",\"costing_options\":{\"pedestrian\":{\"maneuver_penalty\":" + (alternates > 0 ? 30 : 60) + (streets ? ",\"type\":\"blind\"" : "") + "}},"
+                + (alternates > 0 ? "\"alternates\":" + alternates + "," : "") + "\"language\":\"tr-TR\",\"units\":\"kilometers\"}";
+        JSONObject o = new JSONObject(get("https://valhalla1.openstreetmap.de/route?json=" + e(q))); List<JSONObject> r = new ArrayList<>(); r.add(o.getJSONObject("trip"));
+        JSONArray n = o.optJSONArray("alternates"); for (int i = 0; n != null && i < n.length(); i++) r.add(n.getJSONObject(i).getJSONObject("trip"));
+        for (int i = 0; i < r.size(); i++) { JSONObject t = r.get(i), l = t.getJSONArray("legs").getJSONObject(0); r.set(i, new JSONObject().put("shape", l.getString("shape")).put("maneuvers", l.getJSONArray("maneuvers")).put("length", t.getJSONObject("summary").getDouble("length"))); }
+        return r;
     }
+
+    // --- Kullanıcının yürüyerek kaydettiği yollar ---
+    static JSONArray myPaths(Context c) { try { return new JSONArray(c.getSharedPreferences("ayar", 0).getString("yollarim", "[]")); } catch (JSONException e) { return new JSONArray(); } }
+    static List<double[]> pts(JSONObject o) { List<double[]> r = new ArrayList<>(); JSONArray p = o.optJSONArray("pts"); for (int i = 0; p != null && i < p.length(); i++) r.add(new double[]{p.optJSONArray(i).optDouble(0), p.optJSONArray(i).optDouble(1)}); return r; }
+    static JSONArray json(List<double[]> p) throws JSONException { JSONArray a = new JSONArray(); for (double[] x : p) a.put(new JSONArray().put(x[0]).put(x[1])); return a; }
+
+    /** Bulunulan yerden hedefe giden kayıtlı yollar. Dönüş için ters yönde de kullanılır. */
+    private static List<JSONObject> own(Context c, double a, double b, String kod, double lat, double lng) throws JSONException {
+        List<JSONObject> r = new ArrayList<>(); JSONArray all = myPaths(c);
+        for (int i = 0; i < all.length(); i++) {
+            JSONObject o = all.getJSONObject(i); List<double[]> p = pts(o); if (p.size() < 2) continue; String k = o.optString("kod"); double[] end = p.get(p.size() - 1), first = p.get(0);
+            // Karşı kaldırımdaki durak karışmasın: durak kaydedildiyse numarası tutmalı.
+            boolean there = !k.isEmpty() && !kod.isEmpty() ? k.equals(kod) : TripEngine.dist(end[0], end[1], lat, lng) <= 20, back = TripEngine.dist(first[0], first[1], lat, lng) <= 40;
+            if (!there && !back) continue;
+            if (!there) Collections.reverse(p);
+            List<double[]> q = Track.from(p, a, b, 60); if (q == null || Track.length(q) < 15) continue;
+            r.add(new JSONObject().put("ad", o.optString("ad")).put("yan", there ? o.optString("yan") : "").put("pts", json(q)));
+        }
+        return r;
+    }
+
     /** Seçilen yolun yürüyüşlerine ayrıntılı yaya tarifi ekler; alınamazsa eldeki yol kalır. */
-    static JSONArray detailWalks(JSONArray legs, double a, double b) throws JSONException {
+    static JSONArray detailWalks(Context x, JSONArray legs, double a, double b) throws JSONException {
         for (int i = 0; i < legs.length(); i++) {
-            JSONObject l = legs.getJSONObject(i); if (!l.getString("mode").equals("WALK") || l.has("yaya")) continue;
-            JSONObject f = l.getJSONObject("from"), t = l.getJSONObject("to"); double la = i == 0 ? a : f.getDouble("lat"), ln = i == 0 ? b : f.getDouble("lon");
-            if (TripEngine.dist(la, ln, t.getDouble("lat"), t.getDouble("lon")) < 25) continue;
-            try { l.put("yaya", valhalla(la, ln, t.getDouble("lat"), t.getDouble("lon"))); } catch (Exception ignored) { }
+            JSONObject l = legs.getJSONObject(i); if (!l.getString("mode").equals("WALK") || l.has("yaya") || l.has("kendi")) continue;
+            JSONObject f = l.getJSONObject("from"), t = l.getJSONObject("to"); double la = i == 0 ? a : f.getDouble("lat"), ln = i == 0 ? b : f.getDouble("lon"), c = t.getDouble("lat"), d = t.getDouble("lon");
+            if (TripEngine.dist(la, ln, c, d) < 25) continue;
+            List<JSONObject> mine = own(x, la, ln, kod(t), c, d); if (!mine.isEmpty()) { l.put("kendi", mine.get(0)); continue; }
+            try { l.put("yaya", valhalla(x, la, ln, c, d, 0).get(0)); } catch (Exception ignored) { }
         }
         return legs;
     }
@@ -267,12 +294,27 @@ final class Planner {
         return t;
     }
     /** Yalnızca yürüyüş yolu. */
-    static Route walkRoute(double a, double b, double c, double d, String ad) throws Exception {
-        long now = System.currentTimeMillis(); JSONObject y = valhalla(a, b, c, d); double m = y.getDouble("length") * 1000;
-        return route(new JSONArray().put(new JSONObject().put("mode", "WALK").put("distance", m).put("startTime", iso(now)).put("endTime", iso(now + (long) (m / 65 * 60000)))
-                .put("from", new JSONObject().put("name", "").put("lat", a).put("lon", b)).put("to", new JSONObject().put("name", ad).put("lat", c).put("lon", d)).put("yaya", y)), ad);
+    private static Route one(String key, JSONObject y, double a, double b, Place to, double m) throws JSONException {
+        long now = System.currentTimeMillis();
+        Route r = route(new JSONArray().put(new JSONObject().put("mode", "WALK").put("distance", m).put("startTime", iso(now)).put("endTime", iso(now + (long) (m / 65 * 60000)))
+                .put("from", new JSONObject().put("name", "").put("lat", a).put("lon", b)).put("to", new JSONObject().put("name", to.ad).put("lat", to.lat).put("lon", to.lng)).put(key, y)), to.ad);
+        r.title = key.equals("kendi") ? y.optString("ad") : ""; return r;
     }
-    static Leg walk(double a, double b, double c, double d, String ad, boolean stop) throws Exception { Leg l = walkRoute(a, b, c, d, ad).legs.get(0); l.to = ad; l.stopLike = stop; return l; }
+    /** Yürüyerek gidiş seçenekleri: önce kendi yolları, sonra haritadan; az dönüşlü olan önce. */
+    static List<Route> walks(Context x, double a, double b, Place to) throws Exception {
+        List<Route> r = new ArrayList<>(), n = new ArrayList<>();
+        for (JSONObject o : own(x, a, b, to.kod, to.lat, to.lng)) r.add(one("kendi", o, a, b, to, Track.length(pts(o))));
+        try { for (JSONObject y : valhalla(x, a, b, to.lat, to.lng, 2)) n.add(one("yaya", y, a, b, to, y.getDouble("length") * 1000)); } catch (Exception e) { if (r.isEmpty()) throw e; }
+        n.sort(Comparator.comparingDouble(q -> q.walk() + 35 * q.legs.get(0).guide(null).realTurns()));
+        double min = Double.MAX_VALUE; for (Route q : n) min = Math.min(min, q.walk());
+        for (Route q : n) if (q.walk() <= min * 1.35 + 80) r.add(q);
+        return r;
+    }
+    static Route path(JSONObject o, boolean back) throws JSONException {
+        List<double[]> p = pts(o); if (back) Collections.reverse(p); double[] f = p.get(0), e = p.get(p.size() - 1); Place to = new Place(); to.ad = back ? o.optString("ad") + " yolunun başı" : o.optString("durak").isEmpty() ? o.optString("ad") + " yolunun sonu" : o.optString("durak") + " durağı"; to.lat = e[0]; to.lng = e[1];
+        return one("kendi", new JSONObject().put("ad", o.optString("ad")).put("yan", back ? "" : o.optString("yan")).put("pts", json(p)), f[0], f[1], to, Track.length(p));
+    }
+    static Leg walk(Context x, double a, double b, double c, double d, String ad, boolean stop) throws Exception { Place p = new Place(); p.ad = ad; p.lat = c; p.lng = d; Leg l = one("yaya", valhalla(x, a, b, c, d, 0).get(0), a, b, p, 0).legs.get(0); l.to = ad; l.stopLike = stop; return l; }
 
     static void save(Context c, JSONArray legs, Place to) throws Exception {
         try (OutputStream o = new FileOutputStream(new File(c.getFilesDir(), "plan.json"))) { o.write(new JSONObject().put("ad", to.ad).put("lat", to.lat).put("lng", to.lng).put("legs", legs).toString().getBytes(StandardCharsets.UTF_8)); }

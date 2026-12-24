@@ -53,7 +53,25 @@ def typ(hint, text):
 def wait_line():
     t = time.time()
     while time.time() - t < 200 and not any("hattı hazır" in n[0] or "indirilemedi" in n[0] for n in nodes()): time.sleep(3)
-top(); tap("Hattı listeden"); time.sleep(8); typ("Numara ya da", "487"); tap("487, "); wait_line()
-top(); tap("Hattın hareket"); time.sleep(3); show("saat menusu"); tap("Dönüşte ilk"); show("donus"); tap("GERI"); tap("Başka bir"); typ("Durak ara", "adliye"); show("adliye"); tap("80. " if any(n[0].startswith("80. ") for n in nodes()) else "81. "); show("adliye saatleri"); tap("KAPAT")
-top(); tap("Hattı listeden"); time.sleep(3); typ("Numara ya da", "ankaray"); show("ankaray"); tap("A1-D"); wait_line(); top(); tap("Hattın hareket"); time.sleep(3); show("ankaray saat"); tap("İlk duraktan"); show("ankaray ilk")
+top(); tap("Hattı listeden"); time.sleep(8); typ("Numara ya da", "487"); tap("487, "); wait_line(); choose()
+# Evden 130 m batı, sonra sola (güney) 110 m; durak yolun solunda.
+E0 = (40.23986, 33.03297); K = 111195 * math.cos(math.radians(40.24)); T = (40.238875, 33.031557)
+def yol():
+    la0 = T[0] + 110 / 111195; ln0 = T[1] - 7 / K
+    for m in range(0, 131, 2): yield la0, ln0 + (130 - m) / K
+    for m in range(2, 111, 2): yield la0 - m / 111195, ln0
+Y = list(yol())
+def stand(p, n=4):
+    for _ in range(n): geo(*p); time.sleep(1)
+stand(Y[0]); top(); tap("Yürüdüğüm yolu"); show("kayit aciklama"); tap("BAŞLAT"); stand(Y[0], 4)
+for p in Y: geo(*p); time.sleep(1)
+stand(Y[-1], 3); log("yol kaydi"); top(); tap("Yol kaydını"); show("bitti"); typ("Yolun ad", "Evden%sduraga"); tap("DEVAM"); time.sleep(7); show("hangi durak"); pick(1); show("yan"); tap("Sol tara"); time.sleep(1); log("kaydedildi")
+top(); tap("Kayıtlı yollarım"); show("yollarim"); tap("Evden"); show("yol menusu"); tap("GERI") if False else adb("shell", "input", "keyevent", "4"); time.sleep(1); adb("shell", "input", "keyevent", "4") if any(n[0].startswith("Kayıtlı yollarım") for n in nodes()[:2]) else None
+stand(Y[0]); top(); tap("Biniş durağına"); stand(Y[0], 3); time.sleep(9); show("yuruyus secenekleri"); tap("Kendi yolum"); show("ayrinti"); log("oncesi"); tap("YÜRÜYÜŞÜ")
+stand(Y[0], 3)
+for p in Y: geo(*p); time.sleep(1)
+stand(Y[-1], 12); log("kendi yolunda yuruyus"); show("bitis")
+top(); tap("Durdur"); A = Y[0]
+ask("adliye"); pick(0); time.sleep(1); show("kip"); fixes(1); tap("Yürüyerek"); fixes(3); time.sleep(10); show("adliye yuruyus"); pick(0); show("ayr"); adb("shell", "input", "keyevent", "4"); time.sleep(1)
+ask("adliye"); pick(0); time.sleep(1); tap("Toplu"); fixes(4); time.sleep(20); show("toplu"); pick(0); time.sleep(8); show("toplu ayrinti"); log("son")
 print("== cokme kaydi"); print(adb("logcat", "-d", "-b", "crash")[:6000])
