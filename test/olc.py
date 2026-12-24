@@ -20,11 +20,18 @@ def O(a,b):
 def T(a,b):
     d=g("https://api.transitous.org/api/v5/plan?"+urllib.parse.urlencode(dict(fromPlace="%f,%f"%a,toPlace="%f,%f"%b,directModes="WALK",transitModes="",maxDirectTime=5400))); x=d.get("direct") or []
     return round(x[0]["legs"][0]["distance"]) if x else None
-PV={"kor(simdiki)":{"type":"blind"},"normal":{},"kisa":{"shortest":True},"sade":{"alley_factor":1,"driveway_factor":1,"walkway_factor":1,"sidewalk_factor":1,"step_penalty":30,"service_penalty":0,"service_factor":1}}
 pairs=[("Hastane","EskiSabanozu"),("PTT","EskiSabanozu"),("Adliye","SehirMuzesi"),("AbdulhamitHan","YavuzSelim"),("SehitAhmetCam","PTT"),("PasaMezarligi","SehirMuzesi"),("Kurbantepe","TapuKadastro"),("Adliye","PasaMezarligi"),("CubukLisesi","Koprubasi"),("PTT","Hastane"),("SehitAhmetCam","CubukLisesi"),("AbdulhamitHan","PTT")]
+
+def A(a,b,ped,alt=0):
+    q={"locations":[{"lat":a[0],"lon":a[1]},{"lat":b[0],"lon":b[1]}],"costing":"pedestrian","costing_options":{"pedestrian":ped},"language":"tr-TR"}
+    if alt: q["alternates"]=alt
+    d=g("https://valhalla1.openstreetmap.de/route?json="+urllib.parse.quote(json.dumps(q))); time.sleep(.6)
+    if "trip" not in d: return [str(d)[:80]]
+    r=[]
+    for t in [d]+[x for x in d.get("alternates",[])]:
+        m=t["trip"]["legs"][0]["maneuvers"]; r.append((round(t["trip"]["summary"]["length"]*1000),turns(m)," > ".join("%s%d"%((x.get("street_names") or ["?"])[0][:14]+" ",round(x["length"]*1000)) for x in m if x["length"]>0)))
+    return r
 for a,b in pairs:
-    A,Z=P[a],P[b]; print("##",a,"->",b,"kus",round(D(A,Z)),"|"," | ".join(k+" "+str(V(A,Z,v)) for k,v in PV.items()),"| osrm",O(A,Z),"| transitous",T(A,Z))
-for a,b in pairs[1:4]:
-    for k in ("kor(simdiki)","kisa"):
-        m=V(P[a],P[b],PV[k],True) or []; print("## TARIF",a,"->",b,k)
-        for x in m: print("    ",x["type"],round(x["length"]*1000),x["instruction"])
+    print("##",a,"->",b)
+    for n,p,alt in (("simdi",{"type":"blind"},0),("mp60",{"maneuver_penalty":60},0),("mp120",{"maneuver_penalty":120},0),("alt",{"maneuver_penalty":30},2)):
+        for x in A(P[a],P[b],p,alt): print("    ",n,x)
