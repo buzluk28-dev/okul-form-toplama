@@ -20,6 +20,25 @@ final class EgoApi {
         return new File(c.getFilesDir(), "hat_" + hat.replaceAll("[^0-9A-Za-z-]", "_") + ".json");
     }
 
+    /** Bütün hatlar: {kod, okunacak satır}. İlk seferde EGO'dan alınır, telefonda saklanır. */
+    static List<String[]> lines(Context c, boolean fresh) throws Exception {
+        File f = new File(c.getFilesDir(), "hatlar.json"); JSONArray t = null;
+        if (!fresh && f.exists()) try (InputStream in = new FileInputStream(f)) { t = new JSONArray(new String(all(in), StandardCharsets.UTF_8)); } catch (Exception ignored) { }
+        if (t == null || t.length() == 0) {
+            JSONArray q = table("HatAra&QUERY="); t = new JSONArray();
+            for (int i = 0; i < q.length(); i++) { JSONObject o = q.getJSONObject(i); t.put(new JSONArray().put(o.optString("kod").trim()).put(o.optString("ad").trim()).put(o.optString("tur"))); }
+            if (t.length() == 0) throw new IOException("Hat listesi boş geldi");
+            try (OutputStream o = new FileOutputStream(f)) { o.write(t.toString().getBytes(StandardCharsets.UTF_8)); }
+        }
+        List<String[]> r = new ArrayList<>();
+        for (int i = 0; i < t.length(); i++) { JSONArray o = t.getJSONArray(i); r.add(new String[]{o.getString(0), Names.line(o.getString(0), o.getString(1), o.getString(2))}); }
+        r.sort((a, b) -> { int x = head(a[0]), y = head(b[0]); return x != y ? Integer.compare(x, y) : a[0].length() != b[0].length() ? Integer.compare(a[0].length(), b[0].length()) : a[0].compareTo(b[0]); });
+        return r;
+    }
+    /** Raylı hatlar en sona gelir. */
+    private static int head(String k) { java.util.regex.Matcher m = java.util.regex.Pattern.compile("^\\d+").matcher(k); return m.find() ? Integer.parseInt(m.group()) : 100000 + k.charAt(0); }
+    static boolean has(Context c, String hat) { return file(c, hat).exists(); }
+
     static List<Stop> cached(Context c, String hat) { return load(c, hat, true); }
 
     private static List<Stop> load(Context c, String hat, boolean fixed) {
@@ -260,7 +279,7 @@ final class EgoApi {
                 HttpURLConnection h = (HttpURLConnection) url.openConnection();
                 h.setInstanceFollowRedirects(false);
                 h.setConnectTimeout(8000); h.setReadTimeout(10000);
-                h.setRequestProperty("User-Agent", "EgoSesliDurak/1.5 (Android)");
+                h.setRequestProperty("User-Agent", "EgoSesliDurak/1.6 (Android)");
                 try {
                     int code = h.getResponseCode();
                     if (code / 100 == 3 && h.getHeaderField("Location") != null && hops++ < 4) {

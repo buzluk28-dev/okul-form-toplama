@@ -29,7 +29,7 @@ def drive(n):
 def choose():
     top(); tap("Bineceğim"); tap("6. "); tap("İneceğim"); tap("10. ")
 
-print(adb("install", "-r", "test/eski.apk"))
+print(adb("install", "-r", sys.argv[1]))
 for p in ("ACCESS_FINE_LOCATION", "ACCESS_COARSE_LOCATION", "POST_NOTIFICATIONS"): adb("shell", "pm", "grant", P, "android.permission." + p)
 adb("shell", "am", "start", "-W", "-n", P + "/.MainActivity"); time.sleep(5); show("acilis")
 import json, math
@@ -45,27 +45,26 @@ def pick(i):
     n, (a, b, c, d) = r[i]; print("SECILEN:", n); adb("shell", "input", "tap", str((a + c) // 2), str((b + d) // 2)); time.sleep(1)
 def fixes(k):
     for _ in range(k): geo(*A); time.sleep(1)
-import socket
-def ver(): print("surum", re.findall(r"versionName=\S+", adb("shell", "dumpsys", "package", P)))
-ver(); top(); tap("Hattı yükle"); t0 = time.time()
-while time.time() - t0 < 300 and not any("hattı hazır" in n[0] or "indirilemedi" in n[0] for n in nodes()): time.sleep(3)
-choose(); print(adb("install", "-r", sys.argv[1])); ver()
-adb("shell", "am", "start", "-W", "-n", P + "/.MainActivity"); time.sleep(25)
-print("tarife kaydi", adb("shell", "run-as", P, "cat", "files/hat_487.json")[:260]); show("yukseltme sonrasi")
-top(); tap("Otobüsüm nerede"); time.sleep(9); show("EGO acikken"); adb("shell", "input", "keyevent", "4")
-print("root", adb("root")); time.sleep(5); subprocess.run(["adb", "wait-for-device"])
-ips = {x[4][0] for x in socket.getaddrinfo("egocptsrvand.ego.gov.tr", 443, socket.AF_INET)}; print(ips)
-for x in ips: print(adb("shell", "iptables", "-I", "OUTPUT", "-d", x, "-j", "DROP"))
-A = (40.2386, 33.0325); ask("anitkabir"); pick(0); t = time.time()
-while time.time() - t < 120 and not any("yollar" in n[0] or "alınamadı" in n[0] for n in nodes()): geo(*A); time.sleep(1)
-print("sure sn", round(time.time() - t)); show("yol, EGO kapali"); tap("KAPAT"); time.sleep(1)
-S.insert(0, (40.2375, 33.0215)); choose(); top(); tap("Bineceğim"); tap("4. "); tap("İneceğim"); tap("9. ")
-S = S[1:]; geo(*S[0]); adb("logcat", "-b", "main", "-c"); top(); tap("Arabada dene"); [(geo(*S[0]), time.sleep(1)) for _ in range(5)]
-def fast(v):
-    for (a, b), (c, d) in zip(S[:-1], S[1:]):
-        L = math.hypot((c - a) * 111195, (d - b) * 111195 * math.cos(math.radians(a))); n = max(1, round(L / v))
-        for k in range(n): geo(a + (c - a) * k / n, b + (d - b) * k / n + .0002); time.sleep(.97)
-    for k in range(3): geo(*S[-1]); time.sleep(1)
-fast(15); time.sleep(16); log("araba"); time.sleep(16); top(); tap("Son yolculuğun"); time.sleep(2)
-print("== kayit\n", adb("shell", "cat", "/data/data/" + P + "/files/kayit.txt"))
+def typ(hint, text):
+    for n, (a, b, c, d) in nodes():
+        if n.startswith(hint): adb("shell", "input", "tap", str((a + c) // 2), str((b + d) // 2)); break
+    else: print("KUTU YOK", hint)
+    time.sleep(1); adb("shell", "input", "text", text); time.sleep(2); adb("shell", "input", "keyevent", "111"); time.sleep(1)
+def wait_line():
+    t = time.time()
+    while time.time() - t < 200 and not any("hattı hazır" in n[0] or "indirilemedi" in n[0] for n in nodes()): time.sleep(3)
+top(); tap("Hattı listeden"); time.sleep(8); show("tum hatlar")
+typ("Numara ya da", "487"); show("487 arama"); 
+adb("shell", "input", "keyevent", "4"); time.sleep(1); top(); tap("Hattı listeden"); time.sleep(3); typ("Numara ya da", "cubuk%sulus"); show("cubuk ulus arama"); tap("487-3"); wait_line(); top(); show("listeden secildi"); print("kutu", [n[0] for n in nodes() if "487" in n[0]])
+top(); tap("Hattı listeden"); time.sleep(3); show("yuklu ustte"); adb("shell", "input", "keyevent", "4"); time.sleep(1)
+def save(name, at):
+    for _ in range(4): geo(*at); time.sleep(1)
+    top(); tap("Bulunduğum yeri")
+    for _ in range(4): geo(*at); time.sleep(1)
+    show("kaydet"); typ("Bu yerin adı", name); tap("KAYDET"); time.sleep(1); show("kaydedildi")
+save("Is", (40.2386, 33.0325)); save("Ev", (40.2300, 33.0290)); save("ev", (40.2301, 33.0291)); tap("ESKISI"); time.sleep(1)
+top(); tap("Nereye gideceksiniz"); show("nereye"); tap("Kayıtlı yer: Is"); 
+for _ in range(25): geo(40.2300, 33.0290); time.sleep(1)
+show("kayitli yere yol"); adb("shell", "input", "keyevent", "4"); time.sleep(1)
+top(); tap("Kayıtlı yerlerim"); show("yerlerim"); tap("Ev"); show("secenekler"); tap("Adını"); adb("shell", "input", "text", "Yuva"); adb("shell", "input", "keyevent", "111"); tap("KAYDET"); time.sleep(1); top(); tap("Kayıtlı yerlerim"); tap("Yuva"); tap("Sil"); tap("SIL"); time.sleep(1); top(); tap("Kayıtlı yerlerim"); show("silindikten sonra"); adb("shell", "input", "keyevent", "4")
 print("== cokme kaydi"); print(adb("logcat", "-d", "-b", "crash")[:6000])

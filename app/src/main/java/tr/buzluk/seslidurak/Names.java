@@ -28,6 +28,14 @@ public final class Names {
         return out.toString().replaceAll("(?<=.) Durağı$", "");
     }
 
+    /** Hat satırı: "487-3, Çubuk, Ulus, Sıhhiye, özel toplu taşıma". Tireler virgüle çevrilir ki ekran okuyucu ayrı ayrı okusun. */
+    public static String line(String kod, String ad, String tur) {
+        StringBuilder b = new StringBuilder(kod);
+        for (String p : ad.replaceAll("^\\s*\\([^)]*\\)\\s*", "").split("\\s*-\\s*")) if (!p.trim().isEmpty()) b.append(", ").append(speak(p));
+        String t = tur.contains("ÖTA") ? "özel toplu taşıma" : tur.contains("ÖHO") ? "özel halk otobüsü" : tur.contains("METRO") ? "metro" : tur.contains("ANKARAY") ? "Ankaray" : tur.contains("BANL") ? "banliyö treni" : "";
+        return t.isEmpty() ? b.toString() : b + ", " + t;
+    }
+
     private static String word(String w) {
         for (String k : KEEP) if (w.equals(k)) return w;
         if (w.equals("VE") || w.equals("ve")) return "ve";
