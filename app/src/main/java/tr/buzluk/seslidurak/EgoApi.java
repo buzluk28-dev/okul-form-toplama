@@ -126,6 +126,20 @@ final class EgoApi {
         }
         return new ArrayList<>(r);
     }
+    /** "06:20 06:40" yazısını dakikaya çevirir, sıralar; gece yarısından sonrası sona gelir. */
+    static List<Integer> minutes(String saat) {
+        TreeSet<Integer> r = new TreeSet<>();
+        if (saat != null) for (String x : saat.split(" ")) { int p = x.indexOf(':'); if (p < 0) continue; int v = Integer.parseInt(x.substring(0, p)) * 60 + Integer.parseInt(x.substring(p + 1)); r.add(v < 180 ? v + 1440 : v); }
+        return new ArrayList<>(r);
+    }
+    /** Dönüş seferinin ilk durağı: ilk sefer saatinin bir önceki duraktan kopuk olduğu yer. Yoksa -1. */
+    static int returnStart(List<Stop> l, int day) {
+        for (int i = 1; i < l.size(); i++) {
+            List<Integer> a = minutes(l.get(i - 1).saat[day]), b = minutes(l.get(i).saat[day]); if (a.isEmpty() || b.isEmpty()) continue;
+            int d = b.get(0) - a.get(0); if ((d < 0 || d > 20) && i > l.size() / 5 && i < l.size() - 3) return i;
+        }
+        return -1;
+    }
     static int nowMinute() { Calendar k = Calendar.getInstance(TimeZone.getTimeZone("Europe/Istanbul")); int v = k.get(Calendar.HOUR_OF_DAY) * 60 + k.get(Calendar.MINUTE); return v < 180 ? v + 1440 : v; }
 
     /** "Tarifeye göre sonraki 487: 16:32, 16:52." Kayıtlı saat yoksa boş yazı. hat null ise telefondaki bütün hatlar. */

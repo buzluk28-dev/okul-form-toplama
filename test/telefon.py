@@ -53,26 +53,9 @@ def typ(hint, text):
 def wait_line():
     t = time.time()
     while time.time() - t < 200 and not any("hattı hazır" in n[0] or "indirilemedi" in n[0] for n in nodes()): time.sleep(3)
-top(); tap("Hattı listeden"); time.sleep(8); show("tum hatlar")
-typ("Numara ya da", "487"); show("487 arama"); 
-adb("shell", "input", "keyevent", "4"); time.sleep(1); top(); tap("Hattı listeden"); time.sleep(3); typ("Numara ya da", "cubuk%sulus"); show("cubuk ulus arama"); tap("487-3"); wait_line(); top(); show("listeden secildi"); print("kutu", [n[0] for n in nodes() if "487" in n[0]])
-top(); tap("Hattı listeden"); time.sleep(3); show("yuklu ustte"); adb("shell", "input", "keyevent", "4"); time.sleep(1)
-def save(name, at):
-    for _ in range(4): geo(*at); time.sleep(1)
-    top(); tap("Bulunduğum yeri")
-    for _ in range(4): geo(*at); time.sleep(1)
-    show("kaydet"); typ("Bu yerin adı", name); tap("KAYDET"); time.sleep(1); show("kaydedildi")
-save("Is", (40.2386, 33.0325)); save("Ev", (40.2300, 33.0290)); save("ev", (40.2301, 33.0291)); tap("ESKISI"); time.sleep(1)
-top(); tap("Nereye gideceksiniz"); show("nereye"); tap("Kayıtlı yer: Is"); 
-for _ in range(25): geo(40.2300, 33.0290); time.sleep(1)
-show("kayitli yere yol"); adb("shell", "input", "keyevent", "4"); time.sleep(1)
-top(); tap("Kayıtlı yerlerim"); show("yerlerim"); tap("Ev"); show("secenekler"); tap("Adını"); adb("shell", "input", "text", "Yuva"); adb("shell", "input", "keyevent", "111"); tap("KAYDET"); time.sleep(1); top(); tap("Kayıtlı yerlerim"); tap("Yuva"); tap("Sil"); tap("SIL"); time.sleep(1); top(); tap("Kayıtlı yerlerim"); show("silindikten sonra"); adb("shell", "input", "keyevent", "4")
-def yol(q, at, k=0):
-    global A
-    A = at; ask(q); pick(k); t = time.time()
-    while time.time() - t < 60 and not any("yollar" in n[0] or "bulunamadı" in n[0] for n in nodes()): geo(*A); time.sleep(1)
-    print("sure sn", round(time.time() - t)); show("YOL " + q)
-yol("anitkabir", (40.2386, 33.0325)); adb("shell", "input", "keyevent", "4"); time.sleep(1)
-yol("asti", (40.2386, 33.0325)); adb("shell", "input", "keyevent", "4"); time.sleep(1)
-yol("batikent%smetro", (39.9205, 32.8545)); c = [n[0] for n in nodes() if n[0] and n[0] != "VAZGEÇ" and "yollar" not in n[0]]; pick(next((i for i, x in enumerate(c) if "metrosu" in x), 0)); time.sleep(8); show("ayrinti"); adb("logcat", "-b", "main", "-c"); tap("EVDE DENE"); time.sleep(100); log("metro")
+top(); tap("Hattı listeden"); time.sleep(8); typ("Numara ya da", "487"); tap("487, "); wait_line()
+def show_list(t): show(t)
+top(); tap("Hattın hareket"); time.sleep(3); show("saat menusu"); tap("İlk duraktan"); show("ilk durak"); swipe(.75, .35); swipe(.75, .35); show("ilk durak alt"); tap("GERI"); tap("Dönüş kalkışı"); show("donus"); tap("KAPAT")
+top(); tap("Bineceğim"); tap("6. "); top(); tap("Hattın hareket"); time.sleep(1); show("binis secili"); tap("Bineceğim duraktan"); show("binis saatleri"); tap("GERI"); tap("Başka bir"); show("baska durak"); tap("8. "); show("8. durak"); tap("KAPAT")
+adb("shell", "run-as", P, "sed", "-i", "s/\\\"t0\\\"/\\\"t1\\\"/g", "files/hat_487.json"); adb("shell", "am", "force-stop", P); adb("shell", "am", "start", "-W", "-n", P + "/.MainActivity"); top(); tap("Hattın hareket"); time.sleep(8); show("bugun eksikken")
 print("== cokme kaydi"); print(adb("logcat", "-d", "-b", "crash")[:6000])

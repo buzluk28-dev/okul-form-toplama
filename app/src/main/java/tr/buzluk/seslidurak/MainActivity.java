@@ -61,6 +61,7 @@ public class MainActivity extends Activity {
         hatBox.setText(pref.getString("hat", "487")); v.addView(hatBox);
         load = button(v, "Yazdığım hattı yükle", x -> loadLine(false));
         button(v, "Hattı listeden seç", x -> pickLine(false));
+        button(v, "Hattın hareket saatleri", x -> timetable());
         board = button(v, "", x -> pickBoard(null));
         button(v, "Biniş durağını yakınımdan seç", x -> withLocation(() -> here(this::pickBoard)));
         exit = button(v, "", x -> pickExit());
@@ -269,6 +270,53 @@ public class MainActivity extends Activity {
     }
 
     private static Planner.Place place(JSONObject o) { Planner.Place p = new Planner.Place(); p.ad = o.optString("ad"); p.adres = o.optString("adres"); p.lat = o.optDouble("lat"); p.lng = o.optDouble("lng"); return p; }
+
+    // --- Hareket saatleri ---
+    private void timetable() {
+        if (!ready()) return;
+        String h = hat; int day = EgoApi.day();
+        if (stops.get(0).saat[day] != null) { timetableStops(day); return; }
+        say("Bugünkü saatler alınıyor.");
+        new Thread(() -> {
+            Exception err = null; try { EgoApi.refreshTimes(this, h); } catch (Exception e) { err = e; }
+            List<Stop> r = EgoApi.cached(this, h); boolean ok = r != null && r.get(0).saat[day] != null; String m = err == null ? "EGO bu hat için bugünkü saatleri vermedi." : EgoApi.why(this);
+            runOnUiThread(() -> {
+                if (isFinishing() || !h.equals(hat)) return;
+                if (ok && r.size() == stops.size()) for (int i = 0; i < r.size(); i++) System.arraycopy(r.get(i).saat, 0, stops.get(i).saat, 0, 3);
+                if (ok) { say(""); timetableStops(day); return; }
+                for (int g = 0; g < 3; g++) if (stops.get(0).saat[g] != null) { say("Bugünün saatleri alınamadı. " + m + " Telefonda kayıtlı " + DAYS[g] + " saatleri gösteriliyor."); timetableStops(g); return; }
+                say("Hareket saatleri alınamadı. " + m);
+            });
+        }).start();
+    }
+    private static final String[] DAYS = {"hafta içi", "cumartesi", "pazar"};
+
+    /** Hangi durağın saatleri? */
+    private void timetableStops(int day) {
+        List<String> t = new ArrayList<>(); List<Runnable> go = new ArrayList<>(); int back = EgoApi.returnStart(stops, day);
+        t.add("İlk duraktan kalkış: " + stops.get(0).ad); go.add(() -> times(0, day));
+        if (back > 0) { t.add("Dönüş kalkışı: " + stops.get(back).ad); go.add(() -> times(back, day)); }
+        if (from > 0) { int f = from; t.add("Bineceğim duraktan geçiş: " + stops.get(f).ad); go.add(() -> times(f, day)); }
+        t.add("Başka bir durak seç"); go.add(() -> { List<Integer> idx = new ArrayList<>(); List<String> n = new ArrayList<>(); for (int i = 0; i < stops.size(); i++) { idx.add(i); n.add(label(i)); } list("Hangi durağın saatleri?", idx, n, i -> times(i, day)); });
+        for (int g = 0; g < 3; g++) if (g != day && stops.get(0).saat[g] != null) { int k = g; t.add("Kayıtlı " + DAYS[g] + " saatlerine geç"); go.add(() -> timetableStops(k)); }
+        new AlertDialog.Builder(this).setTitle(hat + " hareket saatleri, " + DAYS[day]).setItems(t.toArray(new String[0]), (d, i) -> go.get(i).run()).setNegativeButton("Kapat", null).show();
+    }
+
+    /** Önce sıradaki seferler, sonra bugün geçmiş olanlar. */
+    private void times(int i, int day) {
+        List<Integer> m = EgoApi.minutes(stops.get(i).saat[day]); boolean today = day == EgoApi.day(); int now = EgoApi.nowMinute();
+        List<String> next = new ArrayList<>(), past = new ArrayList<>(); StringBuilder plain = new StringBuilder();
+        for (int v : m) {
+            String c = String.format(Locale.US, "%02d:%02d", v / 60 % 24, v % 60); plain.append(plain.length() > 0 ? ", " : "").append(c); int left = v - now;
+            if (!today) next.add(c); else if (left < 0) past.add(c + ", geçti");
+            else next.add(c + (next.isEmpty() ? ", sıradaki sefer" : "") + (left == 0 ? ", şimdi" : left < 60 ? ", " + left + " dakika sonra" : next.isEmpty() ? ", " + left / 60 + " saat " + left % 60 + " dakika sonra" : ""));
+        }
+        if (m.isEmpty()) { say("Bu durak için saat bilgisi yok."); return; }
+        if (today && next.isEmpty()) next.add("Bugün başka sefer yok");
+        next.addAll(past); String name = hat + ", " + stops.get(i).ad + ", " + DAYS[day];
+        new AlertDialog.Builder(this).setTitle(name + ", " + m.size() + " sefer").setItems(next.toArray(new String[0]), null)
+                .setNeutralButton("Gönder", (d, w) -> share(name + " saatleri: " + plain)).setPositiveButton("Geri", (d, w) -> timetableStops(day)).setNegativeButton("Kapat", null).show();
+    }
 
     // --- Kayıtlı yerler: yalnızca telefonda durur ---
     private JSONArray places() { try { return new JSONArray(pref.getString("yerlerim", "[]")); } catch (JSONException e) { return new JSONArray(); } }
@@ -494,6 +542,7 @@ public class MainActivity extends Activity {
             + "4. Durağa gelince Yolculuğu başlat düğmesine basın. Otobüsün gelişini, sonra durakları ve ineceğiniz yeri söyler. Ekranı kapatabilirsiniz.\n\n"
             + "5. Yolculukta kulaklığın oynat düğmesine basınca nerede olduğunuzu söyler. O sırada müzik çalıyorsa düğme müziğe gidebilir.\n\n"
             + "Otobüsüm nerede listesinde bir otobüse dokunursanız o otobüs takip edilir. Henüz kalkmamış seferi seçerseniz yoldaki otobüsler atlanır.\n\n"
+            + "Hattın hareket saatleri düğmesi, seçili hattın bugünkü seferlerini gösterir. Sıradaki sefer en üsttedir.\n\n"
             + "Sık gittiğiniz yerleri Bulunduğum yeri kaydet düğmesiyle kaydedin. Sonra Nereye gideceksiniz ekranında adıyla çıkar.\n\n"
             + "6. Aktarma için ilk otobüsün duraklarını seçin, Aktarma ekle düğmesine basın, sonra ikinci hattı seçin.\n\n"
             + "7. Yolculuğu kaydedince ana ekrana kısayol koyabilirsiniz.\n\n"
