@@ -5,7 +5,7 @@ import java.util.Locale;
 /** EGO'nun büyük harfli, kısaltmalı durak adlarını sesli okumaya uygun hale getirir. */
 public final class Names {
     private static final Locale TR = new Locale("tr", "TR");
-    private static final String[] KEEP = {"EGO", "TOKİ", "ÖSYM", "ASBÜ", "APC", "AVM", "ODTÜ", "TRT", "PTT", "DSİ", "TBMM", "MEB", "OSB", "AŞTİ", "MTA"};
+    private static final String[] KEEP = {"EGO", "TOKİ", "ÖSYM", "ASBÜ", "APC", "AVM", "ODTÜ", "TRT", "PTT", "DSİ", "TBMM", "MEB", "OSB", "AKM", "YHT", "GOP", "AŞTİ", "MTA"};
 
     private Names() {}
 

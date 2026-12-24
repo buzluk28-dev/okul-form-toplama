@@ -48,7 +48,7 @@ final class Leg {
             double[] e = l.path.get(l.path.size() - 1); if (TripEngine.dist(e[0], e[1], l.lat, l.lng) > 1) l.path.add(new double[]{l.lat, l.lng});
         } else {
             l.type = mode.equals("BUS") || mode.equals("COACH") ? BUS : RAIL;
-            l.hat = o.optString("hatlar", o.optString("routeShortName", o.optString("displayName"))); l.yon = Names.speak(o.optString("headsign"));
+            l.hat = o.optString("hatlar", o.optString("routeShortName", o.optString("displayName"))); String hs = o.optString("headsign"); l.yon = Names.speak(l.type == RAIL ? hs.substring(hs.lastIndexOf('-') + 1) : hs);
             l.stops.add(stop(f, 1, "departure")); JSONArray m = o.optJSONArray("intermediateStops");
             for (int i = 0; m != null && i < m.length(); i++) l.stops.add(stop(m.getJSONObject(i), i + 2, "arrival"));
             l.stops.add(stop(t, l.stops.size() + 1, "arrival"));
@@ -73,10 +73,16 @@ final class Leg {
     private boolean station() { return to.endsWith("İstasyonu"); }
     String goal() { return station() ? to + "na " : to + (stopLike ? " durağına " : " hedefine "); }
     String place() { return station() ? to : to + " durağı"; }
+    int minutes() { return (int) Math.max(1, Math.round((end - start) / 60000.0)); }
+    /** Listede okunan kısa anlatım: nereden binilir, kaç durak ve dakika gidilir, nerede inilir. */
+    String ride() {
+        String d = type == RAIL ? " istasyon" : " durak";
+        return line() + ": " + first().ad + (type == RAIL ? " istasyonundan " + yon + " yönüne" : " durağından") + " binin, " + (stops.size() - 1) + d + ", yaklaşık " + minutes() + " dakika gidin, " + to + (type == RAIL ? " istasyonunda" : " durağında") + " inin";
+    }
     String describe() {
         if (type == WALK) return goal() + WalkGuide.m(metre) + " yürüyün, yaklaşık " + Math.max(1, Math.round((end - start) / 60000.0)) + " dakika.";
-        return first().ad + (type == RAIL ? " istasyonundan " : " durağından ") + line().replace("otobüsü", "otobüsüne").replace("metrosu", "metrosuna").replace("treni", "trenine") + (hat.startsWith("A") && type == RAIL ? "'a" : "") + " binin. Kalkış " + clock(start) + ". "
-                + (stops.size() - 1) + (type == RAIL ? " istasyon" : " durak") + " sonra, " + clock(end).replaceAll("(\\d\\d:\\d\\d)", "saat $1") + " gibi " + to + (type == RAIL ? " istasyonunda" : " durağında") + " inin.";
+        return first().ad + (type == RAIL ? " istasyonundan " : " durağından ") + line().replace("otobüsü", "otobüsüne").replace("metrosu", "metrosuna").replace("treni", "trenine") + (hat.startsWith("A") && type == RAIL ? "'a" : "") + (type == RAIL ? " " + yon + " yönüne" : "") + " binin. Kalkış " + clock(start) + ". "
+                + (stops.size() - 1) + (type == RAIL ? " istasyon" : " durak") + ", yaklaşık " + minutes() + " dakika sonra, " + clock(end).replaceAll("(\\d\\d:\\d\\d)", "saat $1") + " gibi " + to + (type == RAIL ? " istasyonunda" : " durağında") + " inin.";
     }
     boolean stopLike;      // yürüyüşün sonu durak mı
 }

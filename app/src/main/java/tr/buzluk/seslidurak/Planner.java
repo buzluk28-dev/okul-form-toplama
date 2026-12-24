@@ -19,8 +19,9 @@ final class Planner {
             for (Leg l : legs) if (l.type != Leg.WALK) { b.append(any ? ", sonra " : "").append(l.line()); any = true; }
             if (!any) return "Yürüyerek " + Math.round((end - start) / 60000.0) + " dakika, " + WalkGuide.m(walk());
             return b + ". Toplam " + Math.round((end - start) / 60000.0) + " dakika. Çıkış " + Leg.clock(start) + ", varış " + Leg.clock(end) + ". "
-                    + (transfers == 0 ? "Aktarmasız" : transfers + " aktarma") + ", " + WalkGuide.m(walk()) + " yürüme";
+                    + (transfers == 0 ? "Aktarmasız" : transfers + " aktarma") + ", " + WalkGuide.m(walk()) + " yürüme. " + rides();
         }
+        private String rides() { StringBuilder b = new StringBuilder(); for (Leg l : legs) if (l.type != Leg.WALK) b.append(b.length() > 0 ? ". Sonra " : "").append(l.ride()); return b.append(".").toString(); }
         String detail() { StringBuilder b = new StringBuilder(); int n = 1; for (Leg l : legs) if (!l.trivial()) b.append(n++).append(". ").append(l.describe()).append("\n\n"); return b.toString().trim(); }
     }
 
@@ -104,13 +105,16 @@ final class Planner {
         // Hedefin yakınındaki metro ve durak: haritada bahçe, kampüs gibi yerler yüzünden atlanabiliyor.
         try {
             int rail = 0, bus = 0;
-            for (Object[] s : EgoApi.near(to.lat, to.lng, 1300)) {
-                String k = (String) s[0]; boolean r = !k.matches("\\d+");
-                if (r ? k.startsWith("B") || rail++ >= 2 : bus++ >= 1) continue;
-                q.add(from + "&toPlace=tr-ankara_" + k + "&numItineraries=4&maxTransfers=2&additionalTransferTime=3"); extra.add((Double) s[1] * 1.3);
+            for (Object[] s : EgoApi.near(to.lat, to.lng, 1500)) {
+                String k = (String) s[0]; double m = (Double) s[1] * 1.3;
+                if (k.matches("\\d+")) { if (bus++ < 1) { q.add(from + "&toPlace=tr-ankara_" + k + "&numItineraries=4&maxTransfers=2&additionalTransferTime=3"); extra.add(m); } continue; }
+                // Metro ve Ankaray: iniş istasyonunun komşusundan geçme şartı konur, böylece yol raylı hattı kullanmak zorunda kalır.
+                List<String> n = neighbours(k); if (n.isEmpty() || rail++ >= 2) continue;
+                for (String v : n) { q.add(from + "&toPlace=tr-ankara_" + k + "&via=tr-ankara_" + v + "&numItineraries=3&maxTransfers=3&additionalTransferTime=3"); extra.add(m); }
             }
+            if (rail > 0) { q.add(from.replace("maxPreTransitTime=1500", "maxPreTransitTime=1800") + "&toPlace=" + to.lat + "," + to.lng + "&maxPostTransitTime=1800&numItineraries=3&transitModes=SUBWAY,TRAM"); extra.add(0.0); }
         } catch (Exception ignored) { }
-        java.util.concurrent.ExecutorService ex = java.util.concurrent.Executors.newFixedThreadPool(4);
+        java.util.concurrent.ExecutorService ex = java.util.concurrent.Executors.newFixedThreadPool(6);
         List<Cand> all = new ArrayList<>(); Exception err = null; int ok = 0; Route direct = null; boolean egoDown = false;
         Map<String, List<Integer>> times = new java.util.concurrent.ConcurrentHashMap<>();
         try {
@@ -125,7 +129,7 @@ final class Planner {
                     if (extra.get(i) > 0) c.legs = finish(c.legs, to, extra.get(i));
                     for (int k = 0; k < c.legs.length(); k++) { JSONObject l = c.legs.getJSONObject(k); if (l.getString("mode").equals("WALK")) c.walk += l.optDouble("distance", 0); else { c.ride.add(l); need.add(l.optString("routeShortName") + "|" + kod(l.getJSONObject("from"))); } }
                     if (c.ride.isEmpty()) continue;
-                    c.transfers = c.ride.size() - 1; all.add(c);
+                    c.transfers = c.ride.size() - 1; if (!turnsBack(c)) all.add(c);
                 }
             } catch (java.util.concurrent.ExecutionException x) { err = x; }
             java.util.concurrent.atomic.AtomicInteger bad = new java.util.concurrent.atomic.AtomicInteger(), good0 = new java.util.concurrent.atomic.AtomicInteger();
@@ -152,6 +156,23 @@ final class Planner {
         if (r.isEmpty() && direct == null && noTimes) throw new NoTimes();
         if (direct != null) { if (r.isEmpty() || direct.walk() < 1200) r.add(0, direct); else r.add(direct); }
         return r;
+    }
+
+    /** İstasyon sıraları; komşu istasyonu bulmak için. */
+    private static final String[] RAIL = {
+        "M33 M32 M29 M30 M28 M31 M26 M24 M27 M34 M25 M1 M2 M3 M4 M5 M6 M7 M8 M9 M10 M11 M12 M21 M19 M22 M18 M13 M14 M23 M17 M15 M16 M20",
+        "M41 M42 M43 M44 M45 M46 M47 M48 M49 M410 M411 M412", "A14 A12 A10 A8 A6 A4 A2 M1 A3 A5 A7"};
+    private static List<String> neighbours(String k) {
+        List<String> r = new ArrayList<>();
+        for (String l : RAIL) { List<String> s = Arrays.asList(l.split(" ")); int i = s.indexOf(k); if (i > 0) r.add(s.get(i - 1)); if (i >= 0 && i + 1 < s.size()) r.add(s.get(i + 1)); }
+        return r;
+    }
+    private static boolean metro(JSONObject l) { return l.optString("routeShortName").matches("[MA]\\d.*"); }
+    private static boolean metro(Cand c) { for (JSONObject l : c.ride) if (metro(l)) return true; return false; }
+    /** Aynı raylı hatta istasyonu geçip geri dönen yollar atılır. */
+    private static boolean turnsBack(Cand c) {
+        for (int i = 1; i < c.ride.size(); i++) { JSONObject a = c.ride.get(i - 1), b = c.ride.get(i); if (metro(a) && metro(b) && a.optString("routeShortName").split("-")[0].equals(b.optString("routeShortName").split("-")[0])) return true; }
+        return false;
     }
 
     /** Durağa kadar olan yola hedefe yürüyüşü ekler. */
@@ -196,6 +217,12 @@ final class Planner {
                 if (y.transfers < x.transfers && y.end <= x.end + 12 * 60000 && y.walk <= x.walk + 700) { drop = true; break; }
             }
             if (!drop && keep.size() < 5) keep.add(x);
+        }
+        // Metro ya da Ankaray makul bir sürede götürüyorsa listede mutlaka yer alır, ikinci sıraya konur.
+        boolean has = false; for (Cand x : keep) if (metro(x)) has = true;
+        if (!has && !keep.isEmpty()) for (Cand x : s) if (metro(x)) {
+            if (x.cost <= keep.get(0).cost * 1.5 + 30) { if (keep.size() >= 5) keep.remove(keep.size() - 1); keep.add(1, x); }
+            break;
         }
         return keep;
     }

@@ -157,7 +157,7 @@ public class TripService extends Service implements LocationListener, TripEngine
             Notes.walk(this, l.to, l.lat, l.lng);
             return s + " Yol tarifi için gelen bildirime dokunun, Google Haritalar açılır.";
         }
-        if (l.type == Leg.RAIL) return l.describe() + " Yön: " + l.yon + ". Yer altında konum alınamaz, istasyon anonslarını dinleyin. Trenden inip dışarı çıkınca devam ederim. Devam etmezsem Sonraki adıma geç düğmesine basın.";
+        if (l.type == Leg.RAIL) return l.describe() + " Yer altında konum alınamaz, istasyon anonslarını dinleyin. Trenden inip dışarı çıkınca devam ederim. Devam etmezsem Sonraki adıma geç düğmesine basın.";
         return l.describe();
     }
 
