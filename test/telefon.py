@@ -41,7 +41,7 @@ def ask(q):
         if n == "Yer adı ya da adres": adb("shell", "input", "tap", str((a + c) // 2), str((b + d) // 2))
     time.sleep(1); adb("shell", "input", "text", q); time.sleep(1); adb("shell", "input", "keyevent", "111"); time.sleep(1); show("soru"); tap("ARA"); time.sleep(9); show("sonuclar " + q)
 def pick(i):
-    r = [n for n in nodes() if n[0] and n[0] not in ("Hangisi?", "VAZGEÇ") and "yollar" not in n[0]]
+    r = [n for n in nodes() if n[0] and n[0] not in ("Hangisi?", "VAZGEÇ") and "yollar" not in n[0] and "için yürüyüş" not in n[0]]
     n, (a, b, c, d) = r[i]; print("SECILEN:", n); adb("shell", "input", "tap", str((a + c) // 2), str((b + d) // 2)); time.sleep(1)
 def fixes(k):
     for _ in range(k): geo(*A); time.sleep(1)
@@ -71,7 +71,7 @@ stand(Y[0]); top(); tap("Biniş durağına"); stand(Y[0], 3); time.sleep(9); sho
 stand(Y[0], 3)
 for p in Y: geo(*p); time.sleep(1)
 stand(Y[-1], 12); log("kendi yolunda yuruyus"); show("bitis")
-top(); tap("Durdur"); A = Y[0]
+top(); tap("Durdur"); A = Y[0]; tap("Kayıtlı yollarım"); tap("Evden"); tap("Ters"); fixes(3); time.sleep(2); show("ters"); tap("EVDE DENE"); time.sleep(45); log("ters deneme"); top(); tap("Durdur")
 ask("adliye"); pick(0); time.sleep(1); show("kip"); fixes(1); tap("Yürüyerek"); fixes(3); time.sleep(10); show("adliye yuruyus"); pick(0); show("ayr"); adb("shell", "input", "keyevent", "4"); time.sleep(1)
 ask("adliye"); pick(0); time.sleep(1); tap("Toplu"); fixes(4); time.sleep(20); show("toplu"); pick(0); time.sleep(8); show("toplu ayrinti"); log("son")
 print("== cokme kaydi"); print(adb("logcat", "-d", "-b", "crash")[:6000])
