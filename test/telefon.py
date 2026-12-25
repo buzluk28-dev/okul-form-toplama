@@ -53,25 +53,23 @@ def typ(hint, text):
 def wait_line():
     t = time.time()
     while time.time() - t < 200 and not any("hattı hazır" in n[0] or "indirilemedi" in n[0] for n in nodes()): time.sleep(3)
-top(); tap("Hattı listeden"); time.sleep(8); typ("Numara ya da", "487"); tap("487, "); wait_line(); choose()
-# Evden 130 m batı, sonra sola (güney) 110 m; durak yolun solunda.
-E0 = (40.23986, 33.03297); K = 111195 * math.cos(math.radians(40.24)); T = (40.238875, 33.031557)
-def yol():
-    la0 = T[0] + 110 / 111195; ln0 = T[1] - 7 / K
-    for m in range(0, 131, 2): yield la0, ln0 + (130 - m) / K
-    for m in range(2, 111, 2): yield la0 - m / 111195, ln0
-Y = list(yol())
-def stand(p, n=4):
-    for _ in range(n): geo(*p); time.sleep(1)
-stand(Y[0]); top(); tap("Yürüdüğüm yolu"); show("kayit aciklama"); tap("BAŞLAT"); stand(Y[0], 4)
-for p in Y: geo(*p); time.sleep(1)
-stand(Y[-1], 3); log("yol kaydi"); top(); tap("Yol kaydını"); show("bitti"); typ("Yolun ad", "Evden%sduraga"); tap("DEVAM"); time.sleep(7); show("hangi durak"); pick(1); show("yan"); tap("Sol tara"); time.sleep(1); log("kaydedildi")
-top(); tap("Kayıtlı yollarım"); show("yollarim"); tap("Evden"); show("yol menusu"); tap("GERI") if False else adb("shell", "input", "keyevent", "4"); time.sleep(1); adb("shell", "input", "keyevent", "4") if any(n[0].startswith("Kayıtlı yollarım") for n in nodes()[:2]) else None
-stand(Y[0]); top(); tap("Biniş durağına"); stand(Y[0], 3); time.sleep(9); show("yuruyus secenekleri"); tap("Kendi yolum"); show("ayrinti"); log("oncesi"); tap("YÜRÜYÜŞÜ")
-stand(Y[0], 3)
-for p in Y: geo(*p); time.sleep(1)
-stand(Y[-1], 12); log("kendi yolunda yuruyus"); show("bitis")
-top(); tap("Durdur"); A = Y[0]; tap("Kayıtlı yollarım"); tap("Evden"); tap("Ters"); fixes(3); time.sleep(2); show("ters"); tap("EVDE DENE"); time.sleep(45); log("ters deneme"); top(); tap("Durdur")
-ask("adliye"); pick(0); time.sleep(1); show("kip"); fixes(1); tap("Yürüyerek"); fixes(3); time.sleep(10); show("adliye yuruyus"); pick(0); show("ayr"); adb("shell", "input", "keyevent", "4"); time.sleep(1)
-ask("adliye"); pick(0); time.sleep(1); tap("Toplu"); fixes(4); time.sleep(20); show("toplu"); pick(0); time.sleep(8); show("toplu ayrinti"); log("son")
+def send(t): adb("shell", "am start -a android.intent.action.SEND -t text/plain -n " + P + "/.MainActivity --es android.intent.extra.TEXT '" + t + "'"); time.sleep(9)
+send("İşaretli nokta https://maps.app.goo.gl/TvPZdQo9HRmnfb4d8"); show("paylasim 1"); tap("KAYDET"); log("kayit 1")
+send("https://maps.google.com/?q=%C3%87ubuk+Halil+%C5%9E%C4%B1vg%C4%B1n+Devlet+Hastanesi,+%C3%87ubuk/Ankara"); show("paylasim 2"); tap("KAYDET"); log("kayit 2")
+send("https://example.com/x"); show("yabanci"); log("yabanci")
+import zipfile
+F = lambda n, la, ln, a: {"type": "Feature", "geometry": {"type": "Point", "coordinates": [ln, la]}, "properties": {"name": n, "address": a}}
+with zipfile.ZipFile("/tmp/takeout.zip", "w") as z:
+    z.writestr("Takeout/Haritalar/Etiketli yerler.json", json.dumps({"type": "FeatureCollection", "features": [F("Ev", 40.2391, 33.0331, "Çubuk")] + [F("Yer %d" % k, 40.23 + k / 1000, 33.03, "") for k in range(1, 9)]}))
+    z.writestr("Takeout/Kaydedilenler/Favoriler.csv", "Başlık,Not,URL\nKocatepe Camii,,https://www.google.com/maps/place/Kocatepe\nZzqx Olmayan Yer,,https://www.google.com/maps/place/Zzqx\n")
+adb("push", "/tmp/takeout.zip", "/sdcard/Download/takeout.zip"); adb("shell", "am", "broadcast", "-a", "android.intent.action.MEDIA_SCANNER_SCAN_FILE", "-d", "file:///sdcard/Download/takeout.zip"); time.sleep(3)
+top(); tap("Google Haritalar'dan yer"); show("menu"); tap("Bütün"); show("nasil"); tap("KAPAT"); tap("Google Haritalar'dan yer"); tap("Tek yer"); show("tek"); tap("KAPAT")
+tap("Google Haritalar'dan yer"); tap("İndirdiğim"); time.sleep(4); show("secici")
+if not any("takeout" in n[0] for n in nodes()):
+    adb("shell", "input", "tap", "70", "200"); time.sleep(2); tap("Downloads"); time.sleep(2); show("indirilenler")
+tap("takeout"); time.sleep(4); show("dosya"); tap("Aktarılacakları"); show("secim"); adb("shell", "input", "keyevent", "4"); time.sleep(1)
+tap("Google Haritalar'dan yer"); tap("İndirdiğim"); time.sleep(4); tap("takeout"); time.sleep(4); tap("Hepsini"); time.sleep(20); show("aktarma bitti"); log("aktarma"); tap("TAMAM")
+top(); tap("Kayıtlı yerlerim"); show("yerlerim"); tap("Kocatepe"); tap("Buraya git"); show("yaklasik"); adb("shell", "input", "keyevent", "4"); time.sleep(1)
+top(); tap("Nereye gideceksiniz"); show("nereye"); adb("shell", "input", "keyevent", "111"); time.sleep(1); adb("shell", "input", "keyevent", "4"); time.sleep(1)
+top(); tap("Google Haritalar'dan yer"); tap("İndirdiğim"); time.sleep(4); tap("takeout"); time.sleep(4); show("ikinci kez"); log("son")
 print("== cokme kaydi"); print(adb("logcat", "-d", "-b", "crash")[:6000])
