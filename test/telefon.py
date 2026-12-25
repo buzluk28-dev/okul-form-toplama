@@ -63,10 +63,15 @@ def home():
     for _ in range(4):
         if any(n[0] == "EGO Sesli Durak" for n in nodes()) and any(n[0].startswith("Nereye gid") or n[0].startswith("Bir yere") for n in nodes()): return
         adb("shell", "am", "force-stop", P); adb("shell", "am", "start", "-W", "-n", P + "/.MainActivity"); time.sleep(3); top()
-send("Ev https://maps.google.com/?q=40.2391,33.0331"); show("paylasilan"); tap("KAYDET")
-ask("etlik%ssehir%shastanesi"); tap("Diğer sonuçları"); show("diger"); tap("GERI"); show("geri"); pick(0); show("kip"); adb("shell", "am", "force-stop", P); home()
-for q in ("cubuk%sadliyesi", "kizilay", "bilkent%ssehir%shastanesi", "asti"): ask(q); adb("shell", "am", "force-stop", P); home()
-A = (40.2372, 33.0290); fixes(3); top(); tap("Kayıtlı yerlerim"); tap("Ev"); tap("Buraya git"); tap("Yürüyerek"); fixes(3); time.sleep(16); show("eve yuruyus"); pick(0); show("ayr"); tap("EVDE DENE"); time.sleep(90); log("eve deneme"); top(); tap("Durdur")
-adb("logcat", "-c"); top(); tap("Nereye gideceksiniz"); tap("Sesle"); show("mikrofon izni"); tap("While using"); time.sleep(3); show("dinlerken"); time.sleep(8); show("sessiz kalinca"); log("ses")
-print("== ust pencere", [l.strip() for l in adb("shell", "dumpsys", "window").splitlines() if "mCurrentFocus" in l])
+S = S[:5]
+top(); tap("Hattı listeden"); time.sleep(8); typ("Numara ya da", "487"); tap("487, "); wait_line(); choose(); show("secim")
+for _ in range(3): geo(*S[0]); time.sleep(1)
+top(); tap("Yolculuğu başlat"); time.sleep(4); show("ekran basta")
+def go(i, n):
+    (a, b), (c, d) = S[i], S[i + 1]
+    for k in range(1, n + 1): geo(a + (c - a) * k / n, b + (d - b) * k / n); time.sleep(1)
+go(0, 12); show("ekran 1"); go(1, 14); go(2, 30); show("ekran 3"); adb("logcat", "-b", "main", "-c"); go(3, 45); show("ekran son"); print(adb("logcat", "-d", "-v", "time", "-s", "SesliDurak:*")); time.sleep(30); show("bitti")
+adb("shell", "am", "force-stop", P); home()
+send("Ev https://maps.google.com/?q=40.2391,33.0331"); tap("KAYDET"); A = (40.2372, 33.0290); fixes(3)
+top(); tap("Kayıtlı yerlerim"); tap("Ev"); tap("Buraya git"); tap("Yürüyerek"); fixes(3); time.sleep(16); pick(0); tap("EVDE DENE"); time.sleep(40); show("yuruyus ekrani"); tap("Yolculuğu durdur"); time.sleep(3); show("durdu")
 print("== cokme kaydi"); print(adb("logcat", "-d", "-b", "crash")[:6000])
