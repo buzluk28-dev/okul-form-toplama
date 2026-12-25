@@ -340,9 +340,10 @@ final class Planner {
         List<Route> r = new ArrayList<>(), n = new ArrayList<>();
         for (JSONObject o : own(x, a, b, to.kod, to.lat, to.lng)) r.add(one("kendi", o, a, b, to, Track.length(pts(o))));
         try { for (JSONObject y : valhalla(x, a, b, to.lat, to.lng, true)) n.add(one("yaya", y, a, b, to, y.getDouble("length") * 1000)); } catch (Exception e) { if (r.isEmpty()) throw e; }
-        double min = Double.MAX_VALUE; for (Route q : n) min = Math.min(min, q.walk()); Set<String> seen = new HashSet<>(); int k = 0;
+        double min = Double.MAX_VALUE; for (Route q : n) min = Math.min(min, q.walk()); Set<String> seen = new HashSet<>(); int k = 0; double top = 0;
         for (Route q : n) {   // aynı sokaklardan geçen yollar bir kez gösterilir
-            if (k > 0 && q.walk() > min * 1.35 + 80 || !seen.add(q.legs.get(0).outline().replaceAll("[\\d,.]+ (kilo)?metre", ""))) continue;
+            double w = q.legs.get(0).guide(null).effort(); if (k == 0) top = w;
+            if (k > 0 && (w > top * 1.25 || q.walk() > min * 1.35 + 80) || !seen.add(q.legs.get(0).outline().replaceAll("[\\d,.]+ (kilo)?metre", ""))) continue;
             r.add(q); if (++k == 3) break;
         }
         return r;
