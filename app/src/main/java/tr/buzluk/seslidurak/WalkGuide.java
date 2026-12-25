@@ -211,6 +211,24 @@ public final class WalkGuide {
     }
     public int realTurns() { int n = 0; for (Turn t : turns) if (!t.cross && !t.stairs) { n++; if (shift(t) != null) n--; } return n; }
 
+    /** Ekranda parmakla okunan satırlar. */
+    public List<String> lines() {
+        List<String> r = new ArrayList<>(); if (quiet) { r.add("Hedefe " + m(left()) + " kaldı"); r.add("Yolu Google Haritalar anlatıyor"); return r; }
+        if (Double.isNaN(curLat)) { r.add("Neredesiniz: konum henüz alınamadı."); return r; }
+        String st = street(s + 1); if (saidOff) r.add("Yoldan ayrıldınız. " + back()); else if (!st.isEmpty()) r.add("Neredesiniz: " + st);
+        Turn n = null; for (Turn t : turns) if (!t.cross && t.at > s + 1) { n = t; break; }
+        r.add("Sıradaki: " + (n == null ? m(left()) + " düz gidin" : m(n.at - s) + " sonra " + (n.stairs ? "merdiven var" : turnText(n.angle) + (n.street.isEmpty() ? "" : ", " + n.street))));
+        r.add("Hedefe " + m(left()) + " kaldı"); if (!sideText.isEmpty()) r.add("Varınca " + sideText); return r;
+    }
+    public List<String> rows() {
+        List<String> r = new ArrayList<>(); if (quiet) return r; List<Turn> t = new ArrayList<>(); for (Turn x : turns) if (!x.cross) t.add(x);
+        for (int i = 0; i <= t.size(); i++) {
+            Turn x = i == 0 ? null : t.get(i - 1); double a = x == null ? 0 : x.at, b = i < t.size() ? t.get(i).at : length(); String st = x != null && x.stairs ? "" : longest(a, b), w = x == null ? "" : x.stairs ? "Merdiven var, " : turnText(x.angle) + ", ";
+            String o = w + (st.isEmpty() ? "" : st + ", ") + m(b - a) + " düz"; r.add((i + 1) + ". " + Character.toUpperCase(o.charAt(0)) + o.substring(1) + (s >= b - 1 && i < t.size() ? ", geçildi" : s >= a - 1 ? ", şu anda buradasınız" : ""));
+        }
+        return r;
+    }
+
     public String status() {
         if (quiet) return "Hedefe " + m(left()) + " kaldı. Yolu Google Haritalar anlatıyor.";
         if (Double.isNaN(curLat)) return "Konum henüz alınamadı.";

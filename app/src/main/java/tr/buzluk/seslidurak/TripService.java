@@ -18,6 +18,38 @@ public class TripService extends Service implements LocationListener, TripEngine
     static volatile String boardHat = "", lastArrival = "";
 
     private final Handler h = new Handler(Looper.getMainLooper());
+    private static TripService self; private long lastSaid;
+
+    /** Yolculuk ekranının okuduğu durum. Ekran da servis de ana iş parçacığında çalışır. */
+    static TripActivity.View1 snapshot() {
+        TripActivity.View1 v = new TripActivity.View1(); TripService t = self;
+        if (t == null || !running && t.engine == null || t.legs.isEmpty() || t.engine == null && t.guide == null) { v.top.add(lastArrival.isEmpty() ? "Şu anda çalışan bir yolculuk yok." : "Yolculuk bitti. " + lastArrival); return v; }
+        Leg l = t.legs.get(t.leg); boolean rail = l.type == Leg.RAIL; v.key = t.leg + "/" + System.identityHashCode(t.guide != null ? t.guide : t.engine);
+        if (t.lost && !rail) v.top.add("Dikkat, konum alınamıyor. Bilgiler eski olabilir.");
+        if (t.guide != null) {
+            v.top.add("Yürüyorsunuz: " + (l.stopLike ? l.place() : l.to)); v.top.addAll(t.guide.lines()); v.listTitle = "Yolun tarifi"; v.rows.addAll(t.guide.rows());
+        } else {
+            v.top.add(l.type == Leg.BUS ? "Hat: " + l.hat.replace(",", " ya da ") : l.line()); if (rail) v.top.add("Yer altında konum alınamaz, istasyon anonslarını dinleyin.");
+            for (String s : t.engine.lines()) v.top.add(rail ? station(s) : s); v.listTitle = rail ? "Bütün istasyonlar" : "Bütün duraklar"; for (String s : t.engine.rows()) v.rows.add(rail ? station(s) : s);
+        }
+        if (t.bus != null) v.top.add("Otobüs: " + t.bus.status());
+        int k = t.leg + 1; while (k < t.legs.size() && t.legs.get(k).trivial()) k++;
+        if (k < t.legs.size()) { Leg n = t.legs.get(k); v.top.add("Sonraki adım: " + (n.type == Leg.WALK ? n.goal() + WalkGuide.m(n.metre) + " yürüyüş" : n.ride())); }
+        return v;
+    }
+    private static String station(String s) { return s.replace("durağına", "istasyonuna").replace("durağını", "istasyonunu").replace("durağında", "istasyonunda").replace("durağı", "istasyonu").replace("durakta", "istasyonda").replace("durak", "istasyon"); }
+
+    /** İnilecek durağa yaklaşırken bilgi 10 saniyede bir yinelenir. */
+    private final Runnable repeat = new Runnable() {
+        @Override public void run() {
+            if (!running) return;
+            if (engine != null && !lost && legs.get(leg).type != Leg.RAIL && sp != null) {
+                if (sp.busy()) lastSaid = Math.max(lastSaid, SystemClock.elapsedRealtime() - 7000);   // uzun söz bitince hemen üstüne konuşulmaz
+                else if (SystemClock.elapsedRealtime() - lastSaid >= 10000 && (simulated || SystemClock.elapsedRealtime() - lastGood < 15000)) { String s = engine.approach(); if (!s.isEmpty() && getSharedPreferences("ayar", 0).getBoolean("tekrar", true)) say(s, false); }
+            }
+            h.postDelayed(this, 500);
+        }
+    };
     private Speaker sp;
     private TripEngine engine;
     private WalkGuide guide;                 // yürürken engine yerine bu çalışır
@@ -91,6 +123,7 @@ public class TripService extends Service implements LocationListener, TripEngine
         } catch (Exception e) { finish("Duraklar okunamadı. Hattı yeniden yükleyin."); return; }
 
         everyStop = getSharedPreferences("ayar", 0).getBoolean("hepsi", true);
+        self = this; h.postDelayed(repeat, 3000);
         running = true; lost = false; lastGood = SystemClock.elapsedRealtime();
         wl = ((PowerManager) getSystemService(POWER_SERVICE)).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "seslidurak:yolculuk");
         wl.acquire(5 * 60 * 60 * 1000L);
@@ -323,7 +356,7 @@ public class TripService extends Service implements LocationListener, TripEngine
                 + " İneceğiniz durak " + end(leg) + ".", false);
     }
 
-    private void say(String t, boolean urgent) { if (sp != null) sp.say(t, urgent); }
+    private void say(String t, boolean urgent) { lastSaid = SystemClock.elapsedRealtime(); if (sp != null) sp.say(t, urgent); }
 
     private void buzz(int ms, int times) {
         long[] p = new long[times * 2];
@@ -387,5 +420,5 @@ public class TripService extends Service implements LocationListener, TripEngine
         engine = null; guide = null; leg = 0; walking = false; here = null; legs.clear();
     }
 
-    @Override public void onDestroy() { cleanup(); super.onDestroy(); }
+    @Override public void onDestroy() { if (self == this) self = null; cleanup(); super.onDestroy(); }
 }

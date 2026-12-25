@@ -8,9 +8,10 @@ final class Notes {
         NotificationManager nm = c.getSystemService(NotificationManager.class);
         nm.createNotificationChannel(new NotificationChannel("yolculuk", "Yolculuk takibi", NotificationManager.IMPORTANCE_LOW));
         int f = PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT;
+        boolean trip = services.length > 0 && services[0].getComponent().getClassName().endsWith("TripService");
         Notification.Builder b = new Notification.Builder(c, "yolculuk").setSmallIcon(R.drawable.ic_note)
                 .setContentTitle("EGO Sesli Durak").setContentText(text).setOngoing(true).setOnlyAlertOnce(true)
-                .setContentIntent(PendingIntent.getActivity(c, 0, new Intent(c, MainActivity.class), f));
+                .setContentIntent(PendingIntent.getActivity(c, trip ? 1 : 0, new Intent(c, trip ? TripActivity.class : MainActivity.class), f));
         for (int i = 0; i < labels.length; i++)
             b.addAction(new Notification.Action.Builder(null, labels[i], PendingIntent.getService(c, 10 + i, services[i], f)).build());
         return b.build();

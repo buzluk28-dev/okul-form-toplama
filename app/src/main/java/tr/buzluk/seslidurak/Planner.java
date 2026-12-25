@@ -27,7 +27,7 @@ final class Planner {
 
     private static String get(String u) throws IOException {
         HttpURLConnection h = (HttpURLConnection) new URL(u).openConnection(); h.setConnectTimeout(15000); h.setReadTimeout(30000);
-        h.setRequestProperty("User-Agent", "EgoSesliDurak/1.8 (https://github.com/buzluk28-dev/okul-form-toplama)");
+        h.setRequestProperty("User-Agent", "EgoSesliDurak/1.9 (https://github.com/buzluk28-dev/okul-form-toplama)");
         try {
             if (h.getResponseCode() != 200) throw new IOException("Sunucu yanıtı " + h.getResponseCode());
             ByteArrayOutputStream o = new ByteArrayOutputStream(); byte[] b = new byte[16384]; int n;

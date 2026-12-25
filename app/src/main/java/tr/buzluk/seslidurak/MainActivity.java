@@ -35,6 +35,7 @@ public class MainActivity extends Activity {
         v.setFocusableInTouchMode(true);   // açılışta yazı kutusu klavyeyi açmasın
 
         info = new TextView(this); info.setTextSize(18); info.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE); v.addView(info);
+        button(v, "Yolculuk ekranı", x -> { if (TripService.running) startActivity(new Intent(this, TripActivity.class)); else say("Şu anda çalışan bir yolculuk yok."); });
         head(v, "Bir yere git");
         button(v, "Nereye gideceksiniz?", x -> askWhere());
         button(v, "Kayıtlı yerlerim", x -> myPlaces());
@@ -80,6 +81,8 @@ public class MainActivity extends Activity {
         all.setOnCheckedChangeListener((x, on) -> pref.edit().putBoolean("hepsi", on).apply()); v.addView(all);
         CheckBox gm = new CheckBox(this); gm.setText("Toplu taşımada yürüyüşü Google Haritalar anlatsın"); gm.setTextSize(18); gm.setMinHeight(3 * p);
         gm.setChecked(pref.getBoolean("google", true)); gm.setOnCheckedChangeListener((x, on) -> pref.edit().putBoolean("google", on).apply()); v.addView(gm);
+        CheckBox rp = new CheckBox(this); rp.setText("İneceğim durağa yaklaşırken 10 saniyede bir söyle"); rp.setTextSize(18); rp.setMinHeight(3 * p);
+        rp.setChecked(pref.getBoolean("tekrar", true)); rp.setOnCheckedChangeListener((x, on) -> pref.edit().putBoolean("tekrar", on).apply()); v.addView(rp);
         CheckBox st = new CheckBox(this); st.setText("Yürürken önünden geçtiğim sokakları da söyle"); st.setTextSize(18); st.setMinHeight(3 * p);
         st.setChecked(pref.getBoolean("sokak", false)); st.setOnCheckedChangeListener((x, on) -> pref.edit().putBoolean("sokak", on).apply()); v.addView(st);
         button(v, "Ses motorunu seç", x -> pickEngine());
@@ -111,6 +114,8 @@ public class MainActivity extends Activity {
         v.addView(h);
     }
     private void say(String s) { info.setText(s); }
+    /** Servis başlayınca yolculuk ekranı açılır; Google Haritalar açılacaksa onun altında kalır. */
+    private void openTrip() { startActivity(new Intent(this, TripActivity.class)); }
 
     @Override protected void onNewIntent(Intent i) { super.onNewIntent(i); setIntent(i); handle(i); }
 
@@ -675,7 +680,7 @@ public class MainActivity extends Activity {
             runOnUiThread(() -> {
                 if (isFinishing()) return;
                 stopService(new Intent(this, WaitService.class)); stopService(new Intent(this, WalkService.class));
-                startForegroundService(new Intent(this, TripService.class).putExtra("plan", true).putExtra("deneme", sim).putExtra("google", maps)); say(p.ad + " için yönlendirme başladı.");
+                startForegroundService(new Intent(this, TripService.class).putExtra("plan", true).putExtra("deneme", sim).putExtra("google", maps)); say(p.ad + " için yönlendirme başladı."); openTrip();
                 Leg f = null; for (Leg x : r.legs) if (!x.trivial()) { f = x; break; }
                 if (maps && f != null && f.type == Leg.WALK && !f.own) { double a = f.lat, b = f.lng; new Handler(Looper.getMainLooper()).postDelayed(() -> { try { startActivity(Notes.mapsWalk(a, b)); } catch (ActivityNotFoundException e) { say("Google Haritalar açılamadı."); } }, 1200); }
             });
@@ -874,7 +879,7 @@ public class MainActivity extends Activity {
                 a.put(new JSONObject().put("hat", o.getString("hat")).put("bin", o.getInt("bi")).put("in", o.getInt("ii")));
             }
             stopService(new Intent(this, WaitService.class)); stopService(new Intent(this, WalkService.class));
-            startForegroundService(new Intent(this, TripService.class).putExtra("yol", a.toString()).putExtra("deneme", sim).putExtra("araba", car));
+            startForegroundService(new Intent(this, TripService.class).putExtra("yol", a.toString()).putExtra("deneme", sim).putExtra("araba", car)); openTrip();
         } catch (JSONException e) { say("Yolculuk başlatılamadı."); }
     }
 

@@ -290,6 +290,36 @@ public final class TripEngine {
         return said + " durak söylendi, " + skip + " durak atlandı. " + far + " durağın yanından 45 metreden uzak geçildi.\n\n" + b;
     }
 
+    /** Ekranda parmakla okunan satırlar. */
+    public List<String> lines() {
+        List<String> r = new java.util.ArrayList<>(); int n = exit + 1; String end = stops.get(exit).ad;
+        if (done) { r.add("Neredesiniz: " + end + " durağına geldiniz, ineceğiniz durak burası."); return r; }
+        if (Double.isNaN(lat)) { r.add("Neredesiniz: konum henüz alınamadı."); r.add("Biniş durağı: " + stops.get(0).ad); r.add("İneceğiniz durak: " + end); return r; }
+        if (next < 0) { r.add("Neredesiniz: henüz bu hattın üzerinde değilsiniz."); r.add("İneceğiniz durak: " + end); return r; }
+        if (lastHit < 0) r.add(next == 0 ? "Neredesiniz: biniş durağına " + near(to(0)) + " var." : "Neredesiniz: " + stops.get(next).ad + " durağına yaklaşıyorsunuz.");
+        else if (to(lastHit) <= 60) r.add("Neredesiniz: " + stops.get(lastHit).ad + " durağındasınız.");
+        else r.add("Neredesiniz: " + stops.get(lastHit).ad + " durağını geçtiniz.");
+        r.add(lastHit < 0 ? "Toplam " + n + " durak" : "Kaçıncı durak: " + (lastHit + 1) + ", toplam " + n);
+        double d = to(next); r.add((next == exit ? "Sıradaki durakta ineceksiniz: " : "Sıradaki durak: ") + stops.get(next).ad + (d < 1e6 ? ", " + near(d) : ""));
+        int left = exit - next + 1, m = etaMinutes(); if (next != exit) r.add("İneceğiniz durak: " + end + ", " + left + " durak kaldı" + (m > 0 ? ", yaklaşık " + m + " dakika" : ""));
+        return r;
+    }
+    public List<String> rows() {
+        List<String> r = new java.util.ArrayList<>();
+        for (int i = 0; i <= exit; i++) {
+            String k = done || i < lastHit ? "geçildi" : i == lastHit ? (to(i) <= 60 ? "şu anda buradasınız" : "az önce geçildi") : i == next ? "sıradaki" : next > i ? "geçildi" : "";
+            if (i == exit) k = done ? "geldiniz" : (k.isEmpty() ? "" : k + ", ") + "ineceğiniz durak"; else if (i == 0 && lastHit < 0) k = (k.isEmpty() ? "" : k + ", ") + "biniş durağı";
+            r.add((i + 1) + ". " + stops.get(i).ad + (k.isEmpty() ? "" : ", " + k));
+        }
+        return r;
+    }
+    private static String near(double d) { return d >= 1000 ? meters(d) : Math.max(10, Math.round(d / 10) * 10) + " metre"; }
+    /** Sıradaki durak iniş durağıyken ve ona az kalmışken yinelenen söz; başka zaman boş. */
+    public String approach() {
+        if (done || saidMissed || saidOff || next != exit || lastHit < 0 && exit > 0 || Double.isNaN(lat)) return "";
+        double d = to(exit); return d <= 1000 ? "İneceğiniz durak " + stops.get(exit).ad + ", " + near(d) + "." : "";
+    }
+
     /** "Neredeyim?" düğmesinin yanıtı. */
     public String status() {
         if (done) return "Yolculuk tamamlandı.";

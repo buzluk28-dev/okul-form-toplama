@@ -304,7 +304,7 @@ final class EgoApi {
                 HttpURLConnection h = (HttpURLConnection) url.openConnection();
                 h.setInstanceFollowRedirects(false);
                 h.setConnectTimeout(8000); h.setReadTimeout(10000);
-                h.setRequestProperty("User-Agent", "EgoSesliDurak/1.8 (Android)");
+                h.setRequestProperty("User-Agent", "EgoSesliDurak/1.9 (Android)");
                 try {
                     int code = h.getResponseCode();
                     if (code / 100 == 3 && h.getHeaderField("Location") != null && hops++ < 4) {
