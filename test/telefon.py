@@ -59,26 +59,14 @@ def anytap(t):
     print("BULUNAMADI:", t); return False
 def back(): adb("shell", "input", "keyevent", "4"); time.sleep(1)
 def send(t): adb("shell", "am start -a android.intent.action.SEND -t text/plain -n " + P + "/.MainActivity --es android.intent.extra.TEXT '" + t + "'"); time.sleep(9)
-send("İşaretli nokta https://maps.app.goo.gl/TvPZdQo9HRmnfb4d8"); show("paylasim 1"); tap("KAYDET"); log("kayit 1")
-send("https://maps.google.com/?q=%C3%87ubuk+Halil+%C5%9E%C4%B1vg%C4%B1n+Devlet+Hastanesi,+%C3%87ubuk/Ankara"); show("paylasim 2"); tap("KAYDET"); log("kayit 2")
-send("https://example.com/x"); show("yabanci"); log("yabanci")
-import zipfile
-F = lambda n, la, ln, a: {"type": "Feature", "geometry": {"type": "Point", "coordinates": [ln, la]}, "properties": {"name": n, "address": a}}
-with zipfile.ZipFile("/tmp/takeout.zip", "w") as z:
-    z.writestr("Takeout/Haritalar/Etiketli yerler.json", json.dumps({"type": "FeatureCollection", "features": [F("Ev", 40.2391, 33.0331, "Çubuk")] + [F("Yer %d" % k, 40.23 + k / 1000, 33.03, "") for k in range(1, 9)]}))
-    z.writestr("Takeout/Kaydedilenler/Favoriler.csv", "Başlık,Not,URL\nKocatepe Camii,,https://www.google.com/maps/place/Kocatepe\nZzqx Olmayan Yer,,https://www.google.com/maps/place/Zzqx\n")
-adb("push", "/tmp/takeout.zip", "/sdcard/Download/takeout.zip"); adb("shell", "am", "broadcast", "-a", "android.intent.action.MEDIA_SCANNER_SCAN_FILE", "-d", "file:///sdcard/Download/takeout.zip"); time.sleep(3)
-top(); tap("Google Haritalar'dan yer"); show("menu"); tap("Bütün"); show("nasil"); tap("KAPAT"); tap("Google Haritalar'dan yer"); tap("Tek yer"); show("tek"); tap("KAPAT")
-tap("Google Haritalar'dan yer"); tap("İndirdiğim"); time.sleep(4); show("secici")
-if not any("takeout" in n[0] for n in nodes()):
-    adb("shell", "input", "tap", "70", "200"); time.sleep(2); tap("Downloads"); time.sleep(2); show("indirilenler")
-anytap("takeout"); time.sleep(4); show("dosya"); tap("Aktarılacakları"); show("secim"); adb("shell", "input", "keyevent", "4"); time.sleep(1)
-tap("Google Haritalar'dan yer"); tap("İndirdiğim"); time.sleep(4); anytap("takeout"); time.sleep(4); tap("Hepsini"); time.sleep(20); show("aktarma bitti"); log("aktarma"); tap("TAMAM")
-top(); tap("Kayıtlı yerlerim"); show("yerlerim"); tap("Kocatepe"); tap("Buraya git"); show("yaklasik"); adb("shell", "input", "keyevent", "4"); time.sleep(1)
-top(); tap("Nereye gideceksiniz"); show("nereye"); adb("shell", "input", "keyevent", "111"); time.sleep(1); adb("shell", "input", "keyevent", "4"); time.sleep(1)
-top(); tap("Google Haritalar'dan yer"); tap("İndirdiğim"); time.sleep(4); anytap("takeout"); time.sleep(4); show("ikinci kez"); log("son")
-back() if any("yer" in n[0] and "yeni" in n[0] for n in nodes()) else None
-ask("etlik%ssehir%shastanesi"); tap("Diğer sonuçları"); show("diger"); back()
-ask("cubuk%sadliyesi"); back(); ask("kizilay"); back()
-A = (40.2372, 33.0290); top(); tap("Kayıtlı yerlerim"); tap("Ev"); tap("Buraya git"); fixes(1); tap("Yürüyerek"); fixes(3); time.sleep(14); show("eve yuruyus"); pick(0); show("ayr"); tap("EVDE DENE"); time.sleep(70); log("eve deneme")
+def home():
+    for _ in range(4):
+        if any(n[0] == "EGO Sesli Durak" for n in nodes()) and any(n[0].startswith("Nereye gid") or n[0].startswith("Bir yere") for n in nodes()): return
+        adb("shell", "am", "force-stop", P); adb("shell", "am", "start", "-W", "-n", P + "/.MainActivity"); time.sleep(3); top()
+send("Ev https://maps.google.com/?q=40.2391,33.0331"); show("paylasilan"); tap("KAYDET")
+ask("etlik%ssehir%shastanesi"); tap("Diğer sonuçları"); show("diger"); tap("GERI"); show("geri"); pick(0); show("kip"); adb("shell", "am", "force-stop", P); home()
+for q in ("cubuk%sadliyesi", "kizilay", "bilkent%ssehir%shastanesi", "asti"): ask(q); adb("shell", "am", "force-stop", P); home()
+A = (40.2372, 33.0290); fixes(3); top(); tap("Kayıtlı yerlerim"); tap("Ev"); tap("Buraya git"); tap("Yürüyerek"); fixes(3); time.sleep(16); show("eve yuruyus"); pick(0); show("ayr"); tap("EVDE DENE"); time.sleep(90); log("eve deneme"); top(); tap("Durdur")
+adb("logcat", "-c"); top(); tap("Nereye gideceksiniz"); tap("Sesle"); show("mikrofon izni"); tap("While using"); time.sleep(3); show("dinlerken"); time.sleep(8); show("sessiz kalinca"); log("ses")
+print("== ust pencere", [l.strip() for l in adb("shell", "dumpsys", "window").splitlines() if "mCurrentFocus" in l])
 print("== cokme kaydi"); print(adb("logcat", "-d", "-b", "crash")[:6000])
