@@ -10,7 +10,7 @@ import java.util.*;
 
 /** Adres arama ve yol tarifi. Yol tarifi: Transitous (transitous.org), harita: OpenStreetMap katkıcıları. */
 final class Planner {
-    static final class Place { String ad, adres = "", kod = ""; double lat, lng; }
+    static final class Place { String ad, adres = "", kod = ""; double lat, lng; boolean yak; }
     static final class Route {
         List<Leg> legs = new ArrayList<>(); long start, end; int transfers; JSONArray raw; String title = "";
         double walk() { double d = 0; for (Leg l : legs) if (l.type == Leg.WALK) d += l.metre; return d; }
@@ -27,7 +27,7 @@ final class Planner {
 
     private static String get(String u) throws IOException {
         HttpURLConnection h = (HttpURLConnection) new URL(u).openConnection(); h.setConnectTimeout(15000); h.setReadTimeout(30000);
-        h.setRequestProperty("User-Agent", "EgoSesliDurak/1.7 (https://github.com/buzluk28-dev/okul-form-toplama)");
+        h.setRequestProperty("User-Agent", "EgoSesliDurak/1.8 (https://github.com/buzluk28-dev/okul-form-toplama)");
         try {
             if (h.getResponseCode() != 200) throw new IOException("Sunucu yanıtı " + h.getResponseCode());
             ByteArrayOutputStream o = new ByteArrayOutputStream(); byte[] b = new byte[16384]; int n;
@@ -36,6 +36,31 @@ final class Planner {
         } finally { h.disconnect(); }
     }
     private static String e(String s) throws IOException { return URLEncoder.encode(s, "UTF-8"); }
+
+    /** Google bağlantısını açıp içindeki ad ve konumu okur. Yalnızca yönlendirme adreslerine bakılır, sayfa indirilmez. */
+    static String expand(String u) throws IOException {
+        for (int i = 0; i < 6 && PlaceImport.isShort(u); i++) {
+            HttpURLConnection h = (HttpURLConnection) new URL(u.replaceFirst("(?i)^http:", "https:")).openConnection(); h.setInstanceFollowRedirects(false); h.setConnectTimeout(15000); h.setReadTimeout(15000);
+            try { h.getResponseCode(); String n = h.getHeaderField("Location"); if (n == null || !PlaceImport.google(n)) break; u = n; } finally { h.disconnect(); }
+        }
+        return u;
+    }
+    /** Konumu olmayan yeri adından ve adresinden bulur; Google'ın verdiği çevreye uymayan sonuç alınmaz. */
+    static boolean geocode(Context c, PlaceImport.Item n) {
+        if (n.known()) return true; boolean hint = !Double.isNaN(n.nearLat); double best = hint ? 3000 : Double.MAX_VALUE; double[] at = null;
+        if (Geocoder.isPresent()) try {
+            Geocoder g = new Geocoder(c, new Locale("tr", "TR")); List<Address> a = g.getFromLocationName(n.adres.isEmpty() ? n.ad : n.ad + ", " + n.adres, 5);
+            if ((a == null || a.isEmpty()) && !n.adres.isEmpty()) a = g.getFromLocationName(n.adres, 5);
+            if (a != null) for (Address x : a) {
+                if (x.getThoroughfare() == null && (x.getFeatureName() == null || Names.fold(x.getFeatureName()).equals(Names.fold(x.getAdminArea() == null ? "" : x.getAdminArea())) || Names.fold(x.getFeatureName()).equals(Names.fold(x.getSubAdminArea() == null ? "" : x.getSubAdminArea())))) continue;
+                double d = hint ? TripEngine.dist(n.nearLat, n.nearLng, x.getLatitude(), x.getLongitude()) : 0; if (d < best) { best = d; at = new double[]{x.getLatitude(), x.getLongitude()}; if (n.adres.isEmpty() && x.getMaxAddressLineIndex() >= 0) n.adres = x.getAddressLine(0); }
+            }
+        } catch (IOException | IllegalArgumentException ignored) { }
+        if (at == null) try {
+            for (Place p : search(c, n.ad)) { double d = hint ? TripEngine.dist(n.nearLat, n.nearLng, p.lat, p.lng) : 0; if (!hint && !Names.fold(p.ad).equals(Names.fold(n.ad))) continue; if (d < best) { best = d; at = new double[]{p.lat, p.lng}; if (n.adres.isEmpty()) n.adres = p.adres; } }
+        } catch (IOException ignored) { }
+        if (at == null) return false; n.lat = at[0]; n.lng = at[1]; n.rough = true; return true;
+    }
 
     /** Telefonun adres servisi, OpenStreetMap ve EGO durakları birlikte aranır. */
     static List<Place> search(Context c, String q) throws IOException {
