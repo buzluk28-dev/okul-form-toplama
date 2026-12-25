@@ -29,14 +29,7 @@ final class Leg {
             JSONObject k = o.getJSONObject("kendi"); JSONArray p = k.getJSONArray("pts"); for (int i = 0; i < p.length(); i++) l.path.add(new double[]{p.getJSONArray(i).getDouble(0), p.getJSONArray(i).getDouble(1)});
             l.own = true; l.side = k.optString("yan"); l.metre = Track.length(l.path); l.to = t.optString("stopId").isEmpty() ? dest : Names.speak(t.optString("name")); l.end = l.start + (long) (l.metre / 65 * 60000);
         } else if (mode.equals("WALK") && o.has("yaya")) {
-            JSONObject y = o.getJSONObject("yaya"); l.path = WalkGuide.decode(y.getString("shape"), 6); JSONArray m = y.getJSONArray("maneuvers");
-            for (int i = 0; i < m.length(); i++) {
-                JSONObject x = m.getJSONObject(i); JSONArray n = x.optJSONArray("street_names"); int type = x.getInt("type");
-                String name = n != null && n.length() > 0 ? n.getString(0) : "";
-                // Kavşakta geçilen sokağın adı yalnızca cümlede bulunur.
-                if (type == 8) { String s = x.optString("instruction"); int k = s.indexOf(" hizasından geçin"); name = k > 0 ? s.substring(0, k).replace("/", " ve ") : ""; }
-                l.man.add(new Object[]{x.getInt("begin_shape_index"), type, Names.speak(name)});
-            }
+            JSONObject y = o.getJSONObject("yaya"); l.path = WalkGuide.decode(y.getString("shape"), 6); man(y, l.man);
             l.metre = Math.round(y.getDouble("length") * 1000); l.to = t.optString("stopId").isEmpty() ? dest : Names.speak(t.optString("name"));
             l.end = Math.max(l.end, l.start + (long) (l.metre / 70 * 60000)); l.side = Track.side(l.path, l.lat, l.lng);
         } else if (mode.equals("WALK")) {
@@ -68,6 +61,17 @@ final class Leg {
     /** Aynı yerde bekleme anlamına gelen çok kısa yürümeler. */
     boolean trivial() { return type == WALK && metre < 12; }
     boolean own; String side = "";       // kendi kaydettiği yol; hedefin kaldığı el
+    private static void man(JSONObject y, List<Object[]> r) throws JSONException {
+            JSONArray m = y.getJSONArray("maneuvers");
+            for (int i = 0; i < m.length(); i++) {
+                JSONObject x = m.getJSONObject(i); JSONArray n = x.optJSONArray("street_names"); int type = x.getInt("type");
+                String name = n != null && n.length() > 0 ? n.getString(0) : "";
+                // Kavşakta geçilen sokağın adı yalnızca cümlede bulunur.
+                if (type == 8) { String s = x.optString("instruction"); int k = s.indexOf(" hizasından geçin"); name = k > 0 ? s.substring(0, k).replace("/", " ve ") : ""; }
+                r.add(new Object[]{x.getInt("begin_shape_index"), type, Names.speak(name)});
+            }
+    }
+    static WalkGuide guideOf(JSONObject y) throws JSONException { List<Object[]> m = new ArrayList<>(); man(y, m); return WalkGuide.of(WalkGuide.decode(y.getString("shape"), 6), m, null); }
     WalkGuide guide(WalkGuide.Listener o) { WalkGuide g = man.isEmpty() ? new WalkGuide(path, steps, o) : WalkGuide.of(path, man, o); g.sideText = sideText(); return g; }
     /** "Köprübaşı durağı sol tarafınızda" */
     String sideText() { return side.isEmpty() ? "" : (stopLike ? place() : to) + " " + (side.equals("karşı") ? "tam karşınızda" : side + " tarafınızda") + (own ? "" : " olmalı"); }

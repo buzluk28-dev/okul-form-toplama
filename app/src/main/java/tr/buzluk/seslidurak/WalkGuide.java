@@ -21,33 +21,46 @@ public final class WalkGuide {
     private boolean started, done, saidOff, saidLost;
     private double curLat = Double.NaN, curLng, curHead = Double.NaN;
 
-    /** Valhalla manevraları: {nokta dizini, tür, sokak adı}. Türler: 8 kavşaktan düz geçiş, 9-11 sağ, 14-16 sol, 12-13 geri, 40 merdiven. */
+    /**
+     * Valhalla manevraları: {nokta dizini, tür, sokak adı}. Haritadaki kaldırım ve geçit kıvrımları birkaç metrelik
+     * onlarca dönüş üretir; bu yüzden dönüşler manevradan değil, yolun sadeleştirilmiş biçiminden bulunur.
+     * Manevralardan yalnızca sokak adı, geçilen kavşak (8) ve merdiven (40) alınır.
+     */
     public static WalkGuide of(List<double[]> pts, List<Object[]> man, Listener out) {
-        WalkGuide g = new WalkGuide(pts, new ArrayList<>(), out); g.turns.clear();
+        WalkGuide g = new WalkGuide(pts, new ArrayList<>(), out); g.turns.clear(); if (pts.size() < 2) return g;
+        List<Turn> other = new ArrayList<>();
         for (Object[] x : man) {
             int type = (Integer) x[1]; double at = g.cum[Math.min(g.cum.length - 1, (Integer) x[0])]; String name = (String) x[2];
             if (type != 8 && !name.isEmpty()) g.streets.put(at, name);
-            Turn t = new Turn(); t.at = at; t.street = name;
-            switch (type) {
-                case 8: if (name.isEmpty()) continue; t.cross = true; break;
-                case 9: t.angle = 50; break; case 10: t.angle = 90; break; case 11: t.angle = 130; break;
-                case 14: t.angle = -130; break; case 15: t.angle = -90; break; case 16: t.angle = -50; break;
-                case 12: t.angle = 170; break; case 13: t.angle = -170; break; case 40: t.stairs = true; break;
-                default: continue;
-            }
-            Turn p = g.turns.isEmpty() ? null : g.turns.get(g.turns.size() - 1);
-            boolean slight = Math.abs(t.angle) == 50;
-            // Aynı sokakta kalırken yapılan hafif kıvrılmalar ve art arda gelen minik dönüşler söylenmez.
-            if (slight && p != null && name.equals(g.street(at - 1)) ) continue;
-            if (p != null && at - p.at < 10) {
-                if (t.cross || slight && !p.cross) continue;
-                if (p.cross) g.turns.remove(p);
-                else if (!p.stairs && !t.stairs) { double sum = p.angle + t.angle; if (Math.abs(sum) < 40) { g.turns.remove(p); continue; } p.angle = Math.max(-170, Math.min(170, sum)); p.street = t.street; continue; }
-            }
+            if (type == 40 || type == 8 && !name.isEmpty()) { Turn t = new Turn(); t.at = at; t.street = name; t.stairs = type == 40; t.cross = type == 8; other.add(t); }
+        }
+        List<double[]> line = Track.straighten(Track.simplify(pts, 10)); IdentityHashMap<double[], Double> where = new IdentityHashMap<>(); for (int i = 0; i < pts.size(); i++) where.put(pts.get(i), g.cum[i]);
+        for (int i = 1; i + 1 < line.size(); i++) {
+            double[] a = line.get(i - 1), b = line.get(i), c = line.get(i + 1); double ang = diff(TripEngine.bearing(a[0], a[1], b[0], b[1]), TripEngine.bearing(b[0], b[1], c[0], c[1])); if (Math.abs(ang) < 30) continue;
+            Turn t = new Turn(); t.at = where.get(b); t.angle = ang; Turn p = g.turns.isEmpty() ? null : g.turns.get(g.turns.size() - 1);
+            // Köşeyi iki parçada dönmek tek dönüştür.
+            if (p != null && t.at - p.at < 22 && p.angle * ang > 0) { p.angle = Math.max(-170, Math.min(170, p.angle + ang)); continue; }
             g.turns.add(t);
         }
-        return g;
+        for (int i = g.turns.size() - 1; i >= 0; i--) {
+            Turn t = g.turns.get(i); double end = i + 1 < g.turns.size() ? g.turns.get(i + 1).at : g.length(), start = i > 0 ? g.turns.get(i - 1).at : 0;
+            String before = g.longest(start, t.at); t.street = g.longest(t.at, end);
+            // Yolun kendi kıvrımı dönüş değildir.
+            if (Math.abs(t.angle) < 60 && (t.street.equals(before) || Math.abs(t.angle) < 40)) g.turns.remove(i);
+        }
+        // Varışa birkaç metre kala yapılan dönüş yerine hedefin hangi yanda kaldığı söylenir.
+        while (!g.turns.isEmpty() && g.length() - g.turns.get(g.turns.size() - 1).at < 20) g.turns.remove(g.turns.size() - 1);
+        for (Turn t : other) { boolean near = false; for (Turn x : g.turns) if (Math.abs(x.at - t.at) < 10) near = true; if (t.stairs || !near) g.turns.add(t); }
+        g.turns.sort(Comparator.comparingDouble(t -> t.at)); return g;
     }
+    /** İki nokta arasında en uzun süre yürünen sokak. */
+    private String longest(double a, double b) {
+        Map<String, Double> l = new HashMap<>(); double at = a; String st = street(a + 1);
+        for (Map.Entry<Double, String> e : streets.subMap(a + 1, false, Math.max(a + 1, b - 1), true).entrySet()) { l.merge(st, e.getKey() - at, Double::sum); at = e.getKey(); st = e.getValue(); }
+        l.merge(st, b - at, Double::sum); String r = ""; double m = 0; for (Map.Entry<String, Double> e : l.entrySet()) if (e.getValue() > m) { m = e.getValue(); r = e.getKey(); } return r;
+    }
+    /** Yolun yürünüş zorluğu: her dönüş 45, birbirine yakın dönüşler 40 metre daha uzunmuş gibi sayılır. */
+    public double effort() { double e = length(), last = -1000; for (Turn t : turns) if (!t.cross) { e += 45 + (t.at - last < 30 ? 40 : 0); last = t.at; } return e; }
 
     /** steps: {başlangıç noktası dizini, sokak adı, merdiven mi} */
     public WalkGuide(List<double[]> pts, List<Object[]> steps, Listener out) {
@@ -90,6 +103,12 @@ public final class WalkGuide {
     private double dir(double a, double b) { double[] p = at(a), q = at(b); return TripEngine.bearing(p[0], p[1], q[0], q[1]); }
     private static double diff(double a, double b) { return ((b - a) % 360 + 540) % 360 - 180; }
 
+    /** Aynı caddede sağa sola kısa kayma: çoğunlukla karşı kaldırıma geçiştir. Sonraki dönüşü döndürür. */
+    private Turn shift(Turn t) {
+        if (t == null || t.stairs || t.cross) return null; Turn n = after(t); if (n == null || n.stairs || n.at - t.at > 40 || n.angle * t.angle >= 0 || Math.abs(t.angle) > 130) return null;
+        double from = 0, to = length(); for (Turn x : turns) if (!x.cross) { if (x.at < t.at - 1) from = x.at; else if (x.at > n.at + 1) { to = x.at; break; } }
+        return Math.abs(n.angle + t.angle) < 50 && !longest(from, t.at).isEmpty() && longest(from, t.at).equals(longest(n.at, to)) ? n : null;
+    }
     static String turnText(double a) {
         double m = Math.abs(a); String side = a > 0 ? "sağa" : "sola";
         return m > 150 ? "geri dönün" : m > 115 ? "keskin " + side + " dönün" : m < 60 ? "hafif " + side + " dönün" : side + " dönün";
@@ -154,7 +173,7 @@ public final class WalkGuide {
                 t.pre = t.now = true;
                 if (t.stairs) say("Dikkat, merdiven.", true, now);
                 else { Turn n = after(t); double run = (n == null ? length() : n.at) - t.at;
-                    say("Şimdi " + turnText(t.angle) + (t.street.isEmpty() ? "" : ", " + t.street) + ". " + (n != null && !n.stairs && run <= 40 ? near(n, run) : "Sonra " + m(run) + " düz."), true, now); }
+                    say("Şimdi " + turnText(t.angle) + (t.street.isEmpty() ? "" : ", " + t.street) + ". " + (n != null && !n.stairs && run <= 40 ? near(n, run) : "Sonra " + m(run) + " düz.") + (shift(t) != null ? " Karşıya geçiyor olabilirsiniz, dikkat." : ""), true, now); }
                 return;
             }
             if (!t.pre && d <= 35) { t.pre = true; if (d > 14) { say(m(d) + " sonra " + (t.stairs ? "merdiven var." : turnText(t.angle) + "."), false, now); return; } }
@@ -180,15 +199,17 @@ public final class WalkGuide {
     }
     /** Baştan sona kısa anlatım: "PTT Caddesi, 270 metre düz. Sağa dönün, Atatürk Caddesi, 400 metre düz." */
     public String outline() {
-        StringBuilder b = new StringBuilder(); double from = 0; Turn prev = null; List<Turn> t = new ArrayList<>(); for (Turn x : turns) if (!x.cross) t.add(x);
-        for (int i = 0; i <= t.size(); i++) {
-            Turn x = i < t.size() ? t.get(i) : null; double run = (x == null ? length() : x.at) - from; String st = prev == null ? street(6) : prev.stairs ? "" : prev.street;
-            if (prev != null) { String w = prev.stairs ? "Merdiven var" : turnText(prev.angle); b.append(Character.toUpperCase(w.charAt(0))).append(w.substring(1)).append(st.isEmpty() ? ", " : ", " + st + ", "); } else if (!st.isEmpty()) b.append(st).append(", ");
-            b.append(m(run)).append(" düz. "); if (x != null) { from = x.at; prev = x; }
+        StringBuilder b = new StringBuilder(); List<Turn> t = new ArrayList<>(); for (Turn x : turns) if (!x.cross) t.add(x);
+        String last = longest(0, t.isEmpty() ? length() : t.get(0).at); b.append(last.isEmpty() ? "" : last + ", ").append(m(t.isEmpty() ? length() : t.get(0).at)).append(" düz. ");
+        for (int i = 0; i < t.size(); i++) {
+            Turn x = t.get(i), n = shift(x); String w = x.stairs ? "merdiven var" : turnText(x.angle); b.append(Character.toUpperCase(w.charAt(0))).append(w.substring(1));
+            if (n != null) { b.append(", ").append(m(n.at - x.at)).append(" sonra ").append(turnText(n.angle).replace("dönün", "dönüp")).append(" aynı yolda devam edin"); i++; x = n; }
+            double end = i + 1 < t.size() ? t.get(i + 1).at : length(); String st = x.stairs ? "" : longest(x.at, end); if (!st.isEmpty() && !st.equals(last)) b.append(", ").append(st); if (!st.isEmpty()) last = st;
+            b.append(", ").append(m(end - x.at)).append(" düz. ");
         }
         return b.toString().trim();
     }
-    public int realTurns() { int n = 0; for (Turn t : turns) if (!t.cross && !t.stairs) n++; return n; }
+    public int realTurns() { int n = 0; for (Turn t : turns) if (!t.cross && !t.stairs) { n++; if (shift(t) != null) n--; } return n; }
 
     public String status() {
         if (quiet) return "Hedefe " + m(left()) + " kaldı. Yolu Google Haritalar anlatıyor.";

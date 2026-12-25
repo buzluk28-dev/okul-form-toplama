@@ -492,6 +492,15 @@ public class MainActivity extends Activity {
         d.show(); say("");
     }
 
+    /** Önce yalnızca asıl yerler; duraklar, kapılar ve benzer adlılar son satırın arkasındadır. */
+    private void results(List<Planner.Place> r, boolean all) {
+        List<Planner.Place> l = new ArrayList<>(); for (Planner.Place p : r) if (p.main != all) l.add(p); if (l.isEmpty()) l.addAll(r);
+        List<String> t = new ArrayList<>(); for (Planner.Place p : l) t.add(p.label); int rest = r.size() - l.size(); if (!all && rest > 0) t.add("Diğer sonuçları göster, " + rest + " tane");
+        say(all ? l.size() + " başka sonuç." : l.size() == 1 ? "Bulundu: " + l.get(0).label + "." : l.size() + " yer bulundu.");
+        AlertDialog.Builder b = new AlertDialog.Builder(this).setTitle(all ? "Diğer sonuçlar" : l.size() == 1 ? "Bulunan yer" : "Hangisi?").setItems(t.toArray(new String[0]), (d, i) -> { if (i < l.size()) chooseMode(l.get(i)); else results(r, true); }).setNegativeButton("Vazgeç", null);
+        if (all) b.setNeutralButton("Geri", (d, w) -> results(r, false)); b.show();
+    }
+
     private void find(String q) {
         if (q.length() < 2) { say("Bir yer adı ya da adres yazın."); return; }
         say(q + " aranıyor.");
@@ -501,9 +510,7 @@ public class MainActivity extends Activity {
                 runOnUiThread(() -> {
                     if (isFinishing()) return;
                     if (r.isEmpty()) { say(q + " bulunamadı. Mahalle ve sokak adını yazarak ya da yakındaki bilinen bir yeri yazarak deneyin."); return; }
-                    String[] t = new String[r.size()]; for (int i = 0; i < t.length; i++) t[i] = r.get(i).ad + (r.get(i).adres.isEmpty() ? "" : ", " + r.get(i).adres);
-                    say(r.size() + " sonuç bulundu.");
-                    new AlertDialog.Builder(this).setTitle("Hangisi?").setItems(t, (d, i) -> chooseMode(r.get(i))).setNegativeButton("Vazgeç", null).show();
+                    results(r, false);
                 });
             } catch (Exception e) { runOnUiThread(() -> say("Arama yapılamadı. İnternet bağlantınızı denetleyin.")); }
         }).start();
