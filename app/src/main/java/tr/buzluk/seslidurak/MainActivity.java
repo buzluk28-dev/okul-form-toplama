@@ -245,17 +245,40 @@ public class MainActivity extends Activity {
     }
 
     // --- Bir yere git ---
+    private android.speech.SpeechRecognizer hear;
+    private void endListen() { if (hear != null) { hear.destroy(); hear = null; } }
+    /** Konuşma, Google'ın penceresi açılmadan alınır; ekran okuyucunun okuyacağı bir şey çıkmaz. */
+    private void listen(AlertDialog[] d) {
+        if (!android.speech.SpeechRecognizer.isRecognitionAvailable(this)) { say("Telefonda sesle yazma bulunamadı. Klavyedeki mikrofonu kullanın."); return; }
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) { afterMic = () -> listen(d); requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, 3); return; }
+        endListen(); hush(); hear = android.speech.SpeechRecognizer.createSpeechRecognizer(this);
+        hear.setRecognitionListener(new android.speech.RecognitionListener() {
+            @Override public void onReadyForSpeech(Bundle b) { hush(); android.os.Vibrator v = (android.os.Vibrator) getSystemService(VIBRATOR_SERVICE); if (v != null) v.vibrate(android.os.VibrationEffect.createOneShot(60, android.os.VibrationEffect.DEFAULT_AMPLITUDE)); }
+            @Override public void onResults(Bundle b) {
+                ArrayList<String> r = b.getStringArrayList(android.speech.SpeechRecognizer.RESULTS_RECOGNITION); endListen(); if (isFinishing() || d[0] == null || !d[0].isShowing()) return;
+                if (r == null || r.isEmpty() || r.get(0).trim().isEmpty()) { say("Anlaşılamadı. Yeniden deneyin."); return; }
+                d[0].dismiss(); find(r.get(0).trim());
+            }
+            @Override public void onError(int e) {
+                endListen(); if (isFinishing() || d[0] == null || !d[0].isShowing()) return;
+                say(e == android.speech.SpeechRecognizer.ERROR_NETWORK || e == android.speech.SpeechRecognizer.ERROR_NETWORK_TIMEOUT ? "İnternet olmadığı için ses yazıya çevrilemedi." : e == android.speech.SpeechRecognizer.ERROR_NO_MATCH || e == android.speech.SpeechRecognizer.ERROR_SPEECH_TIMEOUT ? "Anlaşılamadı. Yeniden deneyin." : "Sesle yazma çalışmadı. Yeniden deneyin.");
+            }
+            @Override public void onBeginningOfSpeech() {} @Override public void onRmsChanged(float f) {} @Override public void onBufferReceived(byte[] b) {} @Override public void onEndOfSpeech() {} @Override public void onPartialResults(Bundle b) {} @Override public void onEvent(int t, Bundle b) {}
+        });
+        hear.startListening(new Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH).putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE, "tr-TR").putExtra(android.speech.RecognizerIntent.EXTRA_CALLING_PACKAGE, getPackageName()));
+    }
+    private Runnable afterMic;
+    /** Ekran okuyucunun o anki sözünü keser. */
+    private void hush() { android.view.accessibility.AccessibilityManager a = (android.view.accessibility.AccessibilityManager) getSystemService(ACCESSIBILITY_SERVICE); if (a != null && a.isEnabled()) try { a.interrupt(); } catch (IllegalStateException ignored) { } }
+
     private EditText whereBox;
 
     private void askWhere() {
         LinearLayout v = new LinearLayout(this); v.setOrientation(LinearLayout.VERTICAL);
         whereBox = new EditText(this); whereBox.setHint("Yer adı ya da adres"); whereBox.setSingleLine(); v.addView(whereBox);
         AlertDialog[] d = new AlertDialog[1];
-        button(v, "Sesle söyle", x -> {
-            try { startActivityForResult(new Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH).putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                    .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE, "tr-TR"), 7); }
-            catch (ActivityNotFoundException e) { say("Telefonda sesle yazma bulunamadı. Klavyedeki mikrofonu kullanın."); }
-        });
+        button(v, "Sesle söyle", x -> { if (hear != null) hear.stopListening(); else listen(d); });
         JSONArray mine = places();
         if (mine.length() > 8) button(v, "Kayıtlı yerlerim, " + mine.length() + " yer", x -> { d[0].dismiss(); myPlaces(); });
         else for (int i = 0; i < mine.length(); i++) { Planner.Place p = place(mine.optJSONObject(i)); button(v, "Kayıtlı yer: " + p.ad, x -> { d[0].dismiss(); chooseMode(p); }); }
@@ -263,13 +286,11 @@ public class MainActivity extends Activity {
         for (int i = 0; i < Math.min(4, old.length()); i++) { Planner.Place p = place(old.optJSONObject(i)); if (indexOf(mine, p.ad) < 0) button(v, "Son aranan: " + p.ad, x -> { d[0].dismiss(); chooseMode(p); }); }
         ScrollView s = new ScrollView(this); s.addView(v);
         d[0] = new AlertDialog.Builder(this).setTitle("Nereye gideceksiniz?").setView(s).setPositiveButton("Ara", (x, w) -> find(whereBox.getText().toString().trim())).setNegativeButton("Vazgeç", null).create();
-        d[0].show();
+        d[0].setOnDismissListener(x -> endListen()); d[0].show();
     }
     @Override protected void onActivityResult(int code, int res, Intent i) {
         super.onActivityResult(code, res, i);
         if (code == 8) { if (res == RESULT_OK && i != null && i.getData() != null) readFile(i.getData()); return; }
-        ArrayList<String> r = code == 7 && i != null ? i.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS) : null;
-        if (r != null && !r.isEmpty() && whereBox != null) { whereBox.setText(r.get(0)); whereBox.announceForAccessibility("Yazılan: " + r.get(0) + ". Aramak için Ara düğmesine basın."); }
     }
 
     private static Planner.Place place(JSONObject o) { Planner.Place p = new Planner.Place(); p.ad = o.optString("ad"); p.adres = o.optString("adres"); p.kod = o.optString("kod"); p.lat = o.optDouble("lat"); p.lng = o.optDouble("lng"); p.yak = o.optBoolean("yak"); return p; }
@@ -863,6 +884,7 @@ public class MainActivity extends Activity {
         requestPermissions(new String[]{Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION}, 1);
     }
     @Override public void onRequestPermissionsResult(int code, String[] p, int[] g) {
+        if (code == 3) { Runnable m = afterMic; afterMic = null; if (g.length > 0 && g[0] == PackageManager.PERMISSION_GRANTED) { if (m != null) m.run(); } else say("Sesle söylemek için mikrofon izni gerekiyor."); return; }
         if (code != 1) return;
         if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED) { if (afterPermission != null) afterPermission.run(); }
         else say("Durakları bulabilmem için tam konum izni gerekiyor.");
@@ -942,5 +964,5 @@ public class MainActivity extends Activity {
             }).setNegativeButton("Vazgeç", null).show();
         }));
     }
-    @Override protected void onDestroy() { if (probe != null) { probe.shutdown(); probe = null; } super.onDestroy(); }
+    @Override protected void onDestroy() { endListen(); if (probe != null) { probe.shutdown(); probe = null; } super.onDestroy(); }
 }
