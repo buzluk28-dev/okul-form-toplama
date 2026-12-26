@@ -65,20 +65,12 @@ def home():
         adb("shell", "am", "force-stop", P); adb("shell", "am", "start", "-W", "-n", P + "/.MainActivity"); time.sleep(3); top()
 S = S[:5]
 def loc(on): adb("shell", "cmd", "location", "set-location-enabled", "true" if on else "false")
-adb("shell", "am", "force-stop", P); adb("logcat", "-c"); adb("shell", "am", "start", "-W", "-n", P + "/.MainActivity"); time.sleep(4); log("acilis sesi"); top(); show("ana ekran")
-adb("shell", "input", "keyevent", "3"); time.sleep(33); adb("shell", "am", "start", "-n", P + "/.MainActivity"); time.sleep(3); log("yarim dakika sonra")
-adb("shell", "input", "keyevent", "3"); time.sleep(4); adb("shell", "am", "start", "-n", P + "/.MainActivity"); time.sleep(3); log("kisa ayrilik")
-top(); tap("Hattı listeden"); time.sleep(8); typ("Numara ya da", "487"); tap("487, "); wait_line(); choose()
-for _ in range(3): geo(*S[0]); time.sleep(1)
-adb("logcat", "-c"); top(); tap("Yolculuğu başlat"); time.sleep(4); fixes(2); show("yolculuk")
-def go(i, n):
-    (a, b), (c, d) = S[i], S[i + 1]
-    for k in range(1, n + 1): geo(a + (c - a) * k / n, b + (d - b) * k / n); time.sleep(1)
-go(0, 12); loc(False); time.sleep(30); show("gps kapali"); log("koptu"); loc(True); time.sleep(3); go(1, 14); show("gps geldi"); log("geldi")
-tap("Yolculuğu durdur"); show("soru"); tap("HAYIR"); go(2, 20); go(3, 30); log("inis"); time.sleep(28); show("bitti")
 adb("shell", "am", "force-stop", P); home()
-A = S[0]; fixes(3); top(); tap("Bulunduğum yeri kaydet"); fixes(2); time.sleep(2); typ("Bu yerin ad", "Ev"); tap("KAYDET")
-ask("cubuk%sadliyesi"); pick(0) if False else tap("Çubuk Adliyesi"); show("kip"); tap("Toplu"); fixes(4); time.sleep(20); show("yollar"); pick(0); time.sleep(10); show("ayrinti"); tap("EVDE DENE"); time.sleep(20); show("plan ekrani"); tap("Sonraki adıma"); show("onay"); tap("EVET"); time.sleep(6); show("sonraki"); log("plan"); tap("Yolculuğu durdur"); tap("EVET"); time.sleep(6)
-adb("shell", "am", "force-stop", P); home(); A = (40.2372, 33.0290); fixes(3); top(); tap("Kayıtlı yerlerim"); tap("Ev"); tap("Buraya git"); tap("Yürüyerek"); fixes(3); time.sleep(16); tap("Yalnızca"); fixes(6); log("yalniz yon"); top(); tap("Durdur"); time.sleep(1)
-top(); tap("Yürüdüğüm yolu"); tap("BAŞLAT"); fixes(5); loc(False); time.sleep(27); loc(True); fixes(5); log("kayit"); top(); tap("Yol kaydını"); show("kisa kayit")
+for q in ("trabzon%smeydan", "istanbul%shavalimani", "eskisehir%sgari", "samsun%syolu", "etlik%ssehir%shastanesi", "antalya", "cubuk%satatürk%scaddesi".replace("ü", "u"), "ayasofya"):
+    ask(q)
+    if q in ("eskisehir%sgari", "etlik%ssehir%shastanesi"): tap("Eskişehir") if q[0] == "e" and "eskisehir" in q else tap("Ankara Etlik"); time.sleep(3); show("secilince"); 
+    if "eskisehir" in q: tap("Arabayla"); time.sleep(6); print("== on pencere", [l.strip() for l in adb("shell", "dumpsys", "window").splitlines() if "mCurrentFocus" in l])
+    adb("shell", "am", "force-stop", P); home()
+A = (39.92050, 32.85400); fixes(4); ask("sihhiye%skoprusu"); pick(0); time.sleep(3); show("kip 2"); tap("Yürüyerek"); fixes(3); time.sleep(16); show("kizilay yuruyus"); pick(0); time.sleep(8); show("gecit ozeti"); tap("EVDE DENE"); time.sleep(60); show("gecit ekrani"); log("gecitler"); tap("Yolculuğu durdur"); tap("EVET"); time.sleep(6)
+adb("shell", "am", "force-stop", P); home(); fixes(3); top(); tap("Geçit ya da"); fixes(2); time.sleep(2); show("isaret"); tap("Işıklı yaya"); time.sleep(1); top(); show("isaretlendi"); tap("İşaretlediğim"); show("isaretler")
 print("== cokme kaydi"); print(adb("logcat", "-d", "-b", "crash")[:6000])
