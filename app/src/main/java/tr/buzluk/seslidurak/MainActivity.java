@@ -605,7 +605,7 @@ public class MainActivity extends Activity {
             new Thread(() -> {
                 try {
                     List<Planner.Route> r = new ArrayList<>(); double la = l.getLatitude(), ln = l.getLongitude();
-                    r.addAll(Planner.plan(this, la, ln, p));
+                    r.addAll(Planner.plan(this, la, ln, p, () -> runOnUiThread(() -> say("Yakındaki duraklardan otobüs bulunamadı, daha uzaktaki duraklar aranıyor."))));
                     runOnUiThread(() -> {
                         if (gone()) return;
                         if (r.isEmpty()) {

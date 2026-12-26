@@ -125,6 +125,16 @@ final class Planner {
     /** Servisin UTC saatinden Türkiye saatiyle günün dakikası; gece yarısından sonrası önceki güne eklenir. */
     private static int minute(String iso) { if (iso.length() < 16) return -1; try { int m = (Integer.parseInt(iso.substring(11, 13)) * 60 + Integer.parseInt(iso.substring(14, 16)) + 180) % 1440; return m < 180 ? m + 1440 : m; } catch (NumberFormatException e) { return -1; } }
 
+    /** EGO bazı kalkış duraklarına (Çubuk Terminali gibi) saat yazmıyor. O zaman sonraki durağın saatinden geriye gidilir. */
+    private static List<Integer> fromNext(String hat, JSONObject ride) throws Exception {
+        List<Integer> r = new ArrayList<>(); JSONArray m = ride == null ? null : ride.optJSONArray("intermediateStops"); int a = ride == null ? -1 : minute(ride.optString("startTime"));
+        for (int i = 0; m != null && a >= 0 && i < 4 && i < m.length() && r.isEmpty(); i++) {
+            JSONObject s = m.getJSONObject(i); int b = minute(s.optString("arrival")); if (b < a || b - a > 30) continue;
+            for (int x : EgoApi.times(hat, kod(s))) r.add(x - (b - a));
+        }
+        return r;
+    }
+
     /** Bir noktanın çevresindeki EGO durakları, yakından uzağa. EGO kapalıyken de çalışır. */
     static List<Place> stopsAround(double lat, double lng, double km) throws IOException, JSONException {
         double y = km / 111.2, x = y / Math.cos(Math.toRadians(lat)); String u = String.format(Locale.US, "https://api.transitous.org/api/v1/map/stops?min=%.5f,%.5f&max=%.5f,%.5f", lat - y, lng - x, lat + y, lng + x);
@@ -143,11 +153,11 @@ final class Planner {
     /** Otobüs saatleri ne EGO'dan ne telefondan alınabildi. */
     static final class NoTimes extends IOException { NoTimes() { super("saat yok"); } }
 
-    static List<Route> plan(Context ctx, double a, double b, Place to) throws Exception {
+    static List<Route> plan(Context ctx, double a, double b, Place to, Runnable far) throws Exception {
         // Yakında durak yoksa vazgeçilmez: en çok iki buçuk saatlik yürüyüşle ulaşılan duraklar da aranır.
         List<Route> r = new ArrayList<>(); long now = System.currentTimeMillis(); try { r = plan(ctx, a, b, to, 1500, 1800, now); } catch (NoTimes ignored) { }
         for (Route x : r) if (x.transit()) return r;
-        List<Route> w = new ArrayList<>(); try { w = plan(ctx, a, b, to, 9000, 9000, now + 15 * 60000); } catch (NoTimes ignored) { }
+        far.run(); List<Route> w = new ArrayList<>(); try { w = plan(ctx, a, b, to, 9000, 9000, now + 15 * 60000); } catch (NoTimes ignored) { }
         for (Route x : w) if (x.transit()) return w;
         // Yürüyüş bitene kadar son otobüs kaçıyorsa yarın sabahın yolları aranır.
         Calendar c = Calendar.getInstance(TimeZone.getTimeZone("Europe/Istanbul")); if (c.get(Calendar.HOUR_OF_DAY) >= 5) c.add(Calendar.DATE, 1); c.set(Calendar.HOUR_OF_DAY, 6); c.set(Calendar.MINUTE, 0);
@@ -177,14 +187,14 @@ final class Planner {
         try {
             List<java.util.concurrent.Future<JSONObject>> f = new ArrayList<>();
             for (String u : q) f.add(ex.submit(() -> new JSONObject(get(API + u))));
-            Set<String> need = new LinkedHashSet<>();
+            Set<String> need = new LinkedHashSet<>(); Map<String, JSONObject> rideOf = new java.util.concurrent.ConcurrentHashMap<>();
             for (int i = 0; i < f.size(); i++) try {
                 JSONObject o = f.get(i).get(); ok++; JSONArray it = o.optJSONArray("itineraries"), d = o.optJSONArray("direct");
                 if (i == 0 && d != null && d.length() > 0) { Route r = route(d.getJSONObject(0).getJSONArray("legs"), to.ad); if (r.walk() < 3000) direct = r; }
                 for (int j = 0; it != null && j < it.length(); j++) {
                     Cand c = new Cand(); c.legs = it.getJSONObject(j).getJSONArray("legs");
                     if (extra.get(i) > 0) c.legs = finish(c.legs, to, extra.get(i));
-                    for (int k = 0; k < c.legs.length(); k++) { JSONObject l = c.legs.getJSONObject(k); if (l.getString("mode").equals("WALK")) c.walk += l.optDouble("distance", 0); else { c.ride.add(l); need.add(l.optString("routeShortName") + "|" + kod(l.getJSONObject("from"))); } }
+                    for (int k = 0; k < c.legs.length(); k++) { JSONObject l = c.legs.getJSONObject(k); if (l.getString("mode").equals("WALK")) c.walk += l.optDouble("distance", 0); else { c.ride.add(l); String key = l.optString("routeShortName") + "|" + kod(l.getJSONObject("from")); need.add(key); rideOf.put(key, l); } }
                     if (c.ride.isEmpty()) continue;
                     c.transfers = c.ride.size() - 1; if (!turnsBack(c)) all.add(c);
                 }
@@ -194,7 +204,7 @@ final class Planner {
             for (String n : need) g.add(ex.submit(() -> { int p = n.indexOf('|'); String h = n.substring(0, p), k = n.substring(p + 1);
                 List<Integer> v = null;
                 // EGO kapalıysa her saat için ayrı ayrı beklenmez.
-                if (bad.get() < 3 || good0.get() > 0) try { v = EgoApi.times(h, k); good0.incrementAndGet(); } catch (Exception x) { bad.incrementAndGet(); }
+                if (bad.get() < 3 || good0.get() > 0) try { v = EgoApi.times(h, k); if (v.isEmpty()) v = fromNext(h, rideOf.get(n)); good0.incrementAndGet(); } catch (Exception x) { bad.incrementAndGet(); }
                 if (v == null) { v = EgoApi.saved(ctx, h, k); if (v.isEmpty()) v = null; }
                 if (v != null) times.put(n, v); }));
             for (java.util.concurrent.Future<?> x : g) x.get();
