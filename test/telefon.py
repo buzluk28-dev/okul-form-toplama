@@ -85,12 +85,12 @@ def go2(ad, at, q, steps=True):
     for _ in range(12): fixes(3)
     show("sonuc " + ad); log("ses " + ad)
 BATI=(40.2386,32.9700); DOGU=(40.2300,33.0950); CUBUK=(40.2391,33.0345)
-go2("dogu 5 km", DOGU, "kizilay"); 
-if any("yollar" in n[0] for n in nodes()):
-    pick(0); time.sleep(25); show("ayrinti"); anytap("YÖNLENDİRMEYİ") or anytap("Yönlendirmeyi"); fixes(20); show("yolculuk"); log("yolculuk")
-go2("bati 6 km", BATI, "kizilay")
-go2("normal", CUBUK, "kizilay")
-go2("sehir disi", CUBUK, "eskisehir")
-go2("yol yok", (39.70, 32.05), "kizilay")
-anytap("En yakın durağa"); time.sleep(8); show("en yakin"); log("en yakin")
-print("COKME", [l for l in adb("logcat","-d","-b","crash").splitlines() if "seslidurak" in l][:5])
+
+def dead(ad): print("COKME", ad, "\n".join(adb("logcat","-d","-b","crash,system,main").splitlines()[-4000:]) and "\n".join(l[:300] for l in adb("logcat","-d","-b","crash,system,main").splitlines() if any(w in l for w in ("AndroidRuntime","ANR in","lowmemorykiller","has died","OutOfMemory","Killing")))[:5000]); sys.stdout.flush()
+def yolla(ad):
+    pick(0)
+    for k in range(6): fixes(5); show("ayrinti %d %s" % (k, ad)) if k > 1 and k % 2 else None
+    dead(ad); anytap("YÖNLENDİRMEYİ") or anytap("Yönlendirmeyi") or anytap("YÖNLENDIRMEYI"); fixes(25); show("yolculuk " + ad); log("yolculuk " + ad); dead(ad)
+go2("dogu 5 km", DOGU, "kizilay"); yolla("dogu")
+go2("bati 6 km", BATI, "kizilay"); yolla("bati")
+go2("normal", CUBUK, "kizilay"); yolla("normal")
