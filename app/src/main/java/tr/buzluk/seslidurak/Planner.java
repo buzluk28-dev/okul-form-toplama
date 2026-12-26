@@ -27,7 +27,7 @@ final class Planner {
 
     private static String get(String u) throws IOException {
         HttpURLConnection h = (HttpURLConnection) new URL(u).openConnection(); h.setConnectTimeout(15000); h.setReadTimeout(30000);
-        h.setRequestProperty("User-Agent", "EgoSesliDurak/1.9 (https://github.com/buzluk28-dev/okul-form-toplama)");
+        h.setRequestProperty("User-Agent", "EgoSesliDurak/2.0 (https://github.com/buzluk28-dev/okul-form-toplama)");
         try {
             if (h.getResponseCode() != 200) throw new IOException("Sunucu yanıtı " + h.getResponseCode());
             ByteArrayOutputStream o = new ByteArrayOutputStream(); byte[] b = new byte[16384]; int n;
@@ -36,31 +36,6 @@ final class Planner {
         } finally { h.disconnect(); }
     }
     private static String e(String s) throws IOException { return URLEncoder.encode(s, "UTF-8"); }
-
-    /** Google bağlantısını açıp içindeki ad ve konumu okur. Yalnızca yönlendirme adreslerine bakılır, sayfa indirilmez. */
-    static String expand(String u) throws IOException {
-        for (int i = 0; i < 6 && PlaceImport.isShort(u); i++) {
-            HttpURLConnection h = (HttpURLConnection) new URL(u.replaceFirst("(?i)^http:", "https:")).openConnection(); h.setInstanceFollowRedirects(false); h.setConnectTimeout(15000); h.setReadTimeout(15000);
-            try { h.getResponseCode(); String n = h.getHeaderField("Location"); if (n == null || !PlaceImport.google(n)) break; u = n; } finally { h.disconnect(); }
-        }
-        return u;
-    }
-    /** Konumu olmayan yeri adından ve adresinden bulur; Google'ın verdiği çevreye uymayan sonuç alınmaz. */
-    static boolean geocode(Context c, PlaceImport.Item n) {
-        if (n.known()) return true; boolean hint = !Double.isNaN(n.nearLat); double best = hint ? 3000 : Double.MAX_VALUE; double[] at = null;
-        if (Geocoder.isPresent()) try {
-            Geocoder g = new Geocoder(c, new Locale("tr", "TR")); List<Address> a = g.getFromLocationName(n.adres.isEmpty() ? n.ad : n.ad + ", " + n.adres, 5);
-            if ((a == null || a.isEmpty()) && !n.adres.isEmpty()) a = g.getFromLocationName(n.adres, 5);
-            if (a != null) for (Address x : a) {
-                if (x.getThoroughfare() == null && (x.getFeatureName() == null || Names.fold(x.getFeatureName()).equals(Names.fold(x.getAdminArea() == null ? "" : x.getAdminArea())) || Names.fold(x.getFeatureName()).equals(Names.fold(x.getSubAdminArea() == null ? "" : x.getSubAdminArea())))) continue;
-                double d = hint ? TripEngine.dist(n.nearLat, n.nearLng, x.getLatitude(), x.getLongitude()) : 0; if (d < best) { best = d; at = new double[]{x.getLatitude(), x.getLongitude()}; if (n.adres.isEmpty() && x.getMaxAddressLineIndex() >= 0) n.adres = x.getAddressLine(0); }
-            }
-        } catch (IOException | IllegalArgumentException ignored) { }
-        if (at == null) try {
-            for (Place p : search(c, n.ad)) { double d = hint ? TripEngine.dist(n.nearLat, n.nearLng, p.lat, p.lng) : 0; if (!hint && !Names.fold(p.ad).equals(Names.fold(n.ad))) continue; if (d < best) { best = d; at = new double[]{p.lat, p.lng}; if (n.adres.isEmpty()) n.adres = p.adres; } }
-        } catch (IOException ignored) { }
-        if (at == null) return false; n.lat = at[0]; n.lng = at[1]; n.rough = true; return true;
-    }
 
     /** Telefonun adres servisi, OpenStreetMap ve EGO durakları birlikte aranır. */
     static List<Place> search(Context c, String q) throws IOException {
@@ -268,15 +243,17 @@ final class Planner {
         }
     }
 
-    /** Yaya yolu: kavşak ve dönüşleri Türkçe veren Valhalla (OpenStreetMap). */
-    /** Haritadaki yaya yolları, en düz ve en kolay olan başta. wide: daha geniş arama. */
+    private static long lastAsk;
+    /** Yaya yolu sunucusu saniyede en çok bir sorgu ister. */
+    private static synchronized void turn() throws InterruptedException { long w = lastAsk + 1100 - android.os.SystemClock.elapsedRealtime(); if (lastAsk > 0 && w > 0) Thread.sleep(w); lastAsk = android.os.SystemClock.elapsedRealtime(); }
+    /** Valhalla (OpenStreetMap). Haritadaki yaya yolları, en düz ve en kolay olan başta. wide: daha geniş arama. */
     private static List<JSONObject> valhalla(Context x, double a, double b, double c, double d, boolean wide) throws Exception {
         boolean streets = x.getSharedPreferences("ayar", 0).getBoolean("sokak", false); String blind = streets ? ",\"type\":\"blind\"" : "";
         // Dönüş başına ceza verilir; ikinci sorgu ana caddelerde kalan yolları bulur.
         String[] o = {"\"maneuver_penalty\":30", "\"maneuver_penalty\":200,\"walkway_factor\":1.3,\"alley_factor\":4,\"driveway_factor\":8,\"step_penalty\":60"};
         List<JSONObject> r = new ArrayList<>(); Exception err = null; boolean far = TripEngine.dist(a, b, c, d) > 8000;
         for (int i = 0; i < (wide && !far ? 2 : 1); i++) try {
-            if (i > 0) Thread.sleep(1100);   // sunucu saniyede bir sorgu ister
+            turn();
             String q = "{\"locations\":[{\"lat\":" + a + ",\"lon\":" + b + "},{\"lat\":" + c + ",\"lon\":" + d + "}],\"costing\":\"pedestrian\",\"costing_options\":{\"pedestrian\":{" + o[i] + blind + "}}," + (far ? "" : "\"alternates\":2,") + "\"language\":\"tr-TR\",\"units\":\"kilometers\"}";
             JSONObject j = new JSONObject(get("https://valhalla1.openstreetmap.de/route?json=" + e(q))); one(j.getJSONObject("trip"), r);
             JSONArray n = j.optJSONArray("alternates"); for (int k = 0; n != null && k < n.length(); k++) one(n.getJSONObject(k).getJSONObject("trip"), r);
@@ -309,8 +286,8 @@ final class Planner {
         return r;
     }
 
-    /** Seçilen yolun yürüyüşlerine ayrıntılı yaya tarifi ekler; alınamazsa eldeki yol kalır. */
     static String mins(long m) { return m < 60 ? m + " dakika" : m / 60 + " saat" + (m % 60 == 0 ? "" : " " + m % 60 + " dakika"); }
+    /** Seçilen yolun yürüyüşlerine ayrıntılı yaya tarifi ekler; alınamazsa eldeki yol kalır. */
     static JSONArray detailWalks(Context x, JSONArray legs, double a, double b) throws JSONException {
         for (int i = 0; i < legs.length(); i++) {
             JSONObject l = legs.getJSONObject(i); if (!l.getString("mode").equals("WALK") || l.has("yaya") || l.has("kendi")) continue;

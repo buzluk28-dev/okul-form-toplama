@@ -20,6 +20,8 @@ public class MainActivity extends Activity {
     private JSONArray legs = new JSONArray();   // aktarmalı yolculukta önceki otobüsler
     private SharedPreferences pref;
     private String hat = "";
+    private long leftAt = -1;                  // uygulamadan çıkılan an
+    private android.media.MediaPlayer chime;
     private List<Stop> stops;
     private int from = -1, to = -1;
     private Runnable afterPermission;
@@ -39,7 +41,6 @@ public class MainActivity extends Activity {
         head(v, "Bir yere git");
         button(v, "Nereye gideceksiniz?", x -> askWhere());
         button(v, "Kayıtlı yerlerim", x -> myPlaces());
-        button(v, "Google Haritalar'dan yer aktar", x -> importPlaces());
         rec = button(v, "", x -> recordPath()); recordLabel();
         button(v, "Kayıtlı yollarım", x -> myPaths());
         button(v, "Bulunduğum yeri kaydet", x -> withLocation(() -> locate(this::savePlace)));
@@ -83,6 +84,8 @@ public class MainActivity extends Activity {
         gm.setChecked(pref.getBoolean("google", true)); gm.setOnCheckedChangeListener((x, on) -> pref.edit().putBoolean("google", on).apply()); v.addView(gm);
         CheckBox rp = new CheckBox(this); rp.setText("İneceğim durağa yaklaşırken 10 saniyede bir söyle"); rp.setTextSize(18); rp.setMinHeight(3 * p);
         rp.setChecked(pref.getBoolean("tekrar", true)); rp.setOnCheckedChangeListener((x, on) -> pref.edit().putBoolean("tekrar", on).apply()); v.addView(rp);
+        CheckBox ac = new CheckBox(this); ac.setText("Uygulama açılırken ses çalsın"); ac.setTextSize(18); ac.setMinHeight(3 * p);
+        ac.setChecked(pref.getBoolean("acilis", true)); ac.setOnCheckedChangeListener((x, on) -> pref.edit().putBoolean("acilis", on).apply()); v.addView(ac);
         CheckBox st = new CheckBox(this); st.setText("Yürürken önünden geçtiğim sokakları da söyle"); st.setTextSize(18); st.setMinHeight(3 * p);
         st.setChecked(pref.getBoolean("sokak", false)); st.setOnCheckedChangeListener((x, on) -> pref.edit().putBoolean("sokak", on).apply()); v.addView(st);
         button(v, "Ses motorunu seç", x -> pickEngine());
@@ -90,18 +93,19 @@ public class MainActivity extends Activity {
         button(v, "Nasıl kullanılır?", x -> help());
         button(v, "Veri kaynakları", x -> sources());
 
-        ScrollView s = new ScrollView(this); s.addView(v); s.setFitsSystemWindows(true); setContentView(s);
+        ScrollView s = new ScrollView(this); s.addView(v); s.setFitsSystemWindows(true); setContentView(s); setVolumeControlStream(android.media.AudioManager.STREAM_MUSIC);
         hat = pref.getString("hat", "487");
         stops = EgoApi.cached(this, hat);
         from = stops == null ? -1 : pref.getInt("bin", -1); to = stops == null ? -1 : pref.getInt("in", -1);
         if (stops != null && (from >= stops.size() || to >= stops.size())) from = to = -1;
-        if (stops == null) info.setText("Önce hattı yükleyin. İnternet yalnızca bu adımda gerekir.");
+        if (stops == null) info.setText("Bir yere gitmek için Nereye gideceksiniz düğmesine basın. Bildiğiniz hat için önce hattı yükleyin.");
         else info.setText(hat + " hattı hazır, " + stops.size() + " durak.");
+        try { if (stops != null) legs = new JSONArray(pref.getString("aktarma", "[]")); } catch (JSONException ignored) { }
         refresh();
         // Kayıtlı hattın bugünkü tarifesi eksikse sessizce tamamlanır; EGO kapalıyken işe yarar.
         if (stops != null) { String h = hat; new Thread(() -> { try { EgoApi.refreshTimes(this, h); } catch (Exception ignored) { } }).start(); }
-        handle(getIntent());
-        if (getIntent().getAction() != null && Intent.ACTION_MAIN.equals(getIntent().getAction()) && Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
+        boolean main = Intent.ACTION_MAIN.equals(getIntent().getAction()); if (b == null) handle(getIntent());
+        if (main && Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
             requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 2);
     }
 
@@ -113,7 +117,25 @@ public class MainActivity extends Activity {
         if (Build.VERSION.SDK_INT >= 28) h.setAccessibilityHeading(true);
         v.addView(h);
     }
-    private void say(String s) { info.setText(s); }
+    private void say(String s) { info.setText(s); if (status != null) status.setText(s); }
+    private TextView status;                   // açık iletişim kutusundaki duyuru satırı; arkadaki ekran okunmaz
+
+    /** Uygulama açılınca kısa bir ses çalar. Yarım dakikadan kısa ayrılıklarda ve yolculuk anlatılırken çalmaz. */
+    @Override protected void onStart() {
+        super.onStart();
+        boolean opened = leftAt < 0 || SystemClock.elapsedRealtime() - leftAt > 30000;
+        if (opened && !TripService.running && !WalkService.running && !RecordService.running && pref.getBoolean("acilis", true)) chime();
+    }
+    @Override protected void onStop() { leftAt = SystemClock.elapsedRealtime(); super.onStop(); }
+    private void chime() {
+        try {
+            if (chime != null) chime.release();
+            chime = android.media.MediaPlayer.create(this, R.raw.acilis, new android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_ASSISTANCE_NAVIGATION_GUIDANCE).setContentType(android.media.AudioAttributes.CONTENT_TYPE_SONIFICATION).build(), getSystemService(android.media.AudioManager.class).generateAudioSessionId());
+            if (chime == null) return;
+            chime.setOnCompletionListener(m -> { m.release(); if (chime == m) chime = null; }); chime.start(); android.util.Log.i("SesliDurak", "Açılış sesi çaldı");
+        } catch (RuntimeException ignored) { chime = null; }
+    }
+    private boolean gone() { return isFinishing() || isDestroyed(); }
     /** Servis başlayınca yolculuk ekranı açılır; Google Haritalar açılacaksa onun altında kalır. */
     private void openTrip() { startActivity(new Intent(this, TripActivity.class)); }
 
@@ -122,12 +144,8 @@ public class MainActivity extends Activity {
     /** Ana ekran kısayolu ya da "indim" bildirimi ile açıldıysa. */
     private void handle(Intent i) {
         if (i == null || i.getAction() == null) return;
-        if (Intent.ACTION_SEND.equals(i.getAction())) {
-            if ((i.getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0) return;
-            android.net.Uri f = i.getParcelableExtra(Intent.EXTRA_STREAM); String t = i.getStringExtra(Intent.EXTRA_TEXT); i.setAction(null);
-            if (f != null && "content".equals(f.getScheme())) readFile(f); else if (t != null) received(t); else say("Paylaşılan şey okunamadı."); return;
-        }
-        if ("indim".equals(i.getAction())) share(i.getStringExtra("mesaj"));
+        if ((i.getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0) return;   // son uygulamalardan açınca yolculuk kendiliğinden başlamasın
+        if ("indim".equals(i.getAction())) { i.setAction(null); share(i.getStringExtra("mesaj")); }
         else if ("baslat".equals(i.getAction())) {
             JSONArray a = favs();
             for (int k = 0; k < a.length(); k++) if (a.optJSONObject(k).optString("id").equals(i.getStringExtra("id"))) { i.setAction(null); run(a.optJSONObject(k)); return; }
@@ -164,11 +182,11 @@ public class MainActivity extends Activity {
         new Thread(() -> {
             try {
                 List<EgoApi.Bus> r = visible(EgoApi.buses(line, b.kod));
-                runOnUiThread(() -> { if (!isFinishing()) busList(b, line, r); });
+                runOnUiThread(() -> { if (!gone()) busList(b, line, r); });
             } catch (Exception e) {
                 String t = EgoApi.schedule(this, line, b.kod), m = EgoApi.why(this) + (t.isEmpty() ? " Bu durak için telefonda kayıtlı saat de yok." : " " + t);
                 runOnUiThread(() -> {
-                    if (isFinishing()) return;
+                    if (gone()) return;
                     say("");
                     new AlertDialog.Builder(this).setTitle("Canlı bilgi alınamadı").setMessage(m).setPositiveButton("Yeniden dene", (d, w) -> whereBus(all)).setNegativeButton("Kapat", null).show();
                 });
@@ -236,7 +254,7 @@ public class MainActivity extends Activity {
     private void walk() {
         Stop b = boardStop(); if (b == null) return;
         if (!b.hasPos()) { say("Bu durağın konumu yok."); return; }
-        if (TripService.running) { startForegroundService(new Intent(this, WalkService.class).putExtra("lat", b.lat).putExtra("lng", b.lng).putExtra("ad", b.ad)); return; }
+        if (TripService.running) { startForegroundService(new Intent(this, WalkService.class).putExtra("lat", b.lat).putExtra("lng", b.lng).putExtra("ad", b.ad + " durağı")); return; }
         Planner.Place p = new Planner.Place(); p.ad = b.ad + " durağı"; p.lat = b.lat; p.lng = b.lng; p.kod = b.kod; walkTo(p);
     }
 
@@ -256,16 +274,16 @@ public class MainActivity extends Activity {
     private void listen(AlertDialog[] d) {
         if (!android.speech.SpeechRecognizer.isRecognitionAvailable(this)) { say("Telefonda sesle yazma bulunamadı. Klavyedeki mikrofonu kullanın."); return; }
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) { afterMic = () -> listen(d); requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, 3); return; }
-        endListen(); hush(); hear = android.speech.SpeechRecognizer.createSpeechRecognizer(this);
+        endListen(); say(""); hush(); hear = android.speech.SpeechRecognizer.createSpeechRecognizer(this);
         hear.setRecognitionListener(new android.speech.RecognitionListener() {
             @Override public void onReadyForSpeech(Bundle b) { hush(); android.os.Vibrator v = (android.os.Vibrator) getSystemService(VIBRATOR_SERVICE); if (v != null) v.vibrate(android.os.VibrationEffect.createOneShot(60, android.os.VibrationEffect.DEFAULT_AMPLITUDE)); }
             @Override public void onResults(Bundle b) {
-                ArrayList<String> r = b.getStringArrayList(android.speech.SpeechRecognizer.RESULTS_RECOGNITION); endListen(); if (isFinishing() || d[0] == null || !d[0].isShowing()) return;
+                ArrayList<String> r = b.getStringArrayList(android.speech.SpeechRecognizer.RESULTS_RECOGNITION); endListen(); if (gone() || d[0] == null || !d[0].isShowing()) return;
                 if (r == null || r.isEmpty() || r.get(0).trim().isEmpty()) { say("Anlaşılamadı. Yeniden deneyin."); return; }
                 d[0].dismiss(); find(r.get(0).trim());
             }
             @Override public void onError(int e) {
-                endListen(); if (isFinishing() || d[0] == null || !d[0].isShowing()) return;
+                endListen(); if (gone() || d[0] == null || !d[0].isShowing()) return;
                 say(e == android.speech.SpeechRecognizer.ERROR_NETWORK || e == android.speech.SpeechRecognizer.ERROR_NETWORK_TIMEOUT ? "İnternet olmadığı için ses yazıya çevrilemedi." : e == android.speech.SpeechRecognizer.ERROR_NO_MATCH || e == android.speech.SpeechRecognizer.ERROR_SPEECH_TIMEOUT ? "Anlaşılamadı. Yeniden deneyin." : "Sesle yazma çalışmadı. Yeniden deneyin.");
             }
             @Override public void onBeginningOfSpeech() {} @Override public void onRmsChanged(float f) {} @Override public void onBufferReceived(byte[] b) {} @Override public void onEndOfSpeech() {} @Override public void onPartialResults(Bundle b) {} @Override public void onEvent(int t, Bundle b) {}
@@ -277,12 +295,11 @@ public class MainActivity extends Activity {
     /** Ekran okuyucunun o anki sözünü keser. */
     private void hush() { android.view.accessibility.AccessibilityManager a = (android.view.accessibility.AccessibilityManager) getSystemService(ACCESSIBILITY_SERVICE); if (a != null && a.isEnabled()) try { a.interrupt(); } catch (IllegalStateException ignored) { } }
 
-    private EditText whereBox;
-
     private void askWhere() {
         LinearLayout v = new LinearLayout(this); v.setOrientation(LinearLayout.VERTICAL);
-        whereBox = new EditText(this); whereBox.setHint("Yer adı ya da adres"); whereBox.setSingleLine(); v.addView(whereBox);
+        EditText whereBox = new EditText(this); whereBox.setHint("Yer adı ya da adres"); whereBox.setSingleLine(); v.addView(whereBox);
         AlertDialog[] d = new AlertDialog[1];
+        TextView st = new TextView(this); st.setTextSize(18); st.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_ASSERTIVE); v.addView(st);
         button(v, "Sesle söyle", x -> { if (hear != null) hear.stopListening(); else listen(d); });
         JSONArray mine = places();
         if (mine.length() > 8) button(v, "Kayıtlı yerlerim, " + mine.length() + " yer", x -> { d[0].dismiss(); myPlaces(); });
@@ -291,13 +308,8 @@ public class MainActivity extends Activity {
         for (int i = 0; i < Math.min(4, old.length()); i++) { Planner.Place p = place(old.optJSONObject(i)); if (indexOf(mine, p.ad) < 0) button(v, "Son aranan: " + p.ad, x -> { d[0].dismiss(); chooseMode(p); }); }
         ScrollView s = new ScrollView(this); s.addView(v);
         d[0] = new AlertDialog.Builder(this).setTitle("Nereye gideceksiniz?").setView(s).setPositiveButton("Ara", (x, w) -> find(whereBox.getText().toString().trim())).setNegativeButton("Vazgeç", null).create();
-        d[0].setOnDismissListener(x -> endListen()); d[0].show();
+        d[0].setOnDismissListener(x -> { endListen(); if (status == st) status = null; }); d[0].show(); status = st;
     }
-    @Override protected void onActivityResult(int code, int res, Intent i) {
-        super.onActivityResult(code, res, i);
-        if (code == 8) { if (res == RESULT_OK && i != null && i.getData() != null) readFile(i.getData()); return; }
-    }
-
     private static Planner.Place place(JSONObject o) { Planner.Place p = new Planner.Place(); p.ad = o.optString("ad"); p.adres = o.optString("adres"); p.kod = o.optString("kod"); p.lat = o.optDouble("lat"); p.lng = o.optDouble("lng"); p.yak = o.optBoolean("yak"); return p; }
 
     // --- Hareket saatleri ---
@@ -310,7 +322,7 @@ public class MainActivity extends Activity {
             Exception err = null; try { EgoApi.refreshTimes(this, h); } catch (Exception e) { err = e; }
             List<Stop> r = EgoApi.cached(this, h); boolean ok = r != null && r.get(0).saat[day] != null; String m = err == null ? "EGO bu hat için bugünkü saatleri vermedi." : EgoApi.why(this);
             runOnUiThread(() -> {
-                if (isFinishing() || !h.equals(hat)) return;
+                if (gone() || !h.equals(hat)) return;
                 if (ok && r.size() == stops.size()) for (int i = 0; i < r.size(); i++) System.arraycopy(r.get(i).saat, 0, stops.get(i).saat, 0, 3);
                 if (ok) { say(""); timetableStops(day); return; }
                 for (int g = 0; g < 3; g++) if (stops.get(0).saat[g] != null) { say("Bugünün saatleri alınamadı. " + m + " Telefonda kayıtlı " + DAYS[g] + " saatleri gösteriliyor."); timetableStops(g); return; }
@@ -368,98 +380,10 @@ public class MainActivity extends Activity {
         }).setNeutralButton("Konumu yeniden al", (d, w) -> locate(this::savePlace)).setNegativeButton("Vazgeç", null).show();
     }
 
-    // --- Google Haritalar'dan yer alma ---
-    private void importPlaces() {
-        new AlertDialog.Builder(this).setTitle("Google Haritalar'dan yer aktar").setItems(new String[]{"Tek yer aktarma, nasıl yapılır", "Bütün yerleri aktarma, nasıl yapılır", "İndirdiğim dosyayı seç"}, (d, i) -> {
-            if (i == 0) new AlertDialog.Builder(this).setTitle("Tek yer aktarma").setMessage("1. Google Haritalar'da yeri açın.\n2. Paylaş düğmesine basın.\n3. Çıkan listeden EGO Sesli Durak uygulamasını seçin. Listede yoksa Diğer ya da Daha fazla düğmesine basın.\n4. Açılan pencerede Kaydet deyin.")
-                    .setPositiveButton("Google Haritalar'ı aç", (e, w) -> { Intent m = getPackageManager().getLaunchIntentForPackage("com.google.android.apps.maps"); if (m == null) say("Google Haritalar telefonda bulunamadı."); else startActivity(m); }).setNegativeButton("Kapat", null).show();
-            else if (i == 1) new AlertDialog.Builder(this).setTitle("Bütün yerleri aktarma").setMessage("Google bütün kayıtlı yerleri ancak dosya olarak verir.\n\n1. Google'ın indirme sayfasını açın, Haritalar'da kullandığınız hesapla girin.\n2. Tüm seçimleri kaldırın.\n3. Şu üçünü işaretleyin: Kaydedilenler, Haritalar (yerleriniz), Haritalar.\n4. Sonraki adıma geçin, dışa aktarmayı oluşturun.\n5. Google e-posta gönderince dosyayı telefona indirin.\n6. Buraya dönüp İndirdiğim dosyayı seç deyin. Zip dosyasını açmanız gerekmez.")
-                    .setPositiveButton("İndirme sayfasını aç", (e, w) -> { try { startActivity(new Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://takeout.google.com/"))); } catch (ActivityNotFoundException x) { say("İnternet tarayıcısı bulunamadı."); } }).setNegativeButton("Kapat", null).show();
-            else try { startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), 8); } catch (ActivityNotFoundException e) { say("Dosya seçici açılamadı."); }
-        }).setNegativeButton("Vazgeç", null).show();
-    }
-
-    private void readFile(android.net.Uri u) {
-        say("Dosya okunuyor.");
-        new Thread(() -> {
-            List<PlaceImport.Item> r = null; String err = "Dosya okunamadı.";
-            try (java.io.InputStream in = getContentResolver().openInputStream(u)) { if (in != null) r = PlaceImport.read(in, "dosya"); } catch (java.io.IOException | RuntimeException e) { if (e.getMessage() != null && e.getMessage().startsWith("Dosya çok")) err = e.getMessage(); }
-            List<PlaceImport.Item> q = r; String m = err;
-            runOnUiThread(() -> {
-                if (isFinishing()) return; if (q == null) { say(m); return; }
-                if (q.isEmpty()) { say("Bu dosyada kayıtlı yer bulunamadı. Google'dan indirdiğiniz zip dosyasını seçtiğinizden emin olun."); return; }
-                choosePlaces(q);
-            });
-        }).start();
-    }
-    private void choosePlaces(List<PlaceImport.Item> all) {
-        java.text.Collator tr = java.text.Collator.getInstance(new Locale("tr", "TR")); all.sort((x, y) -> tr.compare(x.ad, y.ad));
-        JSONArray have = places(); List<PlaceImport.Item> n = new ArrayList<>(); for (PlaceImport.Item x : all) { int k = indexOf(have, x.ad); if (k < 0 || x.known() && TripEngine.dist(place(have.optJSONObject(k)).lat, place(have.optJSONObject(k)).lng, x.lat, x.lng) > 100) n.add(x); }
-        if (n.isEmpty()) { say("Dosyadaki " + all.size() + " yer zaten kayıtlı."); return; }
-        String head = n.size() + " yeni yer bulundu" + (n.size() < all.size() ? ", " + (all.size() - n.size()) + " yer zaten kayıtlı" : ""); say(head + ".");
-        new AlertDialog.Builder(this).setTitle(head).setItems(new String[]{"Hepsini aktar", "Aktarılacakları seç"}, (d, i) -> {
-            if (i == 0) { resolve(n); return; }
-            boolean[] on = new boolean[n.size()]; String[] t = new String[n.size()]; for (int k = 0; k < t.length; k++) t[k] = n.get(k).ad + (n.get(k).adres.isEmpty() ? "" : ", " + n.get(k).adres);
-            new AlertDialog.Builder(this).setTitle("Aktarılacak yerleri işaretleyin").setMultiChoiceItems(t, on, (e, k, c) -> on[k] = c).setPositiveButton("Aktar", (e, w) -> {
-                List<PlaceImport.Item> s = new ArrayList<>(); for (int k = 0; k < on.length; k++) if (on[k]) s.add(n.get(k)); if (s.isEmpty()) say("Hiç yer işaretlenmedi."); else resolve(s);
-            }).setNegativeButton("Vazgeç", null).show();
-        }).setNegativeButton("Vazgeç", null).show();
-    }
-    /** Google listelerinde konum yoktur; bunlar adlarından aranır. */
-    private void resolve(List<PlaceImport.Item> l) {
-        int need = 0; for (PlaceImport.Item x : l) if (!x.known()) need++;
-        say(need == 0 ? "Yerler kaydediliyor." : need + " yerin konumu adından aranıyor. Uygulamayı kapatmayın.");
-        new Thread(() -> {
-            int k = 0;
-            for (PlaceImport.Item x : l) { if (isFinishing()) return; if (x.known()) continue; Planner.geocode(this, x); if (++k % 20 == 0) { int c = k; runOnUiThread(() -> say(c + " yere bakıldı.")); } }
-            runOnUiThread(() -> {
-                JSONArray a = places(); int ok = 0, rough = 0; StringBuilder rl = new StringBuilder(), no = new StringBuilder();
-                for (PlaceImport.Item x : l) {
-                    if (!x.known()) { no.append("\n").append(x.ad); continue; }
-                    try { put(a, x, x.ad); ok++; if (x.rough) { rough++; rl.append("\n").append(x.ad).append(x.adres.isEmpty() ? "" : ", " + x.adres); } } catch (JSONException e) { no.append("\n").append(x.ad); }
-                }
-                storePlaces(a); String s = ok + " yer kaydedildi." + (rough > 0 ? " " + rough + " tanesinin konumu yaklaşık." : "") + (no.length() > 0 ? " " + (l.size() - ok) + " yer bulunamadı." : ""); say(s); if (isFinishing()) return;
-                new AlertDialog.Builder(this).setTitle("Aktarma bitti").setMessage(s + (rough > 0 ? "\n\nKonumu adından bulunanlar. Yanlış yer olabilir, gitmeden önce adresini kontrol edin:" + rl : "") + (no.length() > 0 ? "\n\nBulunamayanlar. Bunları Haritalar'da açıp tek tek paylaşabilirsiniz:" + no : "")).setPositiveButton("Tamam", null).show();
-            });
-        }).start();
-    }
-    /** Aynı adda başka bir yer varsa adın sonuna sayı eklenir. */
-    private static void put(JSONArray a, PlaceImport.Item x, String ad) throws JSONException {
-        String n = ad; for (int k = 2; indexOf(a, n) >= 0; k++) n = ad + " " + k;
-        a.put(new JSONObject().put("ad", n).put("adres", x.adres).put("lat", x.lat).put("lng", x.lng).put("yak", x.rough));
-    }
-
-    /** Google Haritalar'da Paylaş denince gelen yer. */
-    private void received(String text) {
-        String u = PlaceImport.url(text); PlaceImport.Item n = PlaceImport.shared(text);
-        if (u.isEmpty() && n.ad.isEmpty()) { say("Paylaşılan metinde yer bulunamadı."); return; }
-        if (!u.isEmpty() && !PlaceImport.google(u)) { say("Bu bağlantı Google Haritalar bağlantısı değil."); return; }
-        say("Paylaşılan yer okunuyor.");
-        new Thread(() -> {
-            boolean list = false, net = false;
-            if (!u.isEmpty()) try { String full = Planner.expand(u); list = PlaceImport.isList(full); if (!list) PlaceImport.link(full, n); } catch (java.io.IOException e) { net = true; }
-            boolean l = list, off = net, ok = !l && Planner.geocode(this, n);
-            runOnUiThread(() -> {
-                if (isFinishing()) return;
-                if (l) { say("Bir liste paylaştınız. Listeleri dosyayla aktarabilirsiniz: Google Haritalar'dan yer aktar düğmesine basın."); return; }
-                if (!ok) { say(off ? "Google bağlantısı açılamadı. İnternetinizi kontrol edip yeniden paylaşın." : (n.ad.isEmpty() ? "Yerin" : n.ad + " için") + " konum bulunamadı."); return; }
-                String m = (n.adres.isEmpty() ? "" : n.adres + ". ") + (n.rough ? "Konumu adından bulundu, yaklaşık olabilir." : "Konumu Google Haritalar'dan alındı."); say((n.ad.isEmpty() ? "Yer bulundu. " : n.ad + ". ") + m);
-                EditText q = new EditText(this); q.setHint("Yerin adı"); q.setSingleLine(); q.setText(n.ad); q.setSelectAllOnFocus(true);
-                new AlertDialog.Builder(this).setTitle("Paylaşılan yer").setMessage(m).setView(q).setPositiveButton("Kaydet", (d, w) -> {
-                    String ad = q.getText().toString().trim(); if (ad.isEmpty()) ad = "Adsız yer"; JSONArray a = places(); int k = indexOf(a, ad);
-                    try {
-                        if (k >= 0 && TripEngine.dist(place(a.getJSONObject(k)).lat, place(a.getJSONObject(k)).lng, n.lat, n.lng) < 30) { say(ad + " zaten kayıtlı."); return; }
-                        put(a, n, ad); storePlaces(a); say(a.getJSONObject(a.length() - 1).getString("ad") + " kaydedildi. Kayıtlı yerlerim bölümünde bulabilirsiniz.");
-                    } catch (JSONException e) { say("Kaydedilemedi."); }
-                }).setNeutralButton("Şimdi git", (d, w) -> { Planner.Place p = new Planner.Place(); String ad = q.getText().toString().trim(); p.ad = ad.isEmpty() ? "Paylaşılan yer" : ad; p.adres = n.adres; p.lat = n.lat; p.lng = n.lng; p.yak = n.rough; chooseMode(p); }).setNegativeButton("Vazgeç", null).show();
-            });
-        }).start();
-    }
-
     private void myPlaces() { myPlaces(""); }
     private void myPlaces(String ara) {
         JSONArray a = places(); String ff = Names.fold(ara);
-        if (a.length() == 0) { say("Kayıtlı yer yok. Bulunduğum yeri kaydet ya da Google Haritalar'dan yer aktar düğmesiyle ekleyebilirsiniz."); return; }
+        if (a.length() == 0) { say("Kayıtlı yer yok. Bulunduğum yeri kaydet düğmesiyle ekleyebilirsiniz."); return; }
         List<Integer> ix = new ArrayList<>(); for (int i = 0; i < a.length(); i++) if (Names.fold(a.optJSONObject(i).optString("ad")).contains(ff)) ix.add(i);
         if (ix.isEmpty()) { say(ara + " adında kayıtlı yer yok."); return; }
         java.text.Collator tr = java.text.Collator.getInstance(new Locale("tr", "TR")); ix.sort((x, y) -> tr.compare(a.optJSONObject(x).optString("ad"), a.optJSONObject(y).optString("ad")));
@@ -491,7 +415,7 @@ public class MainActivity extends Activity {
             try {
                 List<String[]> all = EgoApi.lines(this, fresh), top = new ArrayList<>(), rest = new ArrayList<>();
                 for (String[] x : all) if (EgoApi.has(this, x[0])) top.add(new String[]{x[0], x[1] + ", telefonda yüklü"}); else rest.add(x);
-                top.addAll(rest); runOnUiThread(() -> { if (!isFinishing()) lineList(top); });
+                top.addAll(rest); runOnUiThread(() -> { if (!gone()) lineList(top); });
             } catch (Exception e) { String m = EgoApi.why(this); runOnUiThread(() -> say("Hat listesi alınamadı. " + m)); }
         }).start();
     }
@@ -534,7 +458,7 @@ public class MainActivity extends Activity {
             try {
                 List<Planner.Place> r = Planner.search(this, q);
                 runOnUiThread(() -> {
-                    if (isFinishing()) return;
+                    if (gone()) return;
                     if (r.isEmpty()) { say(q + " bulunamadı. Mahalle ve sokak adını yazarak ya da yakındaki bilinen bir yeri yazarak deneyin."); return; }
                     results(r, false);
                 });
@@ -559,14 +483,14 @@ public class MainActivity extends Activity {
             new Thread(() -> {
                 List<Planner.Route> r = new ArrayList<>(); try { r.addAll(Planner.walks(this, la, ln, p)); } catch (Exception ignored) { }
                 runOnUiThread(() -> {
-                    if (isFinishing()) return;
+                    if (gone()) return;
                     List<String> t = new ArrayList<>(); for (Planner.Route x : r) t.add(x.summary());
                     t.add("Google Haritalar'da yürü"); t.add("Yalnızca yönünü ve uzaklığını söyle");
                     say(r.isEmpty() ? "Sokak yolu bulunamadı." : r.size() + " yürüyüş yolu bulundu." + (l.hasAccuracy() && l.getAccuracy() > 30 ? " Konumunuz " + Math.round(l.getAccuracy()) + " metre şaşabilir, dışarı çıkınca yeniden arayın." : ""));
                     new AlertDialog.Builder(this).setTitle(p.ad + " için yürüyüş").setItems(t.toArray(new String[0]), (d, i) -> {
                         if (i < r.size()) { walkDetail(r.get(i), p, la, ln); return; }
                         if (i == r.size()) { try { startActivity(Notes.mapsWalk(p.lat, p.lng)); } catch (ActivityNotFoundException e) { say("Google Haritalar telefonda bulunamadı."); } return; }
-                        startForegroundService(new Intent(this, WalkService.class).putExtra("lat", p.lat).putExtra("lng", p.lng).putExtra("ad", p.ad.replace(" durağı", "")));
+                        startForegroundService(new Intent(this, WalkService.class).putExtra("lat", p.lat).putExtra("lng", p.lng).putExtra("ad", p.ad));
                     }).setNegativeButton("Vazgeç", null).show();
                 });
             }).start();
@@ -578,17 +502,17 @@ public class MainActivity extends Activity {
     }
 
     // --- Kendi yolunu kaydetme ---
-    private void recordLabel() { rec.setText(RecordService.running ? "Yol kaydını bitir" : "Yürüdüğüm yolu kaydet"); }
+    private void recordLabel() { rec.setText(RecordService.running || RecordService.pending ? "Yol kaydını bitir" : "Yürüdüğüm yolu kaydet"); }
     @Override protected void onResume() { super.onResume(); if (rec != null) recordLabel(); }
 
     private void recordPath() {
-        if (!RecordService.running) {
+        if (!RecordService.running && !RecordService.pending) {
             new AlertDialog.Builder(this).setTitle("Yürüdüğüm yolu kaydet").setMessage("Kapının önüne, açık havaya çıkın ve Başlat düğmesine basın. Hazır denince her zamanki yolunuzdan yürüyün. Hedefe varınca uygulamayı açıp Yol kaydını bitir düğmesine basın. İlk kaydı yanınızda biri varken yapmanız iyi olur.")
                     .setPositiveButton("Başlat", (d, w) -> withLocation(() -> { startForegroundService(new Intent(this, RecordService.class)); rec.setText("Yol kaydını bitir"); say("Yol kaydı açıldı."); })).setNegativeButton("Vazgeç", null).show();
             return;
         }
         List<double[]> raw; synchronized (RecordService.raw) { raw = new ArrayList<>(RecordService.raw); }
-        stopService(new Intent(this, RecordService.class)); rec.setText("Yürüdüğüm yolu kaydet");
+        RecordService.pending = false; stopService(new Intent(this, RecordService.class)); rec.setText("Yürüdüğüm yolu kaydet");
         List<double[]> p = Track.clean(raw); double m = Track.length(p);
         if (p.size() < 2 || m < 20) { say("Yol kaydedilemedi. Yeterli konum alınamadı ya da yol çok kısa."); return; }
         EditText q = new EditText(this); q.setHint("Yolun adı, örneğin Evden durağa"); q.setSingleLine(); String t = WalkGuide.m(m); say("Yol kaydı bitti, " + t + ".");
@@ -597,7 +521,7 @@ public class MainActivity extends Activity {
             new Thread(() -> {
                 List<Planner.Place> near = new ArrayList<>(); try { near.addAll(EgoApi.nearStops(e[0], e[1], 60)); } catch (Exception ignored) { }
                 runOnUiThread(() -> {
-                    if (isFinishing()) return; if (near.isEmpty()) { askSide(name, p, null); return; }
+                    if (gone()) return; if (near.isEmpty()) { askSide(name, p, null); return; }
                     String[] s = new String[near.size() + 1]; for (int i = 0; i < near.size(); i++) s[i] = near.get(i).ad + ", " + near.get(i).adres; s[near.size()] = "Durağa çıkmıyor";
                     new AlertDialog.Builder(this).setTitle("Bu yol hangi durağa çıkıyor?").setItems(s, (x, i) -> askSide(name, p, i < near.size() ? near.get(i) : null)).setCancelable(false).show();
                 });
@@ -638,7 +562,7 @@ public class MainActivity extends Activity {
                     List<Planner.Route> r = new ArrayList<>(); double la = l.getLatitude(), ln = l.getLongitude();
                     r.addAll(Planner.plan(this, la, ln, p));
                     runOnUiThread(() -> {
-                        if (isFinishing()) return;
+                        if (gone()) return;
                         if (r.isEmpty()) {
                             say("Buradan " + p.ad + " için toplu taşıma yolu bulunamadı.");
                             return;
@@ -648,7 +572,7 @@ public class MainActivity extends Activity {
                         new AlertDialog.Builder(this).setTitle(p.ad + " için yollar").setItems(t, (d, i) -> { Planner.Route x = r.get(i); if (x.legs.size() == 1 && x.legs.get(0).type == Leg.WALK) walkTo(p); else detail(x, p, la, ln); }).setNeutralButton("Google önerileri", (d, i) -> openMaps(true)).setNegativeButton("Vazgeç", null).show();
                     });
                 } catch (Planner.NoTimes e) {
-                    runOnUiThread(() -> { if (isFinishing()) return; say("");
+                    runOnUiThread(() -> { if (gone()) return; say("");
                         new AlertDialog.Builder(this).setTitle("Otobüs saatleri alınamadı").setMessage(EgoApi.why(this) + " Bu yüzden otobüslü yol gösteremiyorum. Google Haritalar'ın toplu taşıma önerilerini açabilirsiniz.")
                                 .setPositiveButton("Google önerileri", (d, w) -> openMaps(true)).setNegativeButton("Kapat", null).show(); });
                 } catch (Exception e) { runOnUiThread(() -> say("Yol tarifi alınamadı. Yol tarifi sunucusuna ulaşılamıyor, biraz sonra yeniden deneyin.")); }
@@ -664,7 +588,7 @@ public class MainActivity extends Activity {
             try { int t = r.transfers; n = Planner.route(Planner.detailWalks(this, r.raw, la, ln), p.ad); n.transfers = t; } catch (JSONException ignored) { }
             Planner.Route q = n;
             runOnUiThread(() -> {
-                if (isFinishing()) return;
+                if (gone()) return;
                 say("Yolun ayrıntısı açıldı.");
                 new AlertDialog.Builder(this).setTitle("Yolun ayrıntısı").setMessage(q.detail()).setPositiveButton("Yönlendirmeyi başlat", (d, w) -> launch(q, p, false, la, ln, true))
                         .setNeutralButton("Evde dene", (d, w) -> launch(q, p, true, la, ln, true)).setNegativeButton("Vazgeç", null).show();
@@ -678,7 +602,7 @@ public class MainActivity extends Activity {
         new Thread(() -> {
             try { Planner.save(this, Planner.detailWalks(this, r.raw, la, ln), p); } catch (Exception e) { runOnUiThread(() -> say("Yönlendirme başlatılamadı.")); return; }
             runOnUiThread(() -> {
-                if (isFinishing()) return;
+                if (gone()) return;
                 stopService(new Intent(this, WaitService.class)); stopService(new Intent(this, WalkService.class));
                 startForegroundService(new Intent(this, TripService.class).putExtra("plan", true).putExtra("deneme", sim).putExtra("google", maps)); say(p.ad + " için yönlendirme başladı."); openTrip();
                 Leg f = null; for (Leg x : r.legs) if (!x.trivial()) { f = x; break; }
@@ -697,8 +621,8 @@ public class MainActivity extends Activity {
 
     private void sources() {
         new AlertDialog.Builder(this).setTitle("Veri kaynakları").setMessage("Canlı otobüs ve durak bilgisi: EGO Genel Müdürlüğü.\n\nToplu taşıma yolları: Transitous, transitous.org. Yaya yolu: Valhalla, FOSSGIS sunucusu. İsterseniz yürüyüşü Google Haritalar anlatır.\n\nHarita ve adres verisi: OpenStreetMap katkıcıları, openstreetmap.org/copyright. Adres araması: Photon ve telefonunuzun adres servisi.\n\n"
-                + "Yol ararken bulunduğunuz konum Transitous ve FOSSGIS sunucularına, yazdığınız yer adı adres servislerine gönderilir. Google Haritalar'dan aktarılan yerler telefonda kalır; konumu olmayanların adı adres servislerinde aranır. Uygulama bunları başka yere göndermez.")
-                .setPositiveButton("Kapat", null).setNeutralButton("Transitous kaynak sayfası", (d, w) -> startActivity(new Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://transitous.org/sources/")))).show();
+                + "Yol ararken bulunduğunuz konum Transitous ve FOSSGIS sunucularına, yazdığınız yer adı adres servislerine gönderilir. Kayıtlı yerleriniz ve yollarınız telefonda kalır. Uygulama bunları başka yere göndermez.")
+                .setPositiveButton("Kapat", null).setNeutralButton("Transitous kaynak sayfası", (d, w) -> { try { startActivity(new Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://transitous.org/sources/"))); } catch (ActivityNotFoundException e) { say("İnternet tarayıcısı bulunamadı."); } }).show();
     }
 
     private void share(String text) {
@@ -741,25 +665,19 @@ public class MainActivity extends Activity {
 
     private void help() {
         new AlertDialog.Builder(this).setTitle("Nasıl kullanılır?").setMessage(
-            "Bir yere gitmek için: Nereye gideceksiniz düğmesine basın, yeri yazın ya da söyleyin, sonucu ve yolu seçin. Durağa yürüyüşü, otobüsü, metroyu ve sonraki yürüyüşü sırayla anlatır. Yanlış yere gidilirse Buradan yeniden hesapla düğmesini kullanın.\n\nBildiğiniz bir hat için:\n\n1. Hat numarasını yazıp Yazdığım hattı yükle düğmesine basın ya da Hattı listeden seç düğmesiyle seçin.\n\n2. Bineceğiniz ve ineceğiniz durağı seçin.\n\n"
-            + "3. Durağa giderken Biniş durağına yönlendir düğmesini kullanın. Saat 12 tam karşınız, saat 3 sağınız, saat 9 solunuzdur. Yön kuş uçuşudur, trafiği bilmez.\n\n"
-            + "4. Durağa gelince Yolculuğu başlat düğmesine basın. Otobüsün gelişini, sonra durakları ve ineceğiniz yeri söyler. Ekranı kapatabilirsiniz.\n\n"
-            + "5. Yolculukta kulaklığın oynat düğmesine basınca nerede olduğunuzu söyler. O sırada müzik çalıyorsa düğme müziğe gidebilir.\n\n"
-            + "Otobüsüm nerede listesinde bir otobüse dokunursanız o otobüs takip edilir. Henüz kalkmamış seferi seçerseniz yoldaki otobüsler atlanır.\n\n"
-            + "Hattın hareket saatleri düğmesi, seçili hattın bugünkü seferlerini gösterir. Sıradaki sefer en üsttedir.\n\n"
-            + "Bildiğiniz bir yolu Yürüdüğüm yolu kaydet düğmesiyle bir kez yürüyerek öğretin. Program o yolu sonra kendiliğinden kullanır, dönüşte tersinden de anlatır.\n\n"
-            + "Google Haritalar'da kayıtlı yerlerinizi almak için Google Haritalar'dan yer aktar düğmesine basın. Tek bir yer için Haritalar'da Paylaş deyip EGO Sesli Durak uygulamasını seçmeniz yeter.\n\n"
-            + "Sık gittiğiniz yerleri Bulunduğum yeri kaydet düğmesiyle kaydedin. Sonra Nereye gideceksiniz ekranında adıyla çıkar.\n\n"
-            + "6. Aktarma için ilk otobüsün duraklarını seçin, Aktarma ekle düğmesine basın, sonra ikinci hattı seçin.\n\n"
-            + "7. Yolculuğu kaydedince ana ekrana kısayol koyabilirsiniz.\n\n"
-            + "Bilgiler EGO'dan alınır ve yanlış olabilir. İneceğiniz durağı şoföre de söyleyin.").setPositiveButton("Kapat", null).show();
+            "Bir yere gitmek:\n\nNereye gideceksiniz düğmesine basın, yeri yazın ya da söyleyin. Toplu taşıma ya da yürüyüş seçin. Durağa yürüyüşü, otobüsü, metroyu ve sonraki yürüyüşü sırayla anlatır. Yanlış yere gidilirse Buradan yeniden hesapla düğmesini kullanın.\n\n"
+            + "Bildiğiniz bir hatla gitmek:\n\n1. Hattı numarasıyla ya da listeden seçin.\n\n2. Bineceğiniz ve ineceğiniz durağı seçin.\n\n3. Durağa gelince Yolculuğu başlat düğmesine basın. Otobüsün gelişini, durakları ve ineceğiniz yeri söyler. Ekranı kapatabilirsiniz.\n\n4. Aktarma için ilk otobüsün duraklarını seçin, Aktarma ekle düğmesine basın, sonra ikinci hattı seçin.\n\n5. Yolculuğu kaydedince ana ekrana kısayol koyabilirsiniz.\n\n"
+            + "Yolculuk sırasında:\n\nYolculuk ekranında parmağınızla süpürerek nerede olduğunuzu, sıradaki durağı ve bütün durakları okursunuz. Kulaklığın oynat düğmesi de nerede olduğunuzu söyler; o sırada müzik çalıyorsa düğme müziğe gidebilir. GPS bağlanınca ve kopunca haber verilir.\n\n"
+            + "Otobüs beklerken:\n\nOtobüsüm nerede listesinde bir otobüse dokunursanız o otobüs takip edilir. Henüz kalkmamış seferi seçerseniz yoldaki otobüsler atlanır. Hattın hareket saatleri düğmesi bugünkü seferleri gösterir.\n\n"
+            + "Yürürken:\n\nSaat 12 tam karşınız, saat 3 sağınız, saat 9 solunuzdur. Bildiğiniz bir yolu Yürüdüğüm yolu kaydet düğmesiyle bir kez yürüyerek öğretin. Program o yolu sonra kendiliğinden kullanır, dönüşte tersinden de anlatır. Sık gittiğiniz yerleri Bulunduğum yeri kaydet düğmesiyle kaydedin.\n\n"
+            + "Bilgiler EGO'dan ve haritadan alınır, yanlış olabilir. Trafiği, ışıkları ve engelleri bilmez. İneceğiniz durağı şoföre de söyleyin.").setPositiveButton("Kapat", null).show();
     }
 
     private void refresh() {
         board.setText("Bineceğim durak: " + (from < 0 ? "seçilmedi" : stops.get(from).ad));
         exit.setText("İneceğim durak: " + (to < 0 ? "seçilmedi" : stops.get(to).ad));
         transfer.setText(legs.length() == 0 ? "Aktarma ekle" : "Aktarmayı kaldır. İlk otobüs: " + legs.optJSONObject(0).optString("ad"));
-        pref.edit().putString("hat", hat).putInt("bin", from).putInt("in", to).apply();
+        pref.edit().putString("hat", hat).putInt("bin", from).putInt("in", to).putString("aktarma", legs.toString()).apply();
     }
 
     private void loadLine(boolean force) {
@@ -853,13 +771,14 @@ public class MainActivity extends Activity {
 
     private void locate(Got g) {
         LocationManager lm = (LocationManager) getSystemService(LOCATION_SERVICE);
+        if (Build.VERSION.SDK_INT >= 28 && !lm.isLocationEnabled()) { say("Telefonun konum özelliği kapalı. Hızlı ayarlardan Konum düğmesini açıp yeniden deneyin."); return; }
         say("Konumunuz alınıyor.");
         try {
             if (Build.VERSION.SDK_INT >= 31)
                 lm.getCurrentLocation(LocationManager.FUSED_PROVIDER, new LocationRequest.Builder(1000).setQuality(LocationRequest.QUALITY_HIGH_ACCURACY).build(), null, getMainExecutor(),
-                        l -> { if (l == null) say("Konum alınamadı."); else g.at(l); });
+                        l -> { if (gone()) return; if (l == null) say("Konum alınamadı. GPS bağlanamadı, açık havada ya da pencere yanında yeniden deneyin."); else g.at(l); });
             else lm.requestSingleUpdate(LocationManager.GPS_PROVIDER, new LocationListener() {
-                @Override public void onLocationChanged(Location l) { g.at(l); }
+                @Override public void onLocationChanged(Location l) { if (!gone()) g.at(l); }
                 @Override public void onStatusChanged(String p, int s, Bundle b) {}
                 @Override public void onProviderEnabled(String p) {}
                 @Override public void onProviderDisabled(String p) { say("Telefonun konum özelliği kapalı."); }
@@ -930,7 +849,7 @@ public class MainActivity extends Activity {
             new AlertDialog.Builder(this).setTitle(t[i]).setItems(new String[]{"Başlat", "Ana ekrana kısayol koy", "Sil"}, (e, w) -> {
                 if (w == 0) run(a.optJSONObject(i));
                 else if (w == 1) shortcut(a.optJSONObject(i));
-                else { a.remove(i); pref.edit().putString("favori", a.toString()).apply(); say("Silindi."); }
+                else new AlertDialog.Builder(this).setTitle(t[i] + " silinsin mi?").setPositiveButton("Sil", (f, z) -> { a.remove(i); pref.edit().putString("favori", a.toString()).apply(); say("Silindi."); }).setNegativeButton("Vazgeç", null).show();
             }).setNegativeButton("Vazgeç", null).show()
         ).setNegativeButton("Kapat", null).show();
     }
@@ -969,5 +888,5 @@ public class MainActivity extends Activity {
             }).setNegativeButton("Vazgeç", null).show();
         }));
     }
-    @Override protected void onDestroy() { endListen(); if (probe != null) { probe.shutdown(); probe = null; } super.onDestroy(); }
+    @Override protected void onDestroy() { endListen(); if (chime != null) { chime.release(); chime = null; } if (probe != null) { probe.shutdown(); probe = null; } super.onDestroy(); }
 }

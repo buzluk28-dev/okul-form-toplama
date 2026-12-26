@@ -170,7 +170,7 @@ final class EgoApi {
         return "EGO'nun sunucusu şu anda yanıt vermiyor. Sorun telefonunuzda değil.";
     }
 
-    private static void store(Context c, String hat, List<Stop> list) throws Exception {
+    private static synchronized void store(Context c, String hat, List<Stop> list) throws Exception {
         JSONArray a = new JSONArray();
         for (Stop s : list) {
             JSONObject o = new JSONObject().put("s", s.sira).put("k", s.kod).put("a", s.ad).put("d", s.dk);
@@ -294,8 +294,8 @@ final class EgoApi {
     }
 
     private static JSONArray table(String q) throws Exception { return table2(BASE + q); }
-    /** Yanıt en geç yaklaşık 15 saniyede gelir ya da vazgeçilir; kullanıcı beklerken susulmaz. */
 
+    /** Yanıt en geç yaklaşık 15 saniyede gelir ya da vazgeçilir; kullanıcı beklerken susulmaz. */
     private static JSONArray table2(String address) throws Exception {
         IOException last = null; URL url = new URL(address); int hops = 0;
         for (int i = 0; i < 2; i++) {
@@ -304,13 +304,13 @@ final class EgoApi {
                 HttpURLConnection h = (HttpURLConnection) url.openConnection();
                 h.setInstanceFollowRedirects(false);
                 h.setConnectTimeout(8000); h.setReadTimeout(10000);
-                h.setRequestProperty("User-Agent", "EgoSesliDurak/1.9 (Android)");
+                h.setRequestProperty("User-Agent", "EgoSesliDurak/2.0 (Android)");
                 try {
                     int code = h.getResponseCode();
                     if (code / 100 == 3 && h.getHeaderField("Location") != null && hops++ < 4) {
                         // Yalnızca EGO'nun kendi sunucusuna ve güvenli bağlantıyla yönlenilir.
                         URL to = new URL(url, h.getHeaderField("Location"));
-                        if (!to.getHost().endsWith("ego.gov.tr")) throw new IOException("Beklenmeyen yönlendirme");
+                        if (!to.getHost().endsWith(".ego.gov.tr")) throw new IOException("Beklenmeyen yönlendirme");
                         url = new URL("https", to.getHost(), to.getFile()); i--; continue;
                     }
                     if (code != 200) throw new IOException("EGO sunucusu yanıt vermedi, kod " + code);

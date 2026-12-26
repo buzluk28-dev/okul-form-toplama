@@ -25,15 +25,17 @@ public class TripService extends Service implements LocationListener, TripEngine
         TripActivity.View1 v = new TripActivity.View1(); TripService t = self;
         if (t == null || !running && t.engine == null || t.legs.isEmpty() || t.engine == null && t.guide == null) { v.top.add(lastArrival.isEmpty() ? "Şu anda çalışan bir yolculuk yok." : "Yolculuk bitti. " + lastArrival); return v; }
         Leg l = t.legs.get(t.leg); boolean rail = l.type == Leg.RAIL; v.key = t.leg + "/" + System.identityHashCode(t.guide != null ? t.guide : t.engine);
-        if (t.lost && !rail) v.top.add("Dikkat, konum alınamıyor. Bilgiler eski olabilir.");
+        v.active = running;
         if (t.guide != null) {
             v.top.add("Yürüyorsunuz: " + (l.stopLike ? l.place() : l.to)); v.top.addAll(t.guide.lines()); v.listTitle = "Yolun tarifi"; v.rows.addAll(t.guide.rows());
         } else {
             v.top.add(l.type == Leg.BUS ? "Hat: " + l.hat.replace(",", " ya da ") : l.line()); if (rail) v.top.add("Yer altında konum alınamaz, istasyon anonslarını dinleyin.");
             for (String s : t.engine.lines()) v.top.add(rail ? station(s) : s); v.listTitle = rail ? "Bütün istasyonlar" : "Bütün duraklar"; for (String s : t.engine.rows()) v.rows.add(rail ? station(s) : s);
         }
+        if (t.gps != null && !rail) v.top.add(t.gps.line());
         if (t.bus != null) v.top.add("Otobüs: " + t.bus.status());
         int k = t.leg + 1; while (k < t.legs.size() && t.legs.get(k).trivial()) k++;
+        v.more = running && k < t.legs.size() || running && t.plan;
         if (k < t.legs.size()) { Leg n = t.legs.get(k); v.top.add("Sonraki adım: " + (n.type == Leg.WALK ? n.goal() + WalkGuide.m(n.metre) + " yürüyüş" : n.ride())); }
         return v;
     }
@@ -43,9 +45,9 @@ public class TripService extends Service implements LocationListener, TripEngine
     private final Runnable repeat = new Runnable() {
         @Override public void run() {
             if (!running) return;
-            if (engine != null && !lost && legs.get(leg).type != Leg.RAIL && sp != null) {
+            if (engine != null && (gps == null || gps.on()) && legs.get(leg).type != Leg.RAIL && sp != null) {
                 if (sp.busy()) lastSaid = Math.max(lastSaid, SystemClock.elapsedRealtime() - 7000);   // uzun söz bitince hemen üstüne konuşulmaz
-                else if (SystemClock.elapsedRealtime() - lastSaid >= 10000 && (simulated || SystemClock.elapsedRealtime() - lastGood < 15000)) { String s = engine.approach(); if (!s.isEmpty() && getSharedPreferences("ayar", 0).getBoolean("tekrar", true)) say(s, false); }
+                else if (SystemClock.elapsedRealtime() - lastSaid >= 10000) { String s = engine.approach(); if (!s.isEmpty() && getSharedPreferences("ayar", 0).getBoolean("tekrar", true)) say(s, false); }
             }
             h.postDelayed(this, 500);
         }
@@ -67,8 +69,8 @@ public class TripService extends Service implements LocationListener, TripEngine
     private PowerManager.WakeLock wl;
     private MediaSession ms;
     private BusWatch bus;
-    private boolean everyStop, lost, simulated, busTried;
-    private long lastGood;
+    private boolean everyStop, simulated, busTried;
+    private GpsState gps; private int noRoute;
 
     // Doğru otobüs denetimi: telefonun izi ile EGO'daki otobüs konumları karşılaştırılır.
     private final ArrayDeque<double[]> track = new ArrayDeque<>();   // zaman, enlem, boylam, hız
@@ -120,11 +122,11 @@ public class TripService extends Service implements LocationListener, TripEngine
                 legs.add(Leg.bus(hat, new ArrayList<>(all.subList(from, to + 1))));
             }
             if (legs.isEmpty()) throw new JSONException("bos");
-        } catch (Exception e) { finish("Duraklar okunamadı. Hattı yeniden yükleyin."); return; }
+        } catch (Exception e) { finish(plan ? "Yol okunamadı. Hedefi yeniden arayın." : "Duraklar okunamadı. Hattı yeniden yükleyin."); return; }
 
         everyStop = getSharedPreferences("ayar", 0).getBoolean("hepsi", true);
         self = this; h.postDelayed(repeat, 3000);
-        running = true; lost = false; lastGood = SystemClock.elapsedRealtime();
+        running = true; lastArrival = ""; noRoute = 0;
         wl = ((PowerManager) getSystemService(POWER_SERVICE)).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "seslidurak:yolculuk");
         wl.acquire(5 * 60 * 60 * 1000L);
         headset();
@@ -139,7 +141,7 @@ public class TripService extends Service implements LocationListener, TripEngine
         if (simulated) { simulate(); return; }
         lm = Gps.start(this, this);
         if (lm == null) { finish("Konum alınamıyor. Konum iznini denetleyin."); return; }
-        h.postDelayed(watch, 15000);
+        gps = new GpsState(TripEngine.MAX_ACC, this::gpsChange);
     }
 
     private String end(int k) { return legs.get(k).to; }
@@ -168,13 +170,14 @@ public class TripService extends Service implements LocationListener, TripEngine
     /** Yoldan ayrılınca bulunulan yerden aynı hedefe yeni yürüyüş yolu alınır. */
     private void rewalk(Leg l) {
         if (walking || here == null) return;
-        walking = true; double a = here[0], b = here[1]; int k = leg; say("Yeni yol aranıyor.", false);
+        walking = true; double a = here[0], b = here[1]; int k = leg; if (noRoute == 0) say("Yeni yol aranıyor.", false);
         new Thread(() -> {
             Leg n = null; try { n = Planner.walk(TripService.this, a, b, l.lat, l.lng, l.to, l.stopLike); } catch (Exception ignored) { }
             Leg q = n;
             h.post(() -> {
                 walking = false; if (!running || leg != k) return;
-                if (q == null) { say("Yeni yol alınamadı.", false); return; }
+                if (q == null) { if (noRoute++ == 0) say("Yeni yol alınamadı. İnternet gelince yeniden denenecek.", false); if (guide != null) guide.retry(); return; }
+                noRoute = 0;
                 legs.set(k, q); guide = walkGuide(q); guide.quiet = google; say("Yeni yol bulundu, " + WalkGuide.m(q.metre) + ".", false);
             });
         }).start();
@@ -200,11 +203,12 @@ public class TripService extends Service implements LocationListener, TripEngine
         while (k < legs.size() && legs.get(k).trivial()) k++;
         if (k >= legs.size()) {
             if (old.type == Leg.WALK) { buzz(800, 2); lastArrival = old.to + " hedefine vardım."; say("Hedefinize geldiniz. " + (old.side.isEmpty() ? old.to + " birkaç metre çevrenizde." : old.sideText() + "."), true); }
-            else say("Son adımdaydınız, yolculuk tamamlandı.", true);
+            else { lastArrival = old.to + (old.type == Leg.RAIL ? " istasyonunda" : " durağında") + " indim."; say("Son adımdaydınız, yolculuk tamamlandı.", true); }
             if (!simulated) Notes.arrived(this, lastArrival.isEmpty() ? "Vardım." : lastArrival);
             if (bus != null) { bus.stop(); bus = null; }
             engine = null; guide = null; running = false; h.postDelayed(() -> finish(null), 15000); return;
         }
+        if (!plan) { transfer(); return; }
         String head = manual ? "Sonraki adım. " : old.type == Leg.WALK && old.stopLike ? (old.side.isEmpty() ? old.place() + " birkaç metre yakınınızda" : old.sideText() + ", birkaç metre yakınınızda") + ". Tam yerini bastonla bulun. " : "";
         if (old.type == Leg.WALK) buzz(400, 2);
         startLeg(k); say(head + intro(), manual);
@@ -243,25 +247,18 @@ public class TripService extends Service implements LocationListener, TripEngine
         }).start();
     }
 
-    /** Konum kesilirse sessiz kalmaz, haber verir. */
-    private final Runnable watch = new Runnable() {
-        @Override public void run() {
-            if (!running) return;
-            if (!lost && SystemClock.elapsedRealtime() - lastGood > 45000) {
-                lost = true;
-                if (legs.get(leg).type != Leg.RAIL) say("Dikkat, konum alınamıyor. Durak uyarıları gelmeyebilir." + (car ? "" : " Şoföre haber verin."), true);
-            }
-            h.postDelayed(this, 10000);
-        }
-    };
+    /** GPS bağlandı ya da koptu. Yer altında kopması olağandır, orada yalnızca geri gelişi söylenir. */
+    private void gpsChange(boolean on, String text) {
+        if (!running) return; Leg l = legs.get(leg);
+        if (on) { buzz(80, 1); say(text, false); return; }
+        if (l.type == Leg.RAIL || engine != null && engine.isDone()) return;
+        buzz(200, 3); say(text + (l.type == Leg.BUS ? " Durak uyarıları gelmeyebilir." + (car ? "" : " Şoföre haber verin.") : ""), true);
+    }
 
     @Override public void onLocationChanged(Location l) {
         if (!running) return;
         float acc = l.hasAccuracy() ? l.getAccuracy() : 999;
-        if (acc <= TripEngine.MAX_ACC) {
-            lastGood = SystemClock.elapsedRealtime();
-            if (lost) { lost = false; if (legs.get(leg).type != Leg.RAIL) say("Konum yeniden alınıyor.", false); }
-        }
+        if (gps != null) gps.at(l);
         double v = l.hasSpeed() ? l.getSpeed() : 0;
         if (acc <= TripEngine.MAX_ACC) here = new double[]{l.getLatitude(), l.getLongitude()};
         if (guide != null) {
@@ -323,11 +320,12 @@ public class TripService extends Service implements LocationListener, TripEngine
     }
 
     @Override public void onProviderDisabled(String p) { say("Telefonun konum özelliği kapalı. Lütfen açın.", true); }
-    @Override public void onProviderEnabled(String p) {}
+    @Override public void onProviderEnabled(String p) { say("Telefonun konum özelliği açıldı.", false); }
     @Override public void onStatusChanged(String p, int s, Bundle b) {}
 
     @Override public void onEvent(TripEngine.Kind k, String text) {
-        if (legs.get(leg).type == Leg.RAIL) text = text.replace(" İniş düğmesine basın.", "").replace("durağına", "istasyonuna").replace("durağa", "istasyona").replace("durağı", "istasyonu").replace("durakta", "istasyonda").replace("durak", "istasyon");
+        if (legs.get(leg).type == Leg.RAIL && k == TripEngine.Kind.OFF_ROUTE) return;   // metro düz gitmez, yer altında konum şaşar
+        if (legs.get(leg).type == Leg.RAIL) text = text.replace(" İniş düğmesine basın.", "").replace(" Şoföre sorun.", "").replace("durağına", "istasyonuna").replace("durağa", "istasyona").replace("durağı", "istasyonu").replace("durakta", "istasyonda").replace("durak", "istasyon");
         if (k == TripEngine.Kind.MISSED && plan) text += " İnince Buradan yeniden hesapla düğmesine basın.";
         switch (k) {
             case STOP: if (everyStop) say(text, false); break;
@@ -335,7 +333,7 @@ public class TripService extends Service implements LocationListener, TripEngine
             case NEXT_IS_EXIT: buzz(400, 1); say(text, true); break;
             case NEAR_EXIT: buzz(400, 2); say(text, false); break;
             case OFF_ROUTE: buzz(200, 2); say(text, false); break;
-            case MISSED: buzz(800, 4); say(text, true); say(text, false); h.postDelayed(() -> { if (engine != null && !engine.isDone()) finish(null); }, 600000); break;
+            case MISSED: buzz(800, 4); say(text, true); say(text, false); TripEngine e = engine; h.postDelayed(() -> { if (e != null && engine == e && !e.isDone()) finish("On dakikadır durağınıza dönülmedi, takip durduruldu."); }, 600000); break;
             case ARRIVED:
                 buzz(800, 4); say(text, true); say(text, false);
                 if (leg + 1 < legs.size()) { h.post(() -> { if (!running) return; if (plan) advance(false); else transfer(); }); break; }
@@ -403,6 +401,7 @@ public class TripService extends Service implements LocationListener, TripEngine
         h.removeCallbacksAndMessages(null);
         if (lm != null) { lm.removeUpdates(this); lm = null; }
         if (bus != null) { bus.stop(); bus = null; }
+        if (gps != null) { gps.stop(); gps = null; }
         engine = null; guide = null;
         if (text != null) { if (sp == null) sp = Speaker.acquire(this); say(text, true); h.postDelayed(() -> stopSelf(), 5000); }
         else stopSelf();
@@ -417,6 +416,7 @@ public class TripService extends Service implements LocationListener, TripEngine
         if (wl != null && wl.isHeld()) wl.release();
         if (sp != null) { Speaker.release(); sp = null; }
         if (compass != null) { compass.stop(); compass = null; }
+        if (gps != null) { gps.stop(); gps = null; }
         engine = null; guide = null; leg = 0; walking = false; here = null; legs.clear();
     }
 

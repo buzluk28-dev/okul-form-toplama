@@ -14,10 +14,10 @@ jobs:
         with: { distribution: temurin, java-version: '17' }
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: '8.9' }
-      - run: gradle --no-daemon assembleDebug
+      - run: gradle --no-daemon assembleRelease
       - name: APK'yi bu dala koy
         run: |
-          mkdir -p apk && cp app/build/outputs/apk/debug/app-debug.apk apk/deneme.apk
+          mkdir -p apk && cp app/build/outputs/apk/release/app-release-unsigned.apk apk/deneme.apk
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -f apk/deneme.apk && git commit -m "Derlenen APK" && git push origin HEAD:ego-sesli-durak

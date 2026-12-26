@@ -40,6 +40,7 @@ final class Leg {
                 l.steps.add(new Object[]{Math.max(0, l.path.size() - 1), Names.speak(s.optString("streetName")), "STAIRS".equals(s.optString("relativeDirection"))});
                 for (double[] x : q) if (l.path.isEmpty() || TripEngine.dist(l.path.get(l.path.size() - 1)[0], l.path.get(l.path.size() - 1)[1], x[0], x[1]) > 0.5) l.path.add(x);
             }
+            l.crude = l.path.size() < 2;
             if (l.path.isEmpty()) l.path.add(new double[]{f.getDouble("lat"), f.getDouble("lon")});
             double[] e = l.path.get(l.path.size() - 1); if (TripEngine.dist(e[0], e[1], l.lat, l.lng) > 1) l.path.add(new double[]{l.lat, l.lng});
         } else {
@@ -61,6 +62,7 @@ final class Leg {
     /** Aynı yerde bekleme anlamına gelen çok kısa yürümeler. */
     boolean trivial() { return type == WALK && metre < 12; }
     boolean own; String side = "";       // kendi kaydettiği yol; hedefin kaldığı el
+    boolean crude;                       // sokak yolu alınamadı, yalnızca kuş uçuşu yön bilinir
     private static void man(JSONObject y, List<Object[]> r) throws JSONException {
             JSONArray m = y.getJSONArray("maneuvers");
             for (int i = 0; i < m.length(); i++) {
@@ -72,10 +74,10 @@ final class Leg {
             }
     }
     static WalkGuide guideOf(JSONObject y) throws JSONException { List<Object[]> m = new ArrayList<>(); man(y, m); return WalkGuide.of(WalkGuide.decode(y.getString("shape"), 6), m, null); }
-    WalkGuide guide(WalkGuide.Listener o) { WalkGuide g = man.isEmpty() ? new WalkGuide(path, steps, o) : WalkGuide.of(path, man, o); g.sideText = sideText(); return g; }
+    WalkGuide guide(WalkGuide.Listener o) { WalkGuide g = man.isEmpty() ? new WalkGuide(path, steps, o) : WalkGuide.of(path, man, o); g.sideText = sideText(); g.crude = crude; return g; }
     /** "Köprübaşı durağı sol tarafınızda" */
     String sideText() { return side.isEmpty() ? "" : (stopLike ? place() : to) + " " + (side.equals("karşı") ? "tam karşınızda" : side + " tarafınızda") + (own ? "" : " olmalı"); }
-    String outline() { return path.size() < 2 ? "" : guide(null).outline() + (side.isEmpty() ? "" : " " + sideText() + "."); }
+    String outline() { return crude ? (metre < 25 ? "" : "Sokak yolu alınamadı, yalnızca yönü ve uzaklığı söyleyebilirim.") : path.size() < 2 ? "" : guide(null).outline() + (side.isEmpty() ? "" : " " + sideText() + "."); }
 
     static String clock(long t) {
         SimpleDateFormat f = new SimpleDateFormat("HH:mm", Locale.US), d = new SimpleDateFormat("yyyyDDD", Locale.US); TimeZone z = TimeZone.getTimeZone("Europe/Istanbul"); f.setTimeZone(z); d.setTimeZone(z);
@@ -88,7 +90,7 @@ final class Leg {
     /** Listede okunan kısa anlatım: nereden binilir, kaç durak ve dakika gidilir, nerede inilir. */
     String ride() {
         String d = type == RAIL ? " istasyon" : " durak";
-        return line() + ": " + first().ad + (type == RAIL ? " istasyonundan " + yon + " yönüne" : " durağından") + " binin, " + (stops.size() - 1) + d + ", yaklaşık " + minutes() + " dakika gidin, " + to + (type == RAIL ? " istasyonunda" : " durağında") + " inin";
+        return line() + ": " + first().ad + (type == RAIL ? " istasyonundan " + yon + " yönüne" : " durağından") + " binin, " + (stops.size() - 1) + d + (start > 0 ? ", yaklaşık " + minutes() + " dakika" : "") + " gidin, " + to + (type == RAIL ? " istasyonunda" : " durağında") + " inin";
     }
     String describe() {
         if (type == WALK) return goal() + WalkGuide.m(metre) + " yürüyün, yaklaşık " + Math.max(1, Math.round((end - start) / 60000.0)) + " dakika." + (own ? " Kendi kaydettiğiniz yol. " : " ") + outline();

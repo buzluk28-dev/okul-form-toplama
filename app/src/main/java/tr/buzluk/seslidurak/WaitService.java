@@ -23,7 +23,8 @@ public class WaitService extends Service {
         } catch (RuntimeException e) { stopSelf(); return START_NOT_STICKY; }
         if (w != null) w.stop();
         if (sp == null) sp = Speaker.acquire(this);
-        if (wl == null) { wl = ((PowerManager) getSystemService(POWER_SERVICE)).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "seslidurak:bekleme"); wl.acquire(2 * 60 * 60 * 1000L); }
+        if (wl == null) { wl = ((PowerManager) getSystemService(POWER_SERVICE)).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "seslidurak:bekleme"); wl.setReferenceCounted(false); }
+        wl.acquire(2 * 60 * 60 * 1000L + 60000);
         running = true;
         String arac = i.getStringExtra("arac");
         ArrayList<String> haric = i.getStringArrayListExtra("haric");

@@ -1,6 +1,6 @@
 package tr.buzluk.seslidurak;
 
-import android.app.Activity;
+import android.app.*;
 import android.content.Intent;
 import android.os.*;
 import android.view.View;
@@ -10,9 +10,9 @@ import java.util.*;
 /** Yolculuk sırasında parmakla süpürerek okunan ekran. Yazılar yerinde yenilenir, okunan satır kaymaz. */
 public class TripActivity extends Activity {
     /** Servisin verdiği anlık durum. */
-    static final class View1 { String key = "", listTitle = ""; final List<String> top = new ArrayList<>(), rows = new ArrayList<>(); }
+    static final class View1 { boolean active, more; String key = "", listTitle = ""; final List<String> top = new ArrayList<>(), rows = new ArrayList<>(); }
 
-    private LinearLayout top, list; private TextView listHead; private String key = null;
+    private LinearLayout top, list; private TextView listHead; private Button next, stop; private String key = null;
     private final Handler h = new Handler(Looper.getMainLooper());
     private final Runnable tick = new Runnable() { @Override public void run() { refresh(); h.postDelayed(this, 1000); } };
 
@@ -21,21 +21,26 @@ public class TripActivity extends Activity {
         int p = (int) (16 * getResources().getDisplayMetrics().density);
         LinearLayout v = new LinearLayout(this); v.setOrientation(LinearLayout.VERTICAL); v.setPadding(p, p, p, p);
         top = new LinearLayout(this); top.setOrientation(LinearLayout.VERTICAL); v.addView(top);
-        button(v, "Sesli söyle", TripService.WHERE); button(v, "Sonraki adıma geç", TripService.NEXT); button(v, "Yolculuğu durdur", TripService.STOP);
+        button(v, "Sesli söyle", TripService.WHERE, null);
+        next = button(v, "Sonraki adıma geç", TripService.NEXT, "Şu anki adım bitirilip sonrakine geçilsin mi?"); stop = button(v, "Yolculuğu durdur", TripService.STOP, "Yolculuk durdurulsun mu? Durak uyarıları kesilir.");
+        setVolumeControlStream(android.media.AudioManager.STREAM_MUSIC);
         listHead = new TextView(this); listHead.setTextSize(22); listHead.setPadding(0, p, 0, p / 2); if (Build.VERSION.SDK_INT >= 28) listHead.setAccessibilityHeading(true); v.addView(listHead);
         list = new LinearLayout(this); list.setOrientation(LinearLayout.VERTICAL); v.addView(list);
         ScrollView s = new ScrollView(this); s.addView(v); setContentView(s);
     }
-    private void button(LinearLayout v, String t, String action) {
+    /** ask: yanlışlıkla dokununca yolculuk bozulmasın diye sorulan soru. */
+    private Button button(LinearLayout v, String t, String action, String ask) {
         Button b = new Button(this); b.setText(t); b.setAllCaps(false); b.setTextSize(20); v.addView(b);
-        b.setOnClickListener(x -> { if (TripService.running) startService(new Intent(this, TripService.class).setAction(action)); });
+        Runnable go = () -> { if (TripService.running) startService(new Intent(this, TripService.class).setAction(action)); };
+        b.setOnClickListener(x -> { if (ask == null) go.run(); else new AlertDialog.Builder(this).setTitle(ask).setPositiveButton("Evet", (d, w) -> go.run()).setNegativeButton("Hayır", null).show(); });
+        return b;
     }
     @Override protected void onResume() { super.onResume(); tick.run(); }
     @Override protected void onPause() { h.removeCallbacks(tick); super.onPause(); }
 
     private void refresh() {
         View1 s = TripService.snapshot();
-        fill(top, s.top, 22);
+        fill(top, s.top, 22); next.setVisibility(s.more ? View.VISIBLE : View.GONE); stop.setVisibility(s.active ? View.VISIBLE : View.GONE);
         if (!s.key.equals(key)) { key = s.key; list.removeAllViews(); }
         set(listHead, s.listTitle); listHead.setVisibility(s.rows.isEmpty() ? View.GONE : View.VISIBLE);
         fill(list, s.rows, 20);

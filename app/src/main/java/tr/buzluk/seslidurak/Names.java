@@ -54,6 +54,6 @@ public final class Names {
     /** "ÇUBUK LİSESİ" ile "çubuk lisesi" ve "cubuk lisesi" aynı sayılsın. */
     public static String fold(String s) {
         return s.toLowerCase(TR).replace('ı', 'i').replace('ş', 's').replace('ç', 'c')
-                .replace('ğ', 'g').replace('ü', 'u').replace('ö', 'o').replace('â', 'a').replace('î', 'i');
+                .replace('ğ', 'g').replace('ü', 'u').replace('ö', 'o').replace('â', 'a').replace('î', 'i').replace('û', 'u');
     }
 }

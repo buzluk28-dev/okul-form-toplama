@@ -87,15 +87,15 @@ final class BusWatch {
             return;
         }
         missing = 0; now = b;
-        if (onChange != null) onChange.run();
         if (b == null) {
             here = false;
             note = plan != null ? plan.hat + ": " + plan.note + "." : "Şu anda bu durağa gelen " + hat.replace(",", " ya da ") + " görünmüyor.";
             String key = note.replaceAll("\\d+ (saat|dakika|saniye)", "");
             if (speak && !key.equals(lastNote)) { out.say(note, false); lastNote = key; }
-            arac = "";
+            arac = ""; if (onChange != null) onChange.run();
             return;
         }
+        if (onChange != null) onChange.run();
         lastNote = "";
         if (!speak) return;
         int m = b.minutes(), lv = b.arrived() ? 7 : b.left() <= 60 ? 6 : m <= 5 ? 7 - m : m <= 10 ? 1 : 0;   // son beş dakikada her dakika
