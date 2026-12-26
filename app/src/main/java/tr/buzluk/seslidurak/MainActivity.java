@@ -614,8 +614,8 @@ public class MainActivity extends Activity {
                         }
                         String[] t = new String[r.size()]; for (int i = 0; i < t.length; i++) t[i] = r.get(i).summary();
                         Leg fw = r.get(0).firstWalk(); boolean far = fw != null && fw.metre > 1800;
-                        say((far ? "Yakınınızda uygun durak yok. Önce " + WalkGuide.m(fw.metre) + " yürüyüp " + fw.place() + " gideceksiniz, oradan otobüse bineceksiniz. Yol uzun, kaldırım olmayan yerler olabilir. " : "") + r.size() + " yol bulundu." + (Planner.noTimes ? " EGO yanıt vermiyor, otobüs saatleri kesin değil." : ""));
-                        new AlertDialog.Builder(this).setTitle(p.ad + " için yollar").setItems(t, (d, i) -> { Planner.Route x = r.get(i); if (x.legs.size() == 1 && x.legs.get(0).type == Leg.WALK) walkTo(p); else detail(x, p, la, ln); }).setNeutralButton("Google önerileri", (d, i) -> openMaps(true)).setNegativeButton("Vazgeç", null).show();
+                        String head = far ? "Yakınınızda uygun durak yok. Önce " + WalkGuide.m(fw.metre) + " yürüyüp " + fw.goal() + "gideceksiniz, oradan bineceksiniz. Yol uzun, kaldırım olmayan yerler olabilir. " : ""; say(head + r.size() + " yol bulundu." + (Planner.noTimes ? " EGO yanıt vermiyor, otobüs saatleri kesin değil." : ""));
+                        new AlertDialog.Builder(this).setTitle(head + p.ad + " için yollar").setItems(t, (d, i) -> { Planner.Route x = r.get(i); if (x.legs.size() == 1 && x.legs.get(0).type == Leg.WALK) walkTo(p); else detail(x, p, la, ln); }).setNeutralButton("Google önerileri", (d, i) -> openMaps(true)).setNegativeButton("Vazgeç", null).show();
                     });
                 } catch (Planner.NoTimes e) {
                     runOnUiThread(() -> { if (!gone()) noRoute(p, l.getLatitude(), l.getLongitude()); });

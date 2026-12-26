@@ -145,12 +145,16 @@ final class Planner {
 
     static List<Route> plan(Context ctx, double a, double b, Place to) throws Exception {
         // Yakında durak yoksa vazgeçilmez: en çok iki buçuk saatlik yürüyüşle ulaşılan duraklar da aranır.
-        List<Route> r = new ArrayList<>(); try { r = plan(ctx, a, b, to, 1500, 1800); } catch (NoTimes ignored) { }
+        List<Route> r = new ArrayList<>(); long now = System.currentTimeMillis(); try { r = plan(ctx, a, b, to, 1500, 1800, now); } catch (NoTimes ignored) { }
         for (Route x : r) if (x.transit()) return r;
-        List<Route> w = plan(ctx, a, b, to, 9000, 9000); return w.isEmpty() ? r : w;
+        List<Route> w = new ArrayList<>(); try { w = plan(ctx, a, b, to, 9000, 9000, now + 15 * 60000); } catch (NoTimes ignored) { }
+        for (Route x : w) if (x.transit()) return w;
+        // Yürüyüş bitene kadar son otobüs kaçıyorsa yarın sabahın yolları aranır.
+        Calendar c = Calendar.getInstance(TimeZone.getTimeZone("Europe/Istanbul")); if (c.get(Calendar.HOUR_OF_DAY) >= 5) c.add(Calendar.DATE, 1); c.set(Calendar.HOUR_OF_DAY, 6); c.set(Calendar.MINUTE, 0);
+        w = plan(ctx, a, b, to, 9000, 9000, c.getTimeInMillis()); return w.isEmpty() ? r : w;
     }
-    private static List<Route> plan(Context ctx, double a, double b, Place to, int pre, int post) throws Exception {
-        String from = "fromPlace=" + a + "," + b + "&time=" + e(iso(System.currentTimeMillis() + (pre > 1500 ? 15 * 60000 : 0))) + "&maxPreTransitTime=" + pre, point = "&toPlace=" + to.lat + "," + to.lng + "&maxPostTransitTime=" + post + "&numItineraries=5";
+    private static List<Route> plan(Context ctx, double a, double b, Place to, int pre, int post, long at) throws Exception {
+        String from = "fromPlace=" + a + "," + b + "&time=" + e(iso(at)) + "&maxPreTransitTime=" + pre, point = "&toPlace=" + to.lat + "," + to.lng + "&maxPostTransitTime=" + post + "&numItineraries=5";
         List<String> q = new ArrayList<>(); List<Double> extra = new ArrayList<>();
         // Az aktarmalı yollar ayrıca sorulur, yoksa servis yalnızca birkaç dakika kazandıran aktarmaları gösteriyor.
         q.add(from + point + "&maxTransfers=0"); q.add(from + point + "&maxTransfers=1&additionalTransferTime=3"); q.add(from + point + "&maxTransfers=2&additionalTransferTime=4");
