@@ -12,6 +12,9 @@ import java.util.*;
 final class Planner {
     static final class Place { String ad, adres = "", kod = ""; double lat, lng; boolean yak, main; String label = ""; }
     static final class Route {
+        boolean transit() { for (Leg l : legs) if (l.type != Leg.WALK) return true; return false; }
+        /** İlk binişe kadar yürünecek yol. */
+        Leg firstWalk() { return legs.size() > 1 && legs.get(0).type == Leg.WALK ? legs.get(0) : null; }
         List<Leg> legs = new ArrayList<>(); long start, end; int transfers; JSONArray raw; String title = "";
         double walk() { double d = 0; for (Leg l : legs) if (l.type == Leg.WALK) d += l.metre; return d; }
         String summary() {
@@ -33,7 +36,7 @@ final class Planner {
             return read(h);
         } finally { h.disconnect(); }
     }
-    private static final String UA = "EgoSesliDurak/2.1 (https://github.com/buzluk28-dev/okul-form-toplama)";
+    private static final String UA = "EgoSesliDurak/2.2 (https://github.com/buzluk28-dev/okul-form-toplama)";
     private static String read(HttpURLConnection h) throws IOException {
         ByteArrayOutputStream o = new ByteArrayOutputStream(); byte[] b = new byte[16384]; int n;
         try (InputStream in = h.getInputStream()) { while ((n = in.read(b)) > 0) o.write(b, 0, n); }
@@ -68,7 +71,7 @@ final class Planner {
     /** Yer EGO'nun hizmet alanı dışında mı? Yakında EGO durağı aranır; ağ isteği yapabilir. */
     static boolean outside(double lat, double lng) {
         if (!inside(lat, lng)) return true; double km = TripEngine.dist(lat, lng, 39.925, 32.855) / 1000; if (km < 20) return false;
-        try { return EgoApi.near(lat, lng, 3000).isEmpty(); } catch (Exception e) { return km > 90; }
+        try { return stopsAround(lat, lng, 9).isEmpty(); } catch (IOException | JSONException e) { return km > 90; }
     }
 
     /** wide: bütün Türkiye; değilse Ankara ve çevresi. */
@@ -119,6 +122,17 @@ final class Planner {
 
     /** Son aramada saatler alınamadığı için otobüslü yollar gösterilemedi. */
     static volatile boolean noTimes;
+    /** Servisin UTC saatinden Türkiye saatiyle günün dakikası; gece yarısından sonrası önceki güne eklenir. */
+    private static int minute(String iso) { if (iso.length() < 16) return -1; try { int m = (Integer.parseInt(iso.substring(11, 13)) * 60 + Integer.parseInt(iso.substring(14, 16)) + 180) % 1440; return m < 180 ? m + 1440 : m; } catch (NumberFormatException e) { return -1; } }
+
+    /** Bir noktanın çevresindeki EGO durakları, yakından uzağa. EGO kapalıyken de çalışır. */
+    static List<Place> stopsAround(double lat, double lng, double km) throws IOException, JSONException {
+        double y = km / 111.2, x = y / Math.cos(Math.toRadians(lat)); String u = String.format(Locale.US, "https://api.transitous.org/api/v1/map/stops?min=%.5f,%.5f&max=%.5f,%.5f", lat - y, lng - x, lat + y, lng + x);
+        JSONArray t = new JSONArray(get(u)); List<Place> r = new ArrayList<>();
+        for (int i = 0; i < t.length(); i++) { JSONObject o = t.getJSONObject(i); if (!o.optString("stopId").startsWith("tr-ankara_")) continue; Place p = new Place(); p.kod = kod(o); p.ad = Names.speak(o.optString("name")); if (!Names.fold(p.ad).contains("durag")) p.ad += " durağı"; p.lat = o.getDouble("lat"); p.lng = o.getDouble("lon"); if (TripEngine.dist(lat, lng, p.lat, p.lng) <= km * 1000) r.add(p); }
+        r.sort(Comparator.comparingDouble(p -> TripEngine.dist(lat, lng, p.lat, p.lng))); return r;
+    }
+
     private static final String API = "https://api.transitous.org/api/v5/plan?";
     private static String iso(long t) { java.text.SimpleDateFormat f = new java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US); f.setTimeZone(TimeZone.getTimeZone("UTC")); return f.format(new Date(t)); }
     private static String kod(JSONObject stop) { String id = stop.optString("stopId"); return id.substring(id.lastIndexOf('_') + 1); }
@@ -130,7 +144,13 @@ final class Planner {
     static final class NoTimes extends IOException { NoTimes() { super("saat yok"); } }
 
     static List<Route> plan(Context ctx, double a, double b, Place to) throws Exception {
-        String from = "fromPlace=" + a + "," + b + "&time=" + e(iso(System.currentTimeMillis())) + "&maxPreTransitTime=1500", point = "&toPlace=" + to.lat + "," + to.lng + "&maxPostTransitTime=1800&numItineraries=5";
+        // Yakında durak yoksa vazgeçilmez: en çok iki buçuk saatlik yürüyüşle ulaşılan duraklar da aranır.
+        List<Route> r = new ArrayList<>(); try { r = plan(ctx, a, b, to, 1500, 1800); } catch (NoTimes ignored) { }
+        for (Route x : r) if (x.transit()) return r;
+        List<Route> w = plan(ctx, a, b, to, 9000, 9000); return w.isEmpty() ? r : w;
+    }
+    private static List<Route> plan(Context ctx, double a, double b, Place to, int pre, int post) throws Exception {
+        String from = "fromPlace=" + a + "," + b + "&time=" + e(iso(System.currentTimeMillis() + (pre > 1500 ? 15 * 60000 : 0))) + "&maxPreTransitTime=" + pre, point = "&toPlace=" + to.lat + "," + to.lng + "&maxPostTransitTime=" + post + "&numItineraries=5";
         List<String> q = new ArrayList<>(); List<Double> extra = new ArrayList<>();
         // Az aktarmalı yollar ayrıca sorulur, yoksa servis yalnızca birkaç dakika kazandıran aktarmaları gösteriyor.
         q.add(from + point + "&maxTransfers=0"); q.add(from + point + "&maxTransfers=1&additionalTransferTime=3"); q.add(from + point + "&maxTransfers=2&additionalTransferTime=4");
@@ -145,7 +165,7 @@ final class Planner {
                 List<String> n = neighbours(k); if (n.isEmpty() || rail++ >= 2) continue;
                 for (String v : n) { q.add(from + "&toPlace=tr-ankara_" + k + "&via=tr-ankara_" + v + "&numItineraries=3&maxTransfers=3&additionalTransferTime=3"); extra.add(m); }
             }
-            if (rail > 0) { q.add(from.replace("maxPreTransitTime=1500", "maxPreTransitTime=1800") + "&toPlace=" + to.lat + "," + to.lng + "&maxPostTransitTime=1800&numItineraries=3&transitModes=SUBWAY,TRAM"); extra.add(0.0); }
+            if (rail > 0) { q.add(from.replace("maxPreTransitTime=1500", "maxPreTransitTime=1800") + "&toPlace=" + to.lat + "," + to.lng + "&maxPostTransitTime=" + post + "&numItineraries=3&transitModes=SUBWAY,TRAM"); extra.add(0.0); }
         } catch (Exception ignored) { }
         java.util.concurrent.ExecutorService ex = java.util.concurrent.Executors.newFixedThreadPool(6);
         List<Cand> all = new ArrayList<>(); Exception err = null; int ok = 0; Route direct = null; boolean egoDown = false;
@@ -175,6 +195,11 @@ final class Planner {
                 if (v != null) times.put(n, v); }));
             for (java.util.concurrent.Future<?> x : g) x.get();
             egoDown = good0.get() == 0 && bad.get() > 0;
+            // EGO kapalıysa yol servisinin kendi tarifesi kullanılır ve kullanıcıya saatlerin kesin olmadığı söylenir.
+            if (egoDown) for (Cand c : all) for (JSONObject l : c.ride) {
+                String n = l.optString("routeShortName") + "|" + kod(l.getJSONObject("from")); int m = minute(l.optString("startTime")); if (m < 0) continue;
+                List<Integer> v = times.get(n); if (v == null) times.put(n, v = new ArrayList<>()); if (!v.contains(m)) { v = new ArrayList<>(v); v.add(m); Collections.sort(v); times.put(n, v); }
+            }
         } finally { ex.shutdown(); }
         if (ok == 0) throw err == null ? new IOException("yanıt yok") : err;
 

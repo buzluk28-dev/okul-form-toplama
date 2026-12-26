@@ -470,7 +470,9 @@ public class MainActivity extends Activity {
     }
 
     /** Ankara dışındaki yer için uyarıp Google Haritalar'a geçer. */
-    private void outside(Planner.Place p, String why) { googleModes(p, why + " Google Haritalar'la devam edilebilir."); }
+    private void outside(Planner.Place p, String why) {
+        new AlertDialog.Builder(this).setTitle(why + " Google Haritalar'la devam edilebilir.").setItems(new String[]{"Google Haritalar'la git", "Yine de bu programla dene"}, (d, i) -> { if (i == 0) googleModes(p, p.ad + ". Google Haritalar'la nasıl gideceksiniz?"); else ownModes(p); }).setNegativeButton("Vazgeç", null).show();
+    }
     private void googleModes(Planner.Place p, String title) {
         new AlertDialog.Builder(this).setTitle(title + (p.adres.isEmpty() ? "" : " Adres: " + p.adres + ".") + " Haritalar açılınca Başlat düğmesine basın.").setItems(new String[]{"Arabayla", "Toplu taşımayla", "Yürüyerek"}, (d, i) -> { remember(p); google(p, i); }).setNegativeButton("Vazgeç", null).show();
     }
@@ -486,6 +488,23 @@ public class MainActivity extends Activity {
             boolean out = Planner.outside(p.lat, p.lng);
             runOnUiThread(() -> { if (gone()) return; if (out) outside(p, p.ad + ", Ankara toplu taşıma ağının dışında."); else modes(p); });
         }).start();
+    }
+    /** Otobüslü yol yoksa Haritalar'a kendiliğinden geçilmez, ne yapılacağını kullanıcı seçer. */
+    private void noRoute(Planner.Place p, double la, double ln) {
+        say(p.ad + " için otobüslü yol bulunamadı.");
+        new AlertDialog.Builder(this).setTitle(p.ad + " için otobüslü yol bulunamadı. Ne yapmak istersiniz?").setItems(new String[]{"En yakın durağa yürü", "Hedefe yürüyerek git", "Google Haritalar'la git"}, (d, i) -> {
+            if (i == 1) { walkTo(p); return; }
+            if (i == 2) { googleModes(p, p.ad + ". Google Haritalar'la nasıl gideceksiniz?"); return; }
+            say("En yakın duraklar aranıyor.");
+            new Thread(() -> {
+                List<Planner.Place> r = new ArrayList<>(); try { r.addAll(Planner.stopsAround(la, ln, 12)); } catch (Exception ignored) { }
+                runOnUiThread(() -> {
+                    if (gone()) return; if (r.isEmpty()) { say("12 kilometre çevrenizde EGO durağı bulunamadı."); return; }
+                    int n = Math.min(6, r.size()); String[] t = new String[n]; for (int k = 0; k < n; k++) t[k] = r.get(k).ad + ", kuş uçuşu " + WalkGuide.m(TripEngine.dist(la, ln, r.get(k).lat, r.get(k).lng)); say("");
+                    new AlertDialog.Builder(this).setTitle("En yakın duraklar").setItems(t, (e, k) -> walkTo(r.get(k))).setNegativeButton("Vazgeç", null).show();
+                });
+            }).start();
+        }).setNegativeButton("Vazgeç", null).show();
     }
     private void modes(Planner.Place p) {
         new AlertDialog.Builder(this).setTitle(p.ad + "." + (p.yak ? " Konumu yaklaşık." : "") + " Google Haritalar'la mı gideceksiniz?").setItems(new String[]{"Hayır, bu programla", "Evet, Google Haritalar'la"}, (d, i) -> { if (i == 0) ownModes(p); else googleModes(p, p.ad + ". Google Haritalar'la nasıl gideceksiniz?"); }).setNegativeButton("Vazgeç", null).show();
@@ -590,17 +609,16 @@ public class MainActivity extends Activity {
                     runOnUiThread(() -> {
                         if (gone()) return;
                         if (r.isEmpty()) {
-                            outside(p, "Buradan " + p.ad + " için EGO ile yol bulunamadı.");
+                            noRoute(p, la, ln);
                             return;
                         }
                         String[] t = new String[r.size()]; for (int i = 0; i < t.length; i++) t[i] = r.get(i).summary();
-                        say(r.size() + " yol bulundu." + (Planner.noTimes ? " EGO yanıt vermediği için otobüslü yollar eksik olabilir. Google önerileri düğmesini deneyin." : ""));
+                        Leg fw = r.get(0).firstWalk(); boolean far = fw != null && fw.metre > 1800;
+                        say((far ? "Yakınınızda uygun durak yok. Önce " + WalkGuide.m(fw.metre) + " yürüyüp " + fw.place() + " gideceksiniz, oradan otobüse bineceksiniz. Yol uzun, kaldırım olmayan yerler olabilir. " : "") + r.size() + " yol bulundu." + (Planner.noTimes ? " EGO yanıt vermiyor, otobüs saatleri kesin değil." : ""));
                         new AlertDialog.Builder(this).setTitle(p.ad + " için yollar").setItems(t, (d, i) -> { Planner.Route x = r.get(i); if (x.legs.size() == 1 && x.legs.get(0).type == Leg.WALK) walkTo(p); else detail(x, p, la, ln); }).setNeutralButton("Google önerileri", (d, i) -> openMaps(true)).setNegativeButton("Vazgeç", null).show();
                     });
                 } catch (Planner.NoTimes e) {
-                    runOnUiThread(() -> { if (gone()) return; say("");
-                        new AlertDialog.Builder(this).setTitle("Otobüs saatleri alınamadı").setMessage(EgoApi.why(this) + " Bu yüzden otobüslü yol gösteremiyorum. Google Haritalar'ın toplu taşıma önerilerini açabilirsiniz.")
-                                .setPositiveButton("Google önerileri", (d, w) -> openMaps(true)).setNegativeButton("Kapat", null).show(); });
+                    runOnUiThread(() -> { if (!gone()) noRoute(p, l.getLatitude(), l.getLongitude()); });
                 } catch (Exception e) { runOnUiThread(() -> say("Yol tarifi alınamadı. Yol tarifi sunucusuna ulaşılamıyor, biraz sonra yeniden deneyin.")); }
             }).start();
         });
