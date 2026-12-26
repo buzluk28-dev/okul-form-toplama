@@ -75,10 +75,22 @@ def go(u, f, ad):
     print(adb("shell", "dumpsys", "notification", "--noredact")[:0]); print("BILDIRIM", _re.findall(r"android.(?:title|text|subText|bigText)=\\w+ \\(([^)]*)\\)", adb("shell", "dumpsys", "notification", "--noredact"))[:12])
 ST = lambda: adb("shell", "am", "start", "-a", "android.intent.action.MAIN", "-c", "android.intent.category.LAUNCHER", "-n", P + "/.MainActivity")
 adb("logcat", "-c"); A = (40.2391, 33.0345)
-for k in range(3): adb("shell", "input", "keyevent", "3"); time.sleep(2.5); ST(); fixes(2); time.sleep(4); log("acilis %d" % k)
-adb("shell", "am", "force-stop", P); ST(); fixes(2); time.sleep(4); log("kapatip acinca")
-adb("shell", "input", "keyevent", "3"); time.sleep(2); adb("shell", "cmd", "location", "set-location-enabled", "false"); ST(); time.sleep(7); log("konum kapali"); adb("shell", "cmd", "location", "set-location-enabled", "true"); fixes(6); log("konum acildi")
-top(); tap("Hattı listeden"); time.sleep(8); typ("Numara ya da", "487"); tap("487, "); wait_line(); choose()
-for _ in range(3): geo(*S[0]); time.sleep(1)
-top(); tap("Yolculuğu başlat"); fixes(1); geo(*S[0]); time.sleep(3); show("yolculuk"); log("yolculuk basi")
-print("== cokme kaydi"); print(adb("logcat", "-d", "-b", "crash")[:6000])
+
+import time
+def go2(ad, at, q, steps=True):
+    global A
+    A = at; adb("shell", "am", "force-stop", P); fixes(3); ST(); fixes(5); adb("logcat", "-c"); print("######", ad); ask(q)
+    pick(0); time.sleep(4); show("secim " + ad)
+    anytap("Hayır") and anytap("Toplu")
+    for _ in range(12): fixes(3)
+    show("sonuc " + ad); log("ses " + ad)
+BATI=(40.2386,32.9700); DOGU=(40.2300,33.0950); CUBUK=(40.2391,33.0345)
+go2("dogu 5 km", DOGU, "kizilay"); 
+if any("yollar" in n[0] for n in nodes()):
+    pick(0); time.sleep(25); show("ayrinti"); anytap("YÖNLENDİRMEYİ") or anytap("Yönlendirmeyi"); fixes(20); show("yolculuk"); log("yolculuk")
+go2("bati 6 km", BATI, "kizilay")
+go2("normal", CUBUK, "kizilay")
+go2("sehir disi", CUBUK, "eskisehir")
+go2("yol yok", (39.70, 32.05), "kizilay")
+anytap("En yakın durağa"); time.sleep(8); show("en yakin"); log("en yakin")
+print("COKME", [l for l in adb("logcat","-d","-b","crash").splitlines() if "seslidurak" in l][:5])
