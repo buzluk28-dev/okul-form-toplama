@@ -45,16 +45,24 @@ final class Planner {
     static List<Place> search(Context c, String q) throws IOException {
         List<Rank.C> in = new ArrayList<>(), out = new ArrayList<>(); IOException err = null; String city = Rank.city(q); boolean good = false;
         try { in = Rank.rank(q, collect(c, q, false)); } catch (IOException e) { err = e; }
-        for (Rank.C x : in) good |= x.main && Rank.covers(q, x);
-        // Ankara'da karşılığı yoksa ya da başka bir ilin adı geçiyorsa bütün Türkiye'de aranır.
-        if (!good || !city.isEmpty()) try {
-            List<Rank.C> w = collect(c, q, true); w.removeIf(x -> !Rank.covers(q, x));
-            for (Rank.C x : Rank.rank(city.isEmpty() ? q : Rank.without(q, city), w)) if (x.main) out.add(x);
+        boolean exact = false; for (Rank.C x : in) if (x.main) { good |= Rank.covers(q, x); exact |= Rank.exact(x); }
+        // Ankara'da tam karşılığı yoksa ya da başka bir ilin adı geçiyorsa bütün Türkiye'de aranır.
+        if (!exact || !city.isEmpty()) try {
+            List<Rank.C> all = collect(c, q, true), w = new ArrayList<>(all); w.removeIf(x -> !Rank.covers(q, x));
+            for (Rank.C x : Rank.rank(city.isEmpty() ? q : Rank.without(q, city), w)) if (x.main && Rank.full(x) && (!good || !city.isEmpty() || Rank.exact(x))) other(out, x);
+            // "Eskişehir Garı" haritada yalnızca "Eskişehir" istasyonu olabilir: ildeki ilk sonuçlar gösterilir.
+            if (out.isEmpty() && !city.isEmpty() && !good) for (Rank.C x : all) if (out.size() < 4 && Rank.covers(city, x)) { x.station = x.tag.equals("railway=station"); other(out, x); }
         } catch (IOException e) { if (err != null) throw e; }
         if (!out.isEmpty() && !good) for (Rank.C x : in) x.main = false;
+        if (exact) { List<Rank.C> t = new ArrayList<>(in); t.removeIf(x -> !x.main); in.removeAll(t); t.addAll(out); out = t; }
         List<Place> l = new ArrayList<>(); out.addAll(in);
         for (Rank.C x : out) { Place p = (Place) x.ref; p.main = x.main; p.label = x.label(); l.add(p); }
         return l;
+    }
+    /** Aynı yerin aynı adlı kopyaları bir kez gösterilir. */
+    private static void other(List<Rank.C> out, Rank.C x) {
+        for (Rank.C y : out) if (Names.fold(y.ad).equals(Names.fold(x.ad)) && TripEngine.dist(x.lat, x.lng, y.lat, y.lng) < 50000) return;
+        x.main = true; out.add(x);
     }
     private static boolean inside(double lat, double lng) { return lat >= 38.6 && lat <= 40.9 && lng >= 31.4 && lng <= 34.1; }
     /** Yer EGO'nun hizmet alanı dışında mı? Yakında EGO durağı aranır; ağ isteği yapabilir. */

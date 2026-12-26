@@ -29,6 +29,8 @@ public final class Rank {
     public static String city(String q) { for (String t : tokens(q)) if (CITY.contains(t)) return t; return ""; }
     /** Sorgudan ili çıkarır; geriye bir şey kalmıyorsa olduğu gibi bırakır. */
     public static String without(String q, String city) { StringBuilder b = new StringBuilder(); for (String w : q.trim().split("\\s+")) if (!tokens(w).contains(city)) b.append(b.length() > 0 ? " " : "").append(w); return b.length() == 0 ? q : b.toString(); }
+    public static boolean exact(C c) { return c.tok != null && c.miss == 0 && c.extra == 0; }
+    public static boolean full(C c) { return c.tok != null && c.miss == 0; }
     /** Aranan sözcüklerin hepsi adda ya da adreste var mı? */
     public static boolean covers(String q, C c) { List<String> t = tokens(c.ad + " " + c.adres); for (String w : tokens(q)) if (w.length() > 1 && !w.matches("\\d.*") && !SKIP.contains(w) && !has(t, w)) return false; return true; }
 

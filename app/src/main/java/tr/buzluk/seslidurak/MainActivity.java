@@ -463,6 +463,8 @@ public class MainActivity extends Activity {
                 List<Planner.Place> r = Planner.search(this, q);
                 runOnUiThread(() -> {
                     if (gone()) return;
+                    int cut = q.trim().lastIndexOf(' ');
+                    if (r.isEmpty() && cut > 2) { find(q.trim().substring(0, cut)); return; }   // son sözcük olmadan yeniden denenir
                     if (r.isEmpty()) { say(q + " bulunamadı. Mahalle ve sokak adını yazarak ya da yakındaki bilinen bir yeri yazarak deneyin."); return; }
                     results(r, false);
                 });
