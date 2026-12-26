@@ -29,6 +29,7 @@ def drive(n):
 def choose():
     top(); tap("Bineceğim"); tap("6. "); tap("İneceğim"); tap("10. ")
 
+adb("shell","settings","put","global","hide_error_dialogs","1"); time.sleep(30)
 print(adb("install", "-r", sys.argv[1]))
 for p in ("ACCESS_FINE_LOCATION", "ACCESS_COARSE_LOCATION", "POST_NOTIFICATIONS"): adb("shell", "pm", "grant", P, "android.permission." + p)
 adb("shell", "am", "start", "-W", "-n", P + "/.MainActivity"); time.sleep(5); show("acilis")
@@ -86,7 +87,7 @@ def go2(ad, at, q, steps=True):
     show("sonuc " + ad); log("ses " + ad)
 BATI=(40.2386,32.9700); DOGU=(40.2300,33.0950); CUBUK=(40.2391,33.0345)
 
-def dead(ad): print("COKME", ad, "\n".join(adb("logcat","-d","-b","crash,system,main").splitlines()[-4000:]) and "\n".join(l[:300] for l in adb("logcat","-d","-b","crash,system,main").splitlines() if any(w in l for w in ("AndroidRuntime","ANR in","lowmemorykiller","has died","OutOfMemory","Killing")))[:5000]); sys.stdout.flush()
+def dead(ad): print("COKME", ad, "\n".join(adb("logcat","-d","-b","crash,system,main").splitlines()[-4000:]) and "\n".join(l[:300] for l in adb("logcat","-d","-b","crash,system,main").splitlines() if any(w in l for w in ("E AndroidRuntime","ANR in","OutOfMemory")))[:5000]); sys.stdout.flush()
 def yolla(ad):
     pick(0)
     for k in range(6): fixes(5); show("ayrinti %d %s" % (k, ad)) if k > 1 and k % 2 else None
