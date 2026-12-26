@@ -82,7 +82,7 @@ def go2(ad, at, q, steps=True):
     A = at; adb("shell", "am", "force-stop", P); fixes(3); ST(); fixes(5); adb("logcat", "-c"); print("######", ad); ask(q)
     pick(0); time.sleep(4); show("secim " + ad)
     anytap("Hayır") and anytap("Toplu")
-    for _ in range(12): fixes(3)
+    for _ in range(24): fixes(3)
     show("sonuc " + ad); log("ses " + ad)
 BATI=(40.2386,32.9700); DOGU=(40.2300,33.0950); CUBUK=(40.2391,33.0345)
 
@@ -91,6 +91,8 @@ def yolla(ad):
     pick(0)
     for k in range(6): fixes(5); show("ayrinti %d %s" % (k, ad)) if k > 1 and k % 2 else None
     dead(ad); anytap("YÖNLENDİRMEYİ") or anytap("Yönlendirmeyi") or anytap("YÖNLENDIRMEYI"); fixes(25); show("yolculuk " + ad); log("yolculuk " + ad); dead(ad)
-go2("dogu 5 km", DOGU, "kizilay"); yolla("dogu")
+
 go2("bati 6 km", BATI, "kizilay"); yolla("bati")
-go2("normal", CUBUK, "kizilay"); yolla("normal")
+go2("terminal", (40.2325,33.0140), "kizilay")
+go2("dogu 5 km", DOGU, "kizilay"); yolla("dogu")
+go2("yok", (40.05,32.35), "kizilay"); anytap("En yakın durağa"); time.sleep(9); show("en yakin")
