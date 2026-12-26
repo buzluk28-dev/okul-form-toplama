@@ -24,7 +24,7 @@ final class Front {
 
     static void enter(Activity a) {
         // İzin penceresi gibi bir anlık kesintide ses çalmaz.
-        if (shown++ == 0 && (left < 0 || SystemClock.elapsedRealtime() - left > 1500)) { chime(a); startGps(a); }
+        if (shown++ == 0 && (left < 0 || SystemClock.elapsedRealtime() - left > 600)) { chime(a); startGps(a); }
         else if (shown == 1) startGps(a);
     }
     static void leave() { if (shown > 0 && --shown == 0) { left = SystemClock.elapsedRealtime(); stopGps(); } }
@@ -42,8 +42,7 @@ final class Front {
     /** İzin verildikten sonra da çağrılır. */
     static void startGps(Context c) {
         if (busy() || gps != null || shown == 0 || c.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) return;
-        Context app = c.getApplicationContext(); LocationManager m = (LocationManager) app.getSystemService(Context.LOCATION_SERVICE); sp = Speaker.acquire(app);
-        if (Build.VERSION.SDK_INT >= 28 && !m.isLocationEnabled()) sp.say("Telefonun konum özelliği kapalı. Lütfen açın.", false);
+        Context app = c.getApplicationContext(); sp = Speaker.acquire(app);
         gps = new GpsState(TripEngine.MAX_ACC, (on, t) -> { if (busy()) stopGps(); else if (sp != null) sp.say(t, false); }); lm = Gps.start(app, FIX);
     }
     static void stopGps() {
