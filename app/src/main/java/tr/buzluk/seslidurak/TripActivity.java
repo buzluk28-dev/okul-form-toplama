@@ -22,6 +22,8 @@ public class TripActivity extends Activity {
         LinearLayout v = new LinearLayout(this); v.setOrientation(LinearLayout.VERTICAL); v.setPadding(p, p, p, p);
         top = new LinearLayout(this); top.setOrientation(LinearLayout.VERTICAL); v.addView(top);
         button(v, "Sesli söyle", TripService.WHERE, null);
+        Button m = new Button(this); m.setText("Burayı işaretle"); m.setAllCaps(false); m.setTextSize(20); v.addView(m);
+        m.setOnClickListener(x -> { double[] p = TripService.position(); if (p == null) tell("GPS bağlı değil, işaretlenemedi."); else Marks.ask(this, p[0], p[1], this::tell); });
         next = button(v, "Sonraki adıma geç", TripService.NEXT, "Şu anki adım bitirilip sonrakine geçilsin mi?"); stop = button(v, "Yolculuğu durdur", TripService.STOP, "Yolculuk durdurulsun mu? Durak uyarıları kesilir.");
         setVolumeControlStream(android.media.AudioManager.STREAM_MUSIC);
         listHead = new TextView(this); listHead.setTextSize(22); listHead.setPadding(0, p, 0, p / 2); if (Build.VERSION.SDK_INT >= 28) listHead.setAccessibilityHeading(true); v.addView(listHead);
@@ -35,6 +37,7 @@ public class TripActivity extends Activity {
         b.setOnClickListener(x -> { if (ask == null) go.run(); else new AlertDialog.Builder(this).setTitle(ask).setPositiveButton("Evet", (d, w) -> go.run()).setNegativeButton("Hayır", null).show(); });
         return b;
     }
+    private void tell(String t) { Toast.makeText(this, t, Toast.LENGTH_LONG).show(); }
     @Override protected void onResume() { super.onResume(); tick.run(); }
     @Override protected void onPause() { h.removeCallbacks(tick); super.onPause(); }
 

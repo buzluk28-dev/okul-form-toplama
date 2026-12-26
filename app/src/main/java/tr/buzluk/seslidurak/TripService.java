@@ -39,6 +39,8 @@ public class TripService extends Service implements LocationListener, TripEngine
         if (k < t.legs.size()) { Leg n = t.legs.get(k); v.top.add("Sonraki adım: " + (n.type == Leg.WALK ? n.goal() + WalkGuide.m(n.metre) + " yürüyüş" : n.ride())); }
         return v;
     }
+    /** İşaretleme için son güvenilir konum; yoksa null. */
+    static double[] position() { TripService t = self; return t == null || t.simulated || t.gps == null || !t.gps.on() ? null : t.here; }
     private static String station(String s) { return s.replace("durağına", "istasyonuna").replace("durağını", "istasyonunu").replace("durağında", "istasyonunda").replace("durağı", "istasyonu").replace("durakta", "istasyonda").replace("durak", "istasyon"); }
 
     /** İnilecek durağa yaklaşırken bilgi 10 saniyede bir yinelenir. */
@@ -187,7 +189,7 @@ public class TripService extends Service implements LocationListener, TripEngine
     private String intro() {
         Leg l = legs.get(leg);
         if (l.type == Leg.WALK) {
-            String s = l.goal() + (l.own ? "kendi yolunuzdan " : "") + WalkGuide.m(l.metre) + " yürüyeceksiniz." + (l.side.isEmpty() ? "" : " Varınca " + l.sideText() + ".");
+            String s = l.goal() + (l.own ? "kendi yolunuzdan " : "") + WalkGuide.m(l.metre) + " yürüyeceksiniz." + (l.side.isEmpty() ? "" : " Varınca " + l.sideText() + ".") + (l.spotText().isEmpty() ? "" : " " + l.spotText());
             if (!google || l.own) return s;
             if (leg == firstLeg) return s + " Yolu Google Haritalar anlatacak. Varınca ben devam ederim.";
             Notes.walk(this, l.to, l.lat, l.lng);

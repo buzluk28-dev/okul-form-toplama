@@ -55,6 +55,56 @@ public final class WalkGuide {
         for (Turn t : other) { boolean near = false; for (Turn x : g.turns) if (Math.abs(x.at - t.at) < 10) near = true; if (t.stairs || !near) g.turns.add(t); }
         g.turns.sort(Comparator.comparingDouble(t -> t.at)); return g;
     }
+    // --- Geçitler ve ışıklar ---
+    static final class Spot { String type, note; double la, ln, at, off; int side; boolean soon, now; }   // side: 1 sağ, -1 sol, 0 yolun üzerinde
+    private final List<Spot> spots = new ArrayList<>();
+    private static boolean flat(String t) { return t.equals("yaya") || t.equals("yayaisik") || t.equals("isik"); }
+    /** list: {tür, enlem, boylam, ek bilgi}. Aynı kavşağın geçitleri tek duyuruda toplanır. */
+    public void setSpots(List<Object[]> list) {
+        spots.clear(); if (cum.length < 2) return; List<Spot> all = new ArrayList<>();
+        for (Object[] o : list) {
+            Spot x = new Spot(); x.type = (String) o[0]; x.la = (Double) o[1]; x.ln = (Double) o[2]; x.note = (String) o[3]; double[] p = project(x.la, x.ln, 0, length()); x.at = p[0]; x.off = p[1];
+            if (x.off > (flat(x.type) ? 20 : 35)) continue;
+            if (x.off > 8) { double[] q = at(x.at - 5), z = at(x.at + 5), c = at(x.at); double k = Math.cos(Math.toRadians(x.la)); x.side = (z[1] - q[1]) * k * (x.la - c[0]) - (z[0] - q[0]) * (x.ln - c[1]) * k > 0 ? -1 : 1; }
+            all.add(x);
+        }
+        all.sort(Comparator.comparingDouble(x -> x.at));
+        for (Spot x : all) {
+            Spot m = null; for (Spot y : spots) if (Math.abs(y.at - x.at) <= 28 && (flat(x.type) ? flat(y.type) || y.type.equals("kavsak") : y.type.equals(x.type) && !x.type.equals("dikkat"))) m = y;
+            if (m == null) { spots.add(x); continue; }
+            if (flat(x.type)) {
+                boolean sig = m.type.equals("isik") || m.type.equals("kavsak") || x.type.equals("isik"), walk = !m.type.equals("isik") || !x.type.equals("isik");
+                m.type = sig ? walk ? "kavsak" : "isik" : m.type.equals("yayaisik") || x.type.equals("yayaisik") ? "yayaisik" : "yaya"; if (x.off < m.off) { m.off = x.off; m.side = x.side; }
+                for (String n : x.note.split("\\. ")) if (!n.isEmpty() && !m.note.contains(n)) m.note += (m.note.isEmpty() ? "" : ". ") + n;
+            } else if (x.off < m.off) { x.at = Math.min(x.at, m.at); spots.set(spots.indexOf(m), x); }
+        }
+        spots.sort(Comparator.comparingDouble(x -> x.at));
+    }
+    private static String name(Spot x) {
+        switch (x.type) { case "yaya": return "yaya geçidi"; case "yayaisik": return "ışıklı yaya geçidi"; case "isik": return "ışıklı kavşak"; case "kavsak": return "ışıklı kavşak ve yaya geçidi"; case "ust": return "üst geçit girişi"; case "alt": return "alt geçit girişi"; case "metro": return "metro girişi"; case "merdiven": return "merdiven"; default: return x.note.isEmpty() ? "dikkat edilecek yer" : x.note; }
+    }
+    private static String where(Spot x) { return x.side == 0 || flat(x.type) || x.type.equals("kavsak") ? "" : (x.side > 0 ? "sağınızda" : "solunuzda") + (x.off >= 12 ? ", yolunuza " + m(x.off) + " uzakta" : "") + ", "; }
+    private static String more(Spot x) { return x.note.isEmpty() || x.type.equals("dikkat") ? "" : " " + x.note + "."; }
+    /** Yolun başında ve ayrıntısında okunan özet. */
+    public String spotText() {
+        if (spots.isEmpty()) return "Haritada bu yol için yaya geçidi, ışık, alt ya da üst geçit bilgisi yok; bu, geçit olmadığı anlamına gelmez.";
+        Map<String, Integer> n = new LinkedHashMap<>(); for (Spot x : spots) n.merge(name(x), 1, Integer::sum); StringBuilder b = new StringBuilder(); for (Map.Entry<String, Integer> e : n.entrySet()) b.append(b.length() > 0 ? ", " : "").append(e.getValue()).append(" ").append(e.getKey());
+        return "Yol üzerinde ya da yakınında: " + b + ". Haritada eksikler olabilir.";
+    }
+    /** Yaklaşırken ve yanına gelince birer kez söyler. */
+    private boolean spot(long now) {
+        for (Spot x : spots) {
+            double d = x.at - s; if (x.now || d < -8) { x.now = true; continue; }
+            if (d <= 9) {
+                x.now = x.soon = true; String w = where(x); int c = 0; if (!w.isEmpty() && !Double.isNaN(curHead)) c = TripEngine.clock(TripEngine.bearing(curLat, curLng, x.la, x.ln), curHead);
+                String t = name(x); say(w.isEmpty() ? cap(t) + " burada." : cap(t) + " " + (x.side > 0 ? "sağınızda" : "solunuzda") + (c > 0 ? ", saat " + c + " yönünde" : "") + ", " + m(TripEngine.dist(curLat, curLng, x.la, x.ln)) + "." + more(x), false, now); return true;
+            }
+            if (!x.soon && d <= 50) { x.soon = true; if (d > 16) { say(m(d) + " sonra " + where(x) + name(x) + "." + more(x), false, now); return true; } }
+        }
+        return false;
+    }
+    private static String cap(String t) { return t.substring(0, 1).toUpperCase(new Locale("tr", "TR")) + t.substring(1); }
+
     /** İki nokta arasında en uzun süre yürünen sokak. */
     private String longest(double a, double b) {
         Map<String, Double> l = new HashMap<>(); double at = a; String st = street(a + 1);
@@ -146,7 +196,7 @@ public final class WalkGuide {
         if (end <= (quiet ? 25 : Math.max(12, Math.min(18, acc))) || left() < 4 && off < 20) { done = true; out.arrived(); return; }
 
         if (!sideText.isEmpty() && !saidSide && left() <= 35 && length() > 60) { saidSide = true; say(m(left()) + " sonra " + sideText + ".", false, now); return; }
-        if (quiet) return;
+        if (quiet) { if (off < 40) spot(now); return; }
         if (crude) {
             if (!started) { started = true; offSince = now; say("Sokak yolu bilinmiyor. " + air(), false, now); return; }
             if (!saidLost && now - offSince > 25000) { saidLost = true; out.lostPath(); }
@@ -187,6 +237,7 @@ public final class WalkGuide {
             if (!t.pre && d <= 35) { t.pre = true; if (d > 14) { say(m(d) + " sonra " + (t.stairs ? "merdiven var." : turnText(t.angle) + "."), false, now); return; } }
             break;      // önceki dönüş yapılmadan sonraki söylenmez
         }
+        if (spot(now)) return;
         // Ters yöne bakıyor ya da yürüyorsa
         int c = clock();
         far = Math.max(far, s); boolean wrong = far - s >= 12 && c >= 4 && c <= 8;   // gerçekten geri gidiyorsa
@@ -233,6 +284,8 @@ public final class WalkGuide {
         String st = street(s + 1); if (saidOff) r.add("Yoldan ayrıldınız. " + back()); else if (!st.isEmpty()) r.add("Neredesiniz: " + st);
         Turn n = null; for (Turn t : turns) if (!t.cross && t.at > s + 1) { n = t; break; }
         r.add("Sıradaki: " + (n == null ? m(left()) + " düz gidin" : m(n.at - s) + " sonra " + (n.stairs ? "merdiven var" : turnText(n.angle) + (n.street.isEmpty() ? "" : ", " + n.street))));
+        Spot g = null; for (Spot x : spots) if (!x.now && x.at > s - 5) { g = x; break; }
+        if (g != null) r.add("Yaklaşan geçit: " + m(Math.max(5, g.at - s)) + " sonra " + where(g) + name(g) + "." + more(g));
         r.add("Hedefe " + m(left()) + " kaldı"); if (!sideText.isEmpty()) r.add("Varınca " + sideText); return r;
     }
     public List<String> rows() {
@@ -241,6 +294,7 @@ public final class WalkGuide {
             Turn x = i == 0 ? null : t.get(i - 1); double a = x == null ? 0 : x.at, b = i < t.size() ? t.get(i).at : length(); String st = x != null && x.stairs ? "" : longest(a, b), w = x == null ? "" : x.stairs ? "Merdiven var, " : turnText(x.angle) + ", ";
             String o = w + (st.isEmpty() ? "" : st + ", ") + m(b - a) + " düz"; r.add((i + 1) + ". " + Character.toUpperCase(o.charAt(0)) + o.substring(1) + (s >= b - 1 && i < t.size() ? ", geçildi" : s >= a - 1 ? ", şu anda buradasınız" : ""));
         }
+        for (Spot x : spots) r.add("Geçit, baştan " + m(x.at) + " sonra: " + where(x) + name(x) + "." + more(x) + (x.at < s - 8 ? " Geçildi." : ""));
         return r;
     }
 

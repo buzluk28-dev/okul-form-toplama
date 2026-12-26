@@ -27,22 +27,48 @@ final class Planner {
 
     private static String get(String u) throws IOException {
         HttpURLConnection h = (HttpURLConnection) new URL(u).openConnection(); h.setConnectTimeout(15000); h.setReadTimeout(30000);
-        h.setRequestProperty("User-Agent", "EgoSesliDurak/2.0 (https://github.com/buzluk28-dev/okul-form-toplama)");
+        h.setRequestProperty("User-Agent", UA);
         try {
             if (h.getResponseCode() != 200) throw new IOException("Sunucu yanıtı " + h.getResponseCode());
-            ByteArrayOutputStream o = new ByteArrayOutputStream(); byte[] b = new byte[16384]; int n;
-            try (InputStream in = h.getInputStream()) { while ((n = in.read(b)) > 0) o.write(b, 0, n); }
-            return new String(o.toByteArray(), StandardCharsets.UTF_8);
+            return read(h);
         } finally { h.disconnect(); }
+    }
+    private static final String UA = "EgoSesliDurak/2.0 (https://github.com/buzluk28-dev/okul-form-toplama)";
+    private static String read(HttpURLConnection h) throws IOException {
+        ByteArrayOutputStream o = new ByteArrayOutputStream(); byte[] b = new byte[16384]; int n;
+        try (InputStream in = h.getInputStream()) { while ((n = in.read(b)) > 0) o.write(b, 0, n); }
+        return new String(o.toByteArray(), StandardCharsets.UTF_8);
     }
     private static String e(String s) throws IOException { return URLEncoder.encode(s, "UTF-8"); }
 
     /** Telefonun adres servisi, OpenStreetMap ve EGO durakları birlikte aranır. */
     static List<Place> search(Context c, String q) throws IOException {
+        List<Rank.C> in = new ArrayList<>(), out = new ArrayList<>(); IOException err = null; String city = Rank.city(q); boolean good = false;
+        try { in = Rank.rank(q, collect(c, q, false)); } catch (IOException e) { err = e; }
+        for (Rank.C x : in) good |= x.main && Rank.covers(q, x);
+        // Ankara'da karşılığı yoksa ya da başka bir ilin adı geçiyorsa bütün Türkiye'de aranır.
+        if (!good || !city.isEmpty()) try {
+            List<Rank.C> w = collect(c, q, true); w.removeIf(x -> !Rank.covers(q, x));
+            for (Rank.C x : Rank.rank(city.isEmpty() ? q : Rank.without(q, city), w)) if (x.main) out.add(x);
+        } catch (IOException e) { if (err != null) throw e; }
+        if (!out.isEmpty() && !good) for (Rank.C x : in) x.main = false;
+        List<Place> l = new ArrayList<>(); out.addAll(in);
+        for (Rank.C x : out) { Place p = (Place) x.ref; p.main = x.main; p.label = x.label(); l.add(p); }
+        return l;
+    }
+    private static boolean inside(double lat, double lng) { return lat >= 38.6 && lat <= 40.9 && lng >= 31.4 && lng <= 34.1; }
+    /** Yer EGO'nun hizmet alanı dışında mı? Yakında EGO durağı aranır; ağ isteği yapabilir. */
+    static boolean outside(double lat, double lng) {
+        if (!inside(lat, lng)) return true; double km = TripEngine.dist(lat, lng, 39.925, 32.855) / 1000; if (km < 20) return false;
+        try { return EgoApi.near(lat, lng, 3000).isEmpty(); } catch (Exception e) { return km > 90; }
+    }
+
+    /** wide: bütün Türkiye; değilse Ankara ve çevresi. */
+    private static List<Rank.C> collect(Context c, String q, boolean wide) throws IOException {
         List<Rank.C> r = new ArrayList<>(); IOException err = null; int ok = 0;
         if (Geocoder.isPresent()) try {
             Geocoder g = new Geocoder(c, new Locale("tr", "TR"));
-            List<Address> a = g.getFromLocationName(Names.fold(q).contains("ankara") ? q : q + ", Ankara", 5, 38.6, 31.4, 40.9, 34.1);
+            List<Address> a = wide ? g.getFromLocationName(q, 5, 35.8, 25.6, 42.2, 44.9) : g.getFromLocationName(Names.fold(q).contains("ankara") ? q : q + ", Ankara", 5, 38.6, 31.4, 40.9, 34.1);
             if (a != null) for (Address x : a) {
                 // Bulunamayınca şehir merkezini döndürebilir; sokağı ya da adı olmayan sonuç alınmaz.
                 if (x.getThoroughfare() == null && (x.getFeatureName() == null || Names.fold(x.getFeatureName()).equals("ankara"))) continue;
@@ -58,29 +84,28 @@ final class Planner {
                     for (String part : line.split(",")) if (!part.trim().isEmpty() && !part.trim().matches("\\d{5}.*") && k++ < 2) b.append(k > 1 ? ", " : "").append(part.trim());
                     if (b.length() > 0) p.ad = b.toString();
                 }
-                p.adres = p.ad.equals(line) ? "" : line; p.lat = x.getLatitude(); p.lng = x.getLongitude(); add(r, p, 0, "");
+                p.adres = p.ad.equals(line) ? "" : line; p.lat = x.getLatitude(); p.lng = x.getLongitude(); add(r, p, 0, "", wide);
             }
             ok++;
         } catch (IOException | RuntimeException x) { err = new IOException(x); }
         try {
-            JSONArray f = new JSONObject(get("https://photon.komoot.io/api/?limit=12&lat=39.93&lon=32.86&bbox=31.4,38.6,34.1,40.9&q=" + e(q))).getJSONArray("features");
+            JSONArray f = new JSONObject(get("https://photon.komoot.io/api/?limit=12&" + (wide ? "bbox=25.6,35.8,44.9,42.2" : "lat=39.93&lon=32.86&bbox=31.4,38.6,34.1,40.9") + "&q=" + e(q))).getJSONArray("features");
             for (int i = 0; i < f.length(); i++) {
                 JSONObject o = f.getJSONObject(i), k = o.getJSONObject("properties"); JSONArray xy = o.getJSONObject("geometry").getJSONArray("coordinates"); Place p = new Place();
                 p.ad = k.optString("name"); String st = k.optString("street") + (k.has("housenumber") ? " " + k.optString("housenumber") : "");
                 if (p.ad.isEmpty()) { p.ad = st.trim(); st = ""; }
                 if ("bus_stop".equals(k.optString("osm_value"))) p.ad += " durağı";
-                StringBuilder b = new StringBuilder(st.trim()); for (String z : new String[]{k.optString("district"), k.optString("city")}) if (!z.isEmpty()) b.append(b.length() > 0 ? ", " : "").append(z);
-                p.adres = b.toString(); p.lng = xy.getDouble(0); p.lat = xy.getDouble(1); if (!p.ad.isEmpty()) add(r, p, 1, k.optString("osm_key") + "=" + k.optString("osm_value"));
+                StringBuilder b = new StringBuilder(st.trim()); for (String z : new String[]{k.optString("district"), k.optString("city"), wide && !k.optString("state").equals(k.optString("city")) ? k.optString("state") : ""}) if (!z.isEmpty()) b.append(b.length() > 0 ? ", " : "").append(z);
+                p.adres = b.toString(); p.lng = xy.getDouble(0); p.lat = xy.getDouble(1); if (!p.ad.isEmpty()) add(r, p, 1, k.optString("osm_key") + "=" + k.optString("osm_value"), wide);
             }
             ok++;
         } catch (IOException | JSONException x) { err = new IOException(x); }
-        try { for (Place p : EgoApi.findStops(q)) add(r, p, 2, ""); ok++; } catch (Exception x) { err = new IOException(x); }
+        if (!wide) try { for (Place p : EgoApi.findStops(q)) add(r, p, 2, "", false); ok++; } catch (Exception x) { err = new IOException(x); }
         if (ok == 0 && err != null) throw err;
-        List<Place> l = new ArrayList<>(); for (Rank.C x : Rank.rank(q, r)) { Place p = (Place) x.ref; p.main = x.main; p.label = x.label(); l.add(p); }
-        return l;
+        return r;
     }
-    private static void add(List<Rank.C> r, Place p, int src, String tag) {
-        if (p.lat < 38.6 || p.lat > 40.9 || p.lng < 31.4 || p.lng > 34.1) return;
+    private static void add(List<Rank.C> r, Place p, int src, String tag, boolean wide) {
+        if (inside(p.lat, p.lng) == wide || p.lat < 35.8 || p.lat > 42.2 || p.lng < 25.6 || p.lng > 44.9) return;
         r.add(new Rank.C(p, p.ad, p.adres, p.lat, p.lng, src, tag));
     }
 
@@ -299,6 +324,32 @@ final class Planner {
         return legs;
     }
 
+    // --- Yaya geçidi, ışık, alt ve üst geçit ---
+    static JSONArray marks(Context c) { try { return new JSONArray(c.getSharedPreferences("ayar", 0).getString("isaretler", "[]")); } catch (JSONException e) { return new JSONArray(); } }
+    private static JSONObject overpass(String q) throws IOException, JSONException {
+        IOException err = null; byte[] body = ("data=" + e(q)).getBytes(StandardCharsets.UTF_8);
+        for (String u : new String[]{"https://overpass-api.de/api/interpreter", "https://overpass.private.coffee/api/interpreter"}) {
+            HttpURLConnection h = (HttpURLConnection) new URL(u).openConnection(); h.setConnectTimeout(5000); h.setReadTimeout(9000); h.setDoOutput(true); h.setRequestProperty("User-Agent", UA);
+            try {
+                try (OutputStream o = h.getOutputStream()) { o.write(body); }
+                if (h.getResponseCode() != 200) throw new IOException("Sunucu yanıtı " + h.getResponseCode());
+                JSONObject j = new JSONObject(read(h)); if (j.has("remark")) throw new IOException(j.optString("remark")); return j;
+            } catch (IOException x) { err = x; } finally { h.disconnect(); }
+        }
+        throw err;
+    }
+    /** Yürüyüşlere yol çevresindeki geçitleri ve kullanıcının kendi işaretlerini ekler. */
+    static JSONArray addSpots(Context x, JSONArray legs) throws JSONException {
+        if (!x.getSharedPreferences("ayar", 0).getBoolean("gecit", true)) return legs;
+        for (int i = 0; i < legs.length(); i++) {
+            JSONObject l = legs.getJSONObject(i); if (!l.getString("mode").equals("WALK") || l.has("gecit") && !l.optBoolean("gecitHata")) continue;
+            List<double[]> p = Leg.parse(l, "").path; if (p.size() < 2 || Track.length(p) < 25) continue; JSONArray r = null;
+            try { r = Crossings.parse(overpass(Crossings.query(p))); l.remove("gecitHata"); } catch (IOException | JSONException e) { r = new JSONArray(); l.put("gecitHata", true); }
+            JSONArray m = marks(x); for (int k = 0; k < m.length(); k++) r.put(m.getJSONObject(k)); l.put("gecit", r);
+        }
+        return legs;
+    }
+
     static Route route(JSONArray legs, String dest) throws JSONException {
         Route t = new Route(); t.raw = legs;
         for (int j = 0; j < legs.length(); j++) { Leg l = Leg.parse(legs.getJSONObject(j), dest); l.stopLike = j + 1 < legs.length(); t.legs.add(l); }
@@ -329,7 +380,10 @@ final class Planner {
         List<double[]> p = pts(o); if (back) Collections.reverse(p); double[] f = p.get(0), e = p.get(p.size() - 1); Place to = new Place(); to.ad = back ? o.optString("ad") + " yolunun başı" : o.optString("durak").isEmpty() ? o.optString("ad") + " yolunun sonu" : o.optString("durak") + " durağı"; to.lat = e[0]; to.lng = e[1];
         return one("kendi", new JSONObject().put("ad", o.optString("ad")).put("yan", back ? "" : o.optString("yan")).put("pts", json(p)), f[0], f[1], to, Track.length(p));
     }
-    static Leg walk(Context x, double a, double b, double c, double d, String ad, boolean stop) throws Exception { Place p = new Place(); p.ad = ad; p.lat = c; p.lng = d; Leg l = one("yaya", valhalla(x, a, b, c, d, true).get(0), a, b, p, 0).legs.get(0); l.to = ad; l.stopLike = stop; return l; }
+    static Leg walk(Context x, double a, double b, double c, double d, String ad, boolean stop) throws Exception {
+        Place p = new Place(); p.ad = ad; p.lat = c; p.lng = d; Route r = one("yaya", valhalla(x, a, b, c, d, true).get(0), a, b, p, 0);
+        Leg l = route(addSpots(x, r.raw), ad).legs.get(0); l.to = ad; l.stopLike = stop; return l;
+    }
 
     static void save(Context c, JSONArray legs, Place to) throws Exception {
         try (OutputStream o = new FileOutputStream(new File(c.getFilesDir(), "plan.json"))) { o.write(new JSONObject().put("ad", to.ad).put("lat", to.lat).put("lng", to.lng).put("legs", legs).toString().getBytes(StandardCharsets.UTF_8)); }

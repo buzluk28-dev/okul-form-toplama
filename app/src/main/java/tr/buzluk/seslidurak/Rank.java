@@ -23,6 +23,15 @@ public final class Rank {
     private static boolean same(String a, String b) { if (a.equals(b)) return true; int n = Math.min(a.length(), b.length()); return n >= 4 && Math.abs(a.length() - b.length()) <= 3 && a.regionMatches(0, b, 0, n) || n >= 6 && a.regionMatches(0, b, 0, n - 1) && Math.abs(a.length() - b.length()) <= 2; }
     private static boolean has(List<String> l, String w) { for (String t : l) if (same(t, w)) return true; return false; }
 
+    private static final Set<String> CITY = new HashSet<>(Arrays.asList(("adana adiyaman afyonkarahisar afyon agri aksaray amasya antalya ardahan artvin aydin balikesir bartin batman bayburt bilecik bingol bitlis bolu burdur bursa canakkale cankiri corum denizli diyarbakir duzce edirne elazig erzincan erzurum eskisehir gaziantep giresun gumushane hakkari hatay igdir isparta istanbul izmir kahramanmaras karabuk karaman kars kastamonu kayseri kilis kirikkale kirklareli kirsehir kocaeli konya kutahya malatya manisa mardin mersin mugla mus nevsehir nigde ordu osmaniye rize sakarya samsun sanliurfa siirt sinop sirnak sivas tekirdag tokat trabzon tunceli usak van yalova yozgat zonguldak").split(" ")));
+    private static final Set<String> SKIP = new HashSet<>(Arrays.asList("ankara", "turkiye", "mahallesi", "mahalle", "mh", "sokak", "sokagi", "sok", "sk", "caddesi", "cadde", "cad", "cd", "bulvari", "no", "kat", "daire", "ve"));
+    /** Sorguda adı geçen Ankara dışı il; yoksa boş. */
+    public static String city(String q) { for (String t : tokens(q)) if (CITY.contains(t)) return t; return ""; }
+    /** Sorgudan ili çıkarır; geriye bir şey kalmıyorsa olduğu gibi bırakır. */
+    public static String without(String q, String city) { StringBuilder b = new StringBuilder(); for (String w : q.trim().split("\\s+")) if (!tokens(w).contains(city)) b.append(b.length() > 0 ? " " : "").append(w); return b.length() == 0 ? q : b.toString(); }
+    /** Aranan sözcüklerin hepsi adda ya da adreste var mı? */
+    public static boolean covers(String q, C c) { List<String> t = tokens(c.ad + " " + c.adres); for (String w : tokens(q)) if (w.length() > 1 && !w.matches("\\d.*") && !SKIP.contains(w) && !has(t, w)) return false; return true; }
+
     /** Asıl sonuçlar main olarak işaretlenir ve başa gelir. */
     public static List<C> rank(String q, List<C> in) {
         List<String> all = tokens(q), words = new ArrayList<>(); for (String w : all) if (!GENERIC.contains(w)) words.add(w); if (words.isEmpty()) words = all;
