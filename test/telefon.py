@@ -88,8 +88,17 @@ def dene(ad, u, f=""):
         time.sleep(3)
     print("SONUC", ad, "=>", t[:8])
 N = "google.navigation:q=%s&mode=d"; D = "https://www.google.com/maps/dir/?api=1&destination=%s&travelmode=driving"; E_, K_, I_, T_ = "39.7767,30.5206", "37.8715,32.4846", "41.0054,28.9768", "36.8987,30.8005"
-dene("1 nav eskisehir 235", N % E_); dene("2 nav antalya 467", N % T_); dene("3 nav temiz konya 260", N % K_, "-f 0x10008000"); dene("4 nav temiz istanbul 445", N % I_, "-f 0x10008000")
-dene("5 dir temiz konya 260", D % K_, "-f 0x10008000"); tap("Start"); time.sleep(8); print("SONUC 5 baslat =>", [n[0][:60] for n in nodes() if n[0].strip()][:8])
-dene("6 geo temiz eskisehir 235", "geo:" + E_ + "?q=" + E_ + "(Eskisehir%20Gari)", "-f 0x10008000"); dene("7 nav temiz antalya 467", N % T_, "-f 0x10008000"); dene("8 dir temiz istanbul 445", D % I_, "-f 0x10008000"); dene("9 nav temiz eskisehir", N % E_, "-f 0x10008000")
-adb("shell", "input", "keyevent", "3"); time.sleep(3); dene("10 anaekran nav temiz konya 260", N % K_, "-f 0x10008000"); dene("11 yuru temiz anitkabir", "google.navigation:q=39.9251,32.8369&mode=w", "-f 0x10008000")
+C = "-f 0x10008000"
+def arka(ad, sira):
+    dene("   once " + ad, N % I_, C); adb("shell", "input", "keyevent", "3"); time.sleep(4)
+    print("   pencere", [l.strip()[:150] for l in adb("shell", "dumpsys", "activity", "activities").splitlines() if "mode=pinned" in l or "topResumedActivity" in l][:4])
+    for u, f in sira[:-1]: adb("shell", "am start " + f + " " + u); time.sleep(1.5)
+    u, f = sira[-1]; dene(ad, u, f)
+L = "-a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n com.google.android.apps.maps/com.google.android.maps.MapsActivity"
+arka("A nav temiz konya 269", [(N % K_, C)])
+arka("B once haritalar sonra nav temiz antalya 467", [(L, ""), (N % T_, C)])
+arka("C dir temiz konya 269", [(D % K_, C)])
+arka("D nav duz antalya 467", [(N % T_, "")])
+arka("E iki kez nav temiz konya 269", [("-a android.intent.action.VIEW -d '" + N % K_ + "' -p " + G, C), (N % K_, C)])
+arka("F nav coklu gorev antalya 467", [(N % T_, "-f 0x18000000")])
 print("== cokme kaydi"); print(adb("logcat", "-d", "-b", "crash")[:6000])
