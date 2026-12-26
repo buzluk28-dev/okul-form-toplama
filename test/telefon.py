@@ -76,13 +76,24 @@ def go(u, f, ad):
 A = (39.92050, 32.85400); fixes(5)
 adb("shell", "pm", "grant", G, "android.permission.ACCESS_FINE_LOCATION"); adb("shell", "pm", "grant", G, "android.permission.ACCESS_COARSE_LOCATION"); adb("shell", "pm", "grant", G, "android.permission.POST_NOTIFICATIONS")
 print(adb("shell", "dumpsys package " + G + " | grep versionName"))
-go("google.navigation:q=39.7767,30.5206&mode=d", "", "1 nav eskisehir")
-go("google.navigation:q=36.8987,30.8005&mode=d", "", "2 nav antalya duz")
-go("google.navigation:q=41.0054,28.9768&mode=d", "-f 0x10008000", "3 nav ayasofya temiz")
-adb("shell", "am", "force-stop", G)
-go("https://www.google.com/maps/dir/?api=1&destination=36.8987,30.8005&travelmode=driving&dir_action=navigate", "-f 0x10008000", "4 dir koordinat")
-go("https://www.google.com/maps/dir/?api=1&destination=Ayasofya%2C%20Fatih%2C%20%C4%B0stanbul&travelmode=driving", "-f 0x10008000", "5 dir adla")
-go("google.navigation:q=Ayasofya%2C%20Fatih%2C%20%C4%B0stanbul&mode=d", "-f 0x10008000", "6 nav adla")
-go("geo:36.8987,30.8005?q=36.8987,30.8005(Antalya%20Havaliman%C4%B1)", "-f 0x10008000", "7 geo etiket")
-go("https://www.google.com/maps/dir/?api=1&destination=36.8987,30.8005&travelmode=transit", "-f 0x10008000", "8 transit")
+for _ in range(3):
+    go("google.navigation:q=39.7767,30.5206&mode=d", "", "hazirlik")
+    for t in ("Dismiss", "Got it"): tap(t) if any(n[0] == t for n in nodes()) else None
+def dene(ad, u, f=""):
+    adb("shell", "am start " + f + " -a android.intent.action.VIEW -d '" + u + "' -p " + G); time.sleep(13); r = []
+    for k in range(3):
+        t = [n[0] for n in nodes()]; r = [x for x in t if _re.search(r"\\d+ (km|hr|min)|Start|Resume|Continue|Exit|Eski|Antalya|Konya|İstanbul|Anıt", x)][:9]
+        for z in ("Dismiss", "Got it"): tap(z) if z in t else None
+        if r: break
+        time.sleep(3)
+    print("SONUC", ad, "=>", r or t[:10])
+N = "google.navigation:q=%s&mode=d"; D = "https://www.google.com/maps/dir/?api=1&destination=%s&travelmode=driving"; E_, K_, I_, T_ = "39.7767,30.5206", "37.8715,32.4846", "41.0054,28.9768", "36.8987,30.8005"
+dene("nav eskisehir 235", N % E_); dene("nav antalya 467", N % T_); dene("nav konya 260", N % K_); dene("nav istanbul 445", N % I_)
+dene("nav temiz konya 260", N % K_, "-f 0x10008000"); dene("nav temiz antalya 467", N % T_, "-f 0x10008000")
+dene("dir eskisehir 235", D % E_); dene("dir temiz konya 260", D % K_, "-f 0x10008000")
+dene("dirnav temiz istanbul 445", (D % I_) + "&dir_action=navigate", "-f 0x10008000"); dene("dirnav antalya 467", (D % T_) + "&dir_action=navigate")
+adb("shell", "input", "keyevent", "3"); time.sleep(3); dene("ana ekrandan nav eskisehir 235", N % E_)
+adb("shell", "input", "keyevent", "3"); time.sleep(3); dene("ana ekrandan nav temiz konya 260", N % K_, "-f 0x10008000")
+adb("shell", "am", "force-stop", G); dene("kapatip nav antalya 467", N % T_); adb("shell", "am", "force-stop", G); dene("kapatip dir konya 260", D % K_); adb("shell", "am", "force-stop", G); dene("kapatip geo eskisehir 235", "geo:" + E_ + "?q=" + E_ + "(Eskisehir%20Gari)")
+adb("shell", "am", "force-stop", G); dene("kapatip nav temiz istanbul 445", N % I_, "-f 0x10008000"); dene("yuruyus anitkabir 2", "google.navigation:q=39.9251,32.8369&mode=w", "-f 0x10008000"); dene("nav adla etiketli", "google.navigation:q=" + T_ + "(Antalya%20Havalimani)&mode=d", "-f 0x10008000")
 print("== cokme kaydi"); print(adb("logcat", "-d", "-b", "crash")[:6000])
