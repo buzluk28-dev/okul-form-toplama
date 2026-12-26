@@ -89,16 +89,17 @@ def dene(ad, u, f=""):
     print("SONUC", ad, "=>", t[:8])
 N = "google.navigation:q=%s&mode=d"; D = "https://www.google.com/maps/dir/?api=1&destination=%s&travelmode=driving"; E_, K_, I_, T_ = "39.7767,30.5206", "37.8715,32.4846", "41.0054,28.9768", "36.8987,30.8005"
 C = "-f 0x10008000"
-def arka(ad, sira):
-    dene("   once " + ad, N % I_, C); adb("shell", "input", "keyevent", "3"); time.sleep(4)
-    print("   pencere", [l.strip()[:150] for l in adb("shell", "dumpsys", "activity", "activities").splitlines() if "mode=pinned" in l or "topResumedActivity" in l][:4])
-    for u, f in sira[:-1]: adb("shell", "am start " + f + " " + u); time.sleep(1.5)
-    u, f = sira[-1]; dene(ad, u, f)
 L = "-a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n com.google.android.apps.maps/com.google.android.maps.MapsActivity"
-arka("A nav temiz konya 269", [(N % K_, C)])
-arka("B once haritalar sonra nav temiz antalya 467", [(L, ""), (N % T_, C)])
-arka("C dir temiz konya 269", [(D % K_, C)])
-arka("D nav duz antalya 467", [(N % T_, "")])
-arka("E iki kez nav temiz konya 269", [("-a android.intent.action.VIEW -d '" + N % K_ + "' -p " + G, C), (N % K_, C)])
-arka("F nav coklu gorev antalya 467", [(N % T_, "-f 0x18000000")])
+Y = [("istanbul 444", I_), ("konya 269", K_), ("antalya 467", T_), ("eskisehir 233", E_), ("istanbul 444", I_), ("antalya 467", T_)]
+def tur(ad, f):
+    for n, y in Y:
+        adb("shell", "input", "keyevent", "3"); time.sleep(3); f(y); time.sleep(11); t = [m[0].replace("\n", " ")[:46] for m in nodes() if m[0].strip()]; k = [x for x in t if " km" in x or x == "Start"]; print("SONUC", ad, n, "=>", k[:3] or t[:3])
+q = lambda f, u: adb("shell", "am start " + f + " -a android.intent.action.VIEW -d '" + u + "' -p " + G)
+tur("P duz nav", lambda y: q("-f 0x10000000", N % y))
+def b1(y): adb("shell", "am start " + L); q(C, N % y)
+tur("Q one al + temiz nav", b1)
+def b2(y): adb("shell", "am start " + L); q(C, D % y)
+tur("R one al + temiz dir", b2)
+def b3(y): adb("shell", "am start " + L); q("-f 0x10000000", N % y)
+tur("S one al + duz nav", b3)
 print("== cokme kaydi"); print(adb("logcat", "-d", "-b", "crash")[:6000])
