@@ -41,7 +41,7 @@ def ask(q):
         if n == "Yer adı ya da adres": adb("shell", "input", "tap", str((a + c) // 2), str((b + d) // 2))
     time.sleep(1); adb("shell", "input", "text", q); time.sleep(1); adb("shell", "input", "keyevent", "111"); time.sleep(1); show("soru"); tap("ARA"); time.sleep(9); show("sonuclar " + q)
 def pick(i):
-    r = [n for n in nodes() if n[0] and n[0] not in ("Hangisi?", "VAZGEÇ") and "yollar" not in n[0] and "için yürüyüş" not in n[0]]
+    r = [n for n in nodes() if n[0] and n[0] not in ("Hangisi?", "Bulunan yer", "Yürüyüş yolu", "VAZGEÇ") and "yollar" not in n[0] and "için yürüyüş" not in n[0]]
     n, (a, b, c, d) = r[i]; print("SECILEN:", n); adb("shell", "input", "tap", str((a + c) // 2), str((b + d) // 2)); time.sleep(1)
 def fixes(k):
     for _ in range(k): geo(*A); time.sleep(1)
@@ -66,11 +66,11 @@ def home():
 S = S[:5]
 def loc(on): adb("shell", "cmd", "location", "set-location-enabled", "true" if on else "false")
 adb("shell", "am", "force-stop", P); home()
-for q in ("trabzon%smeydan", "istanbul%shavalimani", "eskisehir%sgari", "samsun%syolu", "etlik%ssehir%shastanesi", "antalya", "cubuk%satatürk%scaddesi".replace("ü", "u"), "ayasofya"):
-    ask(q)
-    if q in ("eskisehir%sgari", "etlik%ssehir%shastanesi"): tap("Eskişehir") if q[0] == "e" and "eskisehir" in q else tap("Ankara Etlik"); time.sleep(3); show("secilince"); 
-    if "eskisehir" in q: tap("Arabayla"); time.sleep(6); print("== on pencere", [l.strip() for l in adb("shell", "dumpsys", "window").splitlines() if "mCurrentFocus" in l])
+time.sleep(5); top(); fixes(2)
+for q in ("eskisehir%sgari", "trabzon%smeydan", "samsun%syolu", "ayasofya", "antalya", "sihhiye%skoprusu", "anitkabir"):
+    ask(q); time.sleep(4); show("sonra")
+    if "eskisehir" in q: pick(0); time.sleep(4); show("uyari"); tap("Arabayla"); time.sleep(7); print("== on pencere", [l.strip() for l in adb("shell", "dumpsys", "window").splitlines() if "mCurrentFocus" in l])
     adb("shell", "am", "force-stop", P); home()
-A = (39.92050, 32.85400); fixes(4); ask("sihhiye%skoprusu"); pick(0); time.sleep(3); show("kip 2"); tap("Yürüyerek"); fixes(3); time.sleep(16); show("kizilay yuruyus"); pick(0); time.sleep(8); show("gecit ozeti"); tap("EVDE DENE"); time.sleep(60); show("gecit ekrani"); log("gecitler"); tap("Yolculuğu durdur"); tap("EVET"); time.sleep(6)
+A = (39.92050, 32.85400); fixes(4); ask("kocatepe%scamii"); tap("Kocatepe"); time.sleep(3); show("kip 2"); tap("Yürüyerek"); fixes(3); time.sleep(16); show("kizilay yuruyus"); pick(0); time.sleep(8); show("gecit ozeti"); tap("EVDE DENE"); time.sleep(60); show("gecit ekrani"); log("gecitler"); tap("Yolculuğu durdur"); tap("EVET"); time.sleep(6)
 adb("shell", "am", "force-stop", P); home(); fixes(3); top(); tap("Geçit ya da"); fixes(2); time.sleep(2); show("isaret"); tap("Işıklı yaya"); time.sleep(1); top(); show("isaretlendi"); tap("İşaretlediğim"); show("isaretler")
 print("== cokme kaydi"); print(adb("logcat", "-d", "-b", "crash")[:6000])
