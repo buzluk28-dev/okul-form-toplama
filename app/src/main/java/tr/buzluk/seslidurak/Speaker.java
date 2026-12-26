@@ -68,10 +68,9 @@ final class Speaker {
 
     synchronized void say(String text, boolean urgent) {
         if (closed || text == null || text.isEmpty()) return;
-        android.util.Log.i("SesliDurak", text);
         if (dead) { toast(text); return; }
         if (!ready) { waiting.add(text); return; }
-        am.requestAudioFocus(focus);
+        android.util.Log.i("SesliDurak", text); am.requestAudioFocus(focus);
         // Motor arka planda kapanmış olabilir: yeniden açılır, söz kaybolmaz.
         if (tts.speak(text, urgent ? TextToSpeech.QUEUE_FLUSH : TextToSpeech.QUEUE_ADD, new Bundle(), "d" + (n++)) != TextToSpeech.SUCCESS) {
             waiting.add(text); long now = SystemClock.elapsedRealtime(); boolean again = now - reopened < 15000 && reopened > 0; reopened = now;

@@ -23,7 +23,7 @@ public class TripActivity extends Activity {
         top = new LinearLayout(this); top.setOrientation(LinearLayout.VERTICAL); v.addView(top);
         button(v, "Sesli söyle", TripService.WHERE, null);
         Button m = new Button(this); m.setText("Burayı işaretle"); m.setAllCaps(false); m.setTextSize(20); v.addView(m);
-        m.setOnClickListener(x -> { double[] p = TripService.position(); if (p == null) tell("GPS bağlı değil, işaretlenemedi."); else Marks.ask(this, p[0], p[1], this::tell); });
+        m.setOnClickListener(x -> { double[] at = TripService.position(); if (at == null) tell("GPS bağlı değil, işaretlenemedi."); else Marks.ask(this, at[0], at[1], this::tell); });
         next = button(v, "Sonraki adıma geç", TripService.NEXT, "Şu anki adım bitirilip sonrakine geçilsin mi?"); stop = button(v, "Yolculuğu durdur", TripService.STOP, "Yolculuk durdurulsun mu? Durak uyarıları kesilir.");
         setVolumeControlStream(android.media.AudioManager.STREAM_MUSIC);
         listHead = new TextView(this); listHead.setTextSize(22); listHead.setPadding(0, p, 0, p / 2); if (Build.VERSION.SDK_INT >= 28) listHead.setAccessibilityHeading(true); v.addView(listHead);

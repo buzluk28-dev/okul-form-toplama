@@ -134,7 +134,7 @@ public class TripService extends Service implements LocationListener, TripEngine
         headset();
         if (plan) {
             compass = new Compass(this);
-            say((simulated ? "Deneme başladı. " : "Yönlendirme başladı. ") + "Karşıdan karşıya geçişleri, ışıkları ve araçları bilmiyorum. Bastonunuzu ve kulağınızı esas alın.", false);
+            say((simulated ? "Deneme başladı. " : "Yönlendirme başladı. ") + "Geçitleri haritadan söylerim; ışığın rengini ve gelen araçları bilmem. Bastonunuzu ve kulağınızı esas alın.", false);
             while (leg + 1 < legs.size() && legs.get(leg).trivial()) leg++;
             firstLeg = leg; startLeg(leg); say(intro(), false);
         } else startLeg(0);
