@@ -191,7 +191,7 @@ public class TripService extends Service implements LocationListener, TripEngine
         if (l.type == Leg.WALK) {
             String s = l.goal() + (l.own ? "kendi yolunuzdan " : "") + WalkGuide.m(l.metre) + " yürüyeceksiniz." + (l.side.isEmpty() ? "" : " Varınca " + l.sideText() + ".") + (l.spotText().isEmpty() ? "" : " " + l.spotText());
             if (!google || l.own) return s;
-            if (leg == firstLeg) return s + " Yolu Google Haritalar anlatacak. Varınca ben devam ederim.";
+            if (leg == firstLeg) return s + " Yolu Google Haritalar anlatacak, orada Başlat düğmesine basın. Varınca ben devam ederim.";
             Notes.walk(this, l.to, l.lat, l.lng);
             return s + " Yol tarifi için gelen bildirime dokunun, Google Haritalar açılır.";
         }

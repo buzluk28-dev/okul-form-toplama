@@ -472,7 +472,7 @@ public class MainActivity extends Activity {
     /** Ankara dışındaki yer için uyarıp Google Haritalar'a geçer. */
     private void outside(Planner.Place p, String why) { googleModes(p, why + " Google Haritalar'la devam edilebilir."); }
     private void googleModes(Planner.Place p, String title) {
-        new AlertDialog.Builder(this).setTitle(title + (p.adres.isEmpty() ? "" : " Adres: " + p.adres + ".")).setItems(new String[]{"Arabayla", "Toplu taşımayla", "Yürüyerek"}, (d, i) -> { remember(p); google(p, i); }).setNegativeButton("Vazgeç", null).show();
+        new AlertDialog.Builder(this).setTitle(title + (p.adres.isEmpty() ? "" : " Adres: " + p.adres + ".") + " Haritalar açılınca Başlat düğmesine basın.").setItems(new String[]{"Arabayla", "Toplu taşımayla", "Yürüyerek"}, (d, i) -> { remember(p); google(p, i); }).setNegativeButton("Vazgeç", null).show();
     }
     /** Önceki yönlendirme durdurulur ki eski hedef anlatılmasın, sonra Haritalar yeni hedefle açılır. */
     private void google(Planner.Place p, int kind) {
