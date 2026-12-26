@@ -70,7 +70,7 @@ final class Speaker {
         if (closed || text == null || text.isEmpty()) return;
         if (dead) { toast(text); return; }
         if (!ready) { waiting.add(text); return; }
-        android.util.Log.i("SesliDurak", text); am.requestAudioFocus(focus);
+        android.util.Log.i("SesliDurak", text); am.requestAudioFocus(focus); quiet = app.getSharedPreferences("ayar", 0).getBoolean("sustur", true); h.removeCallbacks(hush); hush.run();
         // Motor arka planda kapanmış olabilir: yeniden açılır, söz kaybolmaz.
         if (tts.speak(text, urgent ? TextToSpeech.QUEUE_FLUSH : TextToSpeech.QUEUE_ADD, new Bundle(), "d" + (n++)) != TextToSpeech.SUCCESS) {
             waiting.add(text); long now = SystemClock.elapsedRealtime(); boolean again = now - reopened < 15000 && reopened > 0; reopened = now;
@@ -78,7 +78,18 @@ final class Speaker {
             fallback = false; open(app.getSharedPreferences("ayar", 0).getString("motor", null));
         }
     }
-    private long reopened;
+    private long reopened; private volatile boolean quiet;
+    /** Program konuşurken ekran okuyucunun sözü kesilir ki iki ses birbirine karışmasın. */
+    private final Runnable hush = new Runnable() {
+        @Override public void run() {
+            android.view.accessibility.AccessibilityManager a = (android.view.accessibility.AccessibilityManager) app.getSystemService(Context.ACCESSIBILITY_SERVICE);
+            if (!quiet || a == null || !a.isEnabled()) return;
+            try { a.interrupt(); } catch (IllegalStateException e) { return; }
+            h.postDelayed(() -> { if (!closed && ready && tts.isSpeaking()) this.run(); }, 250);
+        }
+    };
+    /** Takip sürerken ekran iletilerini de program okur. */
+    static synchronized boolean tell(String t) { if (shared == null) return false; shared.say(t, false); return true; }
 
     private synchronized void close() {
         closed = true; ready = false; h.removeCallbacksAndMessages(null);

@@ -18,24 +18,31 @@ final class Notes {
     }
 
     static final String MAPS = "com.google.android.apps.maps";
-    static Intent mapsWalk(double lat, double lng) { return new Intent(Intent.ACTION_VIEW, android.net.Uri.parse("google.navigation:q=" + lat + "," + lng + "&mode=w")).setPackage(MAPS); }
+    static Intent mapsWalk(double lat, double lng) { return new Intent(Intent.ACTION_VIEW, android.net.Uri.parse("google.navigation:q=" + lat + "," + lng + "&mode=w")).setPackage(MAPS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK); }
+    /** kind: 0 araba, 1 toplu taşıma, 2 yürüyüş. Haritalar yarım kalan eski yolculuğu sürdürmesin diye her seferinde temiz açılır. */
+    static boolean openMaps(Context c, double lat, double lng, int kind) {
+        String at = lat + "," + lng, web = "https://www.google.com/maps/dir/?api=1&destination=" + at + "&travelmode=" + (kind == 0 ? "driving" : kind == 1 ? "transit" : "walking");
+        Intent i = new Intent(Intent.ACTION_VIEW, android.net.Uri.parse(kind == 1 ? web : "google.navigation:q=" + at + "&mode=" + (kind == 0 ? "d" : "w"))).setPackage(MAPS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
+        try { c.startActivity(i); return true; } catch (ActivityNotFoundException e) { /* tarayıcı denenir */ }
+        try { c.startActivity(new Intent(Intent.ACTION_VIEW, android.net.Uri.parse(web)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); return true; } catch (ActivityNotFoundException e) { return false; }
+    }
     static boolean hasMaps(Context c) { return mapsWalk(0, 0).resolveActivity(c.getPackageManager()) != null; }
 
     /** Yolculuğun ortasındaki yürüyüş: Android arka plandan ekran açtırmadığı için bildirimle açılır. */
     static void walk(Context c, String to, double lat, double lng) {
         NotificationManager nm = c.getSystemService(NotificationManager.class);
-        nm.createNotificationChannel(new NotificationChannel("yuru", "Yürüyüş tarifi", NotificationManager.IMPORTANCE_HIGH));
+        nm.createNotificationChannel(new NotificationChannel("yuru2", "Yürüyüş tarifi", NotificationManager.IMPORTANCE_LOW));
         PendingIntent p = PendingIntent.getActivity(c, 51, mapsWalk(lat, lng), PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
-        nm.notify(8, new Notification.Builder(c, "yuru").setSmallIcon(R.drawable.ic_note).setContentTitle("Yürüyüşü Google Haritalar'da başlat").setContentText(to).setAutoCancel(true).setContentIntent(p).build());
+        nm.notify(8, new Notification.Builder(c, "yuru2").setSmallIcon(R.drawable.ic_note).setContentTitle("Yürüyüşü Google Haritalar'da başlat").setContentText(to).setAutoCancel(true).setContentIntent(p).build());
     }
 
     /** İndikten sonra yakına haber vermek için: dokununca mesaj hazır açılır, göndermek kullanıcıya kalır. */
     static void arrived(Context c, String message) {
         NotificationManager nm = c.getSystemService(NotificationManager.class);
-        nm.createNotificationChannel(new NotificationChannel("indim", "İndim mesajı", NotificationManager.IMPORTANCE_DEFAULT));
+        nm.createNotificationChannel(new NotificationChannel("indim2", "İndim mesajı", NotificationManager.IMPORTANCE_LOW));
         PendingIntent p = PendingIntent.getActivity(c, 50, new Intent(c, MainActivity.class).setAction("indim").putExtra("mesaj", message),
                 PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
-        nm.notify(9, new Notification.Builder(c, "indim").setSmallIcon(R.drawable.ic_note).setContentTitle("Yakınınıza haber verin")
+        nm.notify(9, new Notification.Builder(c, "indim2").setSmallIcon(R.drawable.ic_note).setContentTitle("Yakınınıza haber verin")
                 .setContentText(message).setAutoCancel(true).setContentIntent(p).build());
     }
 }

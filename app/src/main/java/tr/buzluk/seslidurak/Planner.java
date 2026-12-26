@@ -33,7 +33,7 @@ final class Planner {
             return read(h);
         } finally { h.disconnect(); }
     }
-    private static final String UA = "EgoSesliDurak/2.0 (https://github.com/buzluk28-dev/okul-form-toplama)";
+    private static final String UA = "EgoSesliDurak/2.1 (https://github.com/buzluk28-dev/okul-form-toplama)";
     private static String read(HttpURLConnection h) throws IOException {
         ByteArrayOutputStream o = new ByteArrayOutputStream(); byte[] b = new byte[16384]; int n;
         try (InputStream in = h.getInputStream()) { while ((n = in.read(b)) > 0) o.write(b, 0, n); }
@@ -334,7 +334,7 @@ final class Planner {
 
     // --- Yaya geçidi, ışık, alt ve üst geçit ---
     static JSONArray marks(Context c) { try { return new JSONArray(c.getSharedPreferences("ayar", 0).getString("isaretler", "[]")); } catch (JSONException e) { return new JSONArray(); } }
-    private static JSONObject overpass(String q) throws IOException, JSONException {
+    static JSONObject overpass(String q) throws IOException, JSONException {
         IOException err = null; byte[] body = ("data=" + e(q)).getBytes(StandardCharsets.UTF_8);
         for (String u : new String[]{"https://overpass-api.de/api/interpreter", "https://overpass.private.coffee/api/interpreter"}) {
             HttpURLConnection h = (HttpURLConnection) new URL(u).openConnection(); h.setConnectTimeout(5000); h.setReadTimeout(9000); h.setDoOutput(true); h.setRequestProperty("User-Agent", UA);
@@ -353,6 +353,7 @@ final class Planner {
             JSONObject l = legs.getJSONObject(i); if (!l.getString("mode").equals("WALK") || l.has("gecit") && !l.optBoolean("gecitHata")) continue;
             List<double[]> p = Leg.parse(l, "").path; if (p.size() < 2 || Track.length(p) < 25) continue; JSONArray r = null;
             try { r = Crossings.parse(overpass(Crossings.query(p))); l.remove("gecitHata"); } catch (IOException | JSONException e) { r = new JSONArray(); l.put("gecitHata", true); }
+            JSONArray n = Crossings.known(); for (int k = 0; k < n.length(); k++) r.put(n.getJSONObject(k));
             JSONArray m = marks(x); for (int k = 0; k < m.length(); k++) r.put(m.getJSONObject(k)); l.put("gecit", r);
         }
         return legs;

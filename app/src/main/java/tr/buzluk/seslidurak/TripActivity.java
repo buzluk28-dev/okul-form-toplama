@@ -37,7 +37,9 @@ public class TripActivity extends Activity {
         b.setOnClickListener(x -> { if (ask == null) go.run(); else new AlertDialog.Builder(this).setTitle(ask).setPositiveButton("Evet", (d, w) -> go.run()).setNegativeButton("Hayır", null).show(); });
         return b;
     }
-    private void tell(String t) { Toast.makeText(this, t, Toast.LENGTH_LONG).show(); }
+    private void tell(String t) { if (!TripService.running || !Speaker.tell(t)) Toast.makeText(this, t, Toast.LENGTH_LONG).show(); }
+    @Override protected void onStart() { super.onStart(); Front.enter(this); }
+    @Override protected void onStop() { Front.leave(); super.onStop(); }
     @Override protected void onResume() { super.onResume(); tick.run(); }
     @Override protected void onPause() { h.removeCallbacks(tick); super.onPause(); }
 

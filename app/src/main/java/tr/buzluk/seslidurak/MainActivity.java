@@ -20,8 +20,6 @@ public class MainActivity extends Activity {
     private JSONArray legs = new JSONArray();   // aktarmalı yolculukta önceki otobüsler
     private SharedPreferences pref;
     private String hat = "";
-    private long leftAt = -1;                  // uygulamadan çıkılan an
-    private android.media.MediaPlayer chime;
     private List<Stop> stops;
     private int from = -1, to = -1;
     private Runnable afterPermission;
@@ -44,6 +42,7 @@ public class MainActivity extends Activity {
         rec = button(v, "", x -> recordPath()); recordLabel();
         button(v, "Kayıtlı yollarım", x -> myPaths());
         button(v, "Geçit ya da tehlike işaretle", x -> withLocation(() -> locate(l -> { if (!l.hasAccuracy() || l.getAccuracy() > 25) { say("Konum yeterince kesin değil. Açık havada biraz bekleyip yeniden deneyin."); return; } say(""); Marks.ask(this, l.getLatitude(), l.getLongitude(), this::say); })));
+        button(v, "Işıklı kavşakları listeden işaretle", x -> withLocation(() -> locate(l -> Marks.pick(this, l.getLatitude(), l.getLongitude(), this::say))));
         button(v, "İşaretlediğim yerler", x -> Marks.show(this, this::say));
         button(v, "Bulunduğum yeri kaydet", x -> withLocation(() -> locate(this::savePlace)));
         button(v, "Yürüyüşü Google Haritalar'da aç", x -> openMaps(false));
@@ -83,9 +82,11 @@ public class MainActivity extends Activity {
         all.setChecked(pref.getBoolean("hepsi", true));
         all.setOnCheckedChangeListener((x, on) -> pref.edit().putBoolean("hepsi", on).apply()); v.addView(all);
         CheckBox gm = new CheckBox(this); gm.setText("Toplu taşımada yürüyüşü Google Haritalar anlatsın"); gm.setTextSize(18); gm.setMinHeight(3 * p);
-        gm.setChecked(pref.getBoolean("google", true)); gm.setOnCheckedChangeListener((x, on) -> pref.edit().putBoolean("google", on).apply()); v.addView(gm);
+        gm.setChecked(pref.getBoolean("google", false)); gm.setOnCheckedChangeListener((x, on) -> pref.edit().putBoolean("google", on).apply()); v.addView(gm);
         CheckBox rp = new CheckBox(this); rp.setText("İneceğim durağa yaklaşırken 10 saniyede bir söyle"); rp.setTextSize(18); rp.setMinHeight(3 * p);
         rp.setChecked(pref.getBoolean("tekrar", true)); rp.setOnCheckedChangeListener((x, on) -> pref.edit().putBoolean("tekrar", on).apply()); v.addView(rp);
+        CheckBox su = new CheckBox(this); su.setText("Program konuşurken ekran okuyucuyu sustur"); su.setTextSize(18); su.setMinHeight(3 * p);
+        su.setChecked(pref.getBoolean("sustur", true)); su.setOnCheckedChangeListener((x, on) -> pref.edit().putBoolean("sustur", on).apply()); v.addView(su);
         CheckBox ac = new CheckBox(this); ac.setText("Uygulama açılırken ses çalsın"); ac.setTextSize(18); ac.setMinHeight(3 * p);
         ac.setChecked(pref.getBoolean("acilis", true)); ac.setOnCheckedChangeListener((x, on) -> pref.edit().putBoolean("acilis", on).apply()); v.addView(ac);
         CheckBox gc = new CheckBox(this); gc.setText("Yürürken yaya geçidi, ışık, alt ve üst geçitleri söyle"); gc.setTextSize(18); gc.setMinHeight(3 * p);
@@ -100,17 +101,18 @@ public class MainActivity extends Activity {
         ScrollView s = new ScrollView(this); s.addView(v); s.setFitsSystemWindows(true); setContentView(s); setVolumeControlStream(android.media.AudioManager.STREAM_MUSIC);
         hat = pref.getString("hat", "487");
         stops = EgoApi.cached(this, hat);
-        from = stops == null ? -1 : pref.getInt("bin", -1); to = stops == null ? -1 : pref.getInt("in", -1);
-        if (stops != null && (from >= stops.size() || to >= stops.size())) from = to = -1;
+        from = to = -1;                        // her açılışta duraklar boş gelir
         if (stops == null) info.setText("Bir yere gitmek için Nereye gideceksiniz düğmesine basın. Bildiğiniz hat için önce hattı yükleyin.");
         else info.setText(hat + " hattı hazır, " + stops.size() + " durak.");
-        try { if (stops != null) legs = new JSONArray(pref.getString("aktarma", "[]")); } catch (JSONException ignored) { }
         refresh();
         // Kayıtlı hattın bugünkü tarifesi eksikse sessizce tamamlanır; EGO kapalıyken işe yarar.
         if (stops != null) { String h = hat; new Thread(() -> { try { EgoApi.refreshTimes(this, h); } catch (Exception ignored) { } }).start(); }
         boolean main = Intent.ACTION_MAIN.equals(getIntent().getAction()); if (b == null) handle(getIntent());
-        if (main && Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
-            requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 2);
+        if (!pref.getBoolean("v21", false)) pref.edit().putBoolean("v21", true).putBoolean("google", false).remove("bin").remove("in").remove("aktarma").apply();
+        if (main && !pref.getBoolean("izin", false)) {      // ilk açılışta GPS ve bildirim izni birlikte istenir
+            pref.edit().putBoolean("izin", true).apply(); List<String> n = new ArrayList<>(Arrays.asList(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)); if (Build.VERSION.SDK_INT >= 33) n.add(Manifest.permission.POST_NOTIFICATIONS);
+            requestPermissions(n.toArray(new String[0]), 2);
+        }
     }
 
     private Button button(LinearLayout v, String t, View.OnClickListener c) {
@@ -121,24 +123,15 @@ public class MainActivity extends Activity {
         if (Build.VERSION.SDK_INT >= 28) h.setAccessibilityHeading(true);
         v.addView(h);
     }
-    private void say(String s) { info.setText(s); if (status != null) status.setText(s); }
+    /** Yönlendirme sürerken iletiyi program okur, ekran okuyucu ayrıca okumaz. */
+    private void say(String s) {
+        boolean own = Front.busy() && !s.isEmpty() && Speaker.tell(s); info.setAccessibilityLiveRegion(own ? View.ACCESSIBILITY_LIVE_REGION_NONE : View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        info.setText(s); if (status != null) { status.setAccessibilityLiveRegion(own ? View.ACCESSIBILITY_LIVE_REGION_NONE : View.ACCESSIBILITY_LIVE_REGION_ASSERTIVE); status.setText(s); }
+    }
     private TextView status;                   // açık iletişim kutusundaki duyuru satırı; arkadaki ekran okunmaz
 
-    /** Uygulama açılınca kısa bir ses çalar. Yarım dakikadan kısa ayrılıklarda ve yolculuk anlatılırken çalmaz. */
-    @Override protected void onStart() {
-        super.onStart();
-        boolean opened = leftAt < 0 || SystemClock.elapsedRealtime() - leftAt > 30000;
-        if (opened && !TripService.running && !WalkService.running && !RecordService.running && pref.getBoolean("acilis", true)) chime();
-    }
-    @Override protected void onStop() { leftAt = SystemClock.elapsedRealtime(); super.onStop(); }
-    private void chime() {
-        try {
-            if (chime != null) chime.release();
-            chime = android.media.MediaPlayer.create(this, R.raw.acilis, new android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_ASSISTANCE_NAVIGATION_GUIDANCE).setContentType(android.media.AudioAttributes.CONTENT_TYPE_SONIFICATION).build(), getSystemService(android.media.AudioManager.class).generateAudioSessionId());
-            if (chime == null) return;
-            chime.setOnCompletionListener(m -> { m.release(); if (chime == m) chime = null; }); chime.start(); android.util.Log.i("SesliDurak", "Açılış sesi çaldı");
-        } catch (RuntimeException ignored) { chime = null; }
-    }
+    @Override protected void onStart() { super.onStart(); Front.enter(this); }
+    @Override protected void onStop() { Front.leave(); super.onStop(); }
     private boolean gone() { return isFinishing() || isDestroyed(); }
     /** Servis başlayınca yolculuk ekranı açılır; Google Haritalar açılacaksa onun altında kalır. */
     private void openTrip() { startActivity(new Intent(this, TripActivity.class)); }
@@ -266,9 +259,7 @@ public class MainActivity extends Activity {
     private void openMaps(boolean transit) {
         double[] t = transit ? null : TripService.walkTo;
         if (t == null) try { JSONObject o = new JSONObject(pref.getString("hedef", "")); t = new double[]{o.getDouble("lat"), o.getDouble("lng")}; } catch (JSONException e) { say("Önce bir hedef seçin."); return; }
-        try {
-            startActivity(transit ? new Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://www.google.com/maps/dir/?api=1&travelmode=transit&destination=" + t[0] + "," + t[1])).setPackage(Notes.MAPS) : Notes.mapsWalk(t[0], t[1]));
-        } catch (ActivityNotFoundException e) { say("Google Haritalar telefonda bulunamadı."); }
+        if (!Notes.openMaps(this, t[0], t[1], transit ? 1 : 2)) say("Google Haritalar telefonda bulunamadı.");
     }
 
     // --- Bir yere git ---
@@ -396,7 +387,7 @@ public class MainActivity extends Activity {
             Planner.Place p = place(a.optJSONObject(i));
             new AlertDialog.Builder(this).setTitle(p.ad).setItems(new String[]{"Buraya git", "Google Haritalar'da yürü", "Konumunu birine gönder", "Adını değiştir", "Sil"}, (e, w) -> {
                 if (w == 0) chooseMode(p);
-                else if (w == 1) { try { startActivity(Notes.mapsWalk(p.lat, p.lng)); } catch (ActivityNotFoundException x) { say("Google Haritalar telefonda bulunamadı."); } }
+                else if (w == 1) google(p, 2);
                 else if (w == 2) share(p.ad + ": https://www.google.com/maps/search/?api=1&query=" + p.lat + "," + p.lng);
                 else if (w == 3) {
                     EditText q = new EditText(this); q.setSingleLine(); q.setText(p.ad); q.setSelectAllOnFocus(true);
@@ -479,15 +470,14 @@ public class MainActivity extends Activity {
     }
 
     /** Ankara dışındaki yer için uyarıp Google Haritalar'a geçer. */
-    private void outside(Planner.Place p, String why) {
-        say(why + " Google Haritalar'la devam edilebilir.");
-        new AlertDialog.Builder(this).setTitle(why + " Google Haritalar'la devam edilebilir.").setItems(new String[]{"Arabayla, yönlendirmeyi hemen başlat", "Otobüs, tren ve uçak yollarını göster", "Yürüyerek, yönlendirmeyi hemen başlat"}, (d, i) -> { remember(p); google(p, i); }).setNegativeButton("Vazgeç", null).show();
+    private void outside(Planner.Place p, String why) { googleModes(p, why + " Google Haritalar'la devam edilebilir."); }
+    private void googleModes(Planner.Place p, String title) {
+        new AlertDialog.Builder(this).setTitle(title + (p.adres.isEmpty() ? "" : " Adres: " + p.adres + ".")).setItems(new String[]{"Arabayla", "Toplu taşımayla", "Yürüyerek"}, (d, i) -> { remember(p); google(p, i); }).setNegativeButton("Vazgeç", null).show();
     }
+    /** Önceki yönlendirme durdurulur ki eski hedef anlatılmasın, sonra Haritalar yeni hedefle açılır. */
     private void google(Planner.Place p, int kind) {
-        String at = p.lat + "," + p.lng, web = "https://www.google.com/maps/dir/?api=1&destination=" + at + "&travelmode=" + (kind == 0 ? "driving" : kind == 1 ? "transit" : "walking");
-        Intent first = new Intent(Intent.ACTION_VIEW, android.net.Uri.parse(kind == 1 ? web : "google.navigation:q=" + at + "&mode=" + (kind == 0 ? "d" : "w"))).setPackage(Notes.MAPS);
-        try { startActivity(first); return; } catch (ActivityNotFoundException ignored) { }
-        try { startActivity(new Intent(Intent.ACTION_VIEW, android.net.Uri.parse(web))); } catch (ActivityNotFoundException e) { say("Google Haritalar telefonda bulunamadı."); }
+        stopService(new Intent(this, TripService.class)); stopService(new Intent(this, WalkService.class));
+        if (!Notes.openMaps(this, p.lat, p.lng, kind)) say("Google Haritalar telefonda bulunamadı.");
     }
 
     private void chooseMode(Planner.Place p) {
@@ -498,6 +488,9 @@ public class MainActivity extends Activity {
         }).start();
     }
     private void modes(Planner.Place p) {
+        new AlertDialog.Builder(this).setTitle(p.ad + "." + (p.yak ? " Konumu yaklaşık." : "") + " Google Haritalar'la mı gideceksiniz?").setItems(new String[]{"Hayır, bu programla", "Evet, Google Haritalar'la"}, (d, i) -> { if (i == 0) ownModes(p); else googleModes(p, p.ad + ". Google Haritalar'la nasıl gideceksiniz?"); }).setNegativeButton("Vazgeç", null).show();
+    }
+    private void ownModes(Planner.Place p) {
         new AlertDialog.Builder(this).setTitle(p.ad + "." + (p.yak ? " Konumu yaklaşık." : "") + " Nasıl gideceksiniz?").setItems(new String[]{"Toplu taşımayla", "Yürüyerek"}, (d, i) -> withLocation(() -> { remember(p); if (i == 0) goTo(p); else walkTo(p); })).setNegativeButton("Vazgeç", null).show();
     }
 
@@ -514,7 +507,7 @@ public class MainActivity extends Activity {
                     say(r.isEmpty() ? "Sokak yolu bulunamadı." : r.size() + " yürüyüş yolu bulundu." + (l.hasAccuracy() && l.getAccuracy() > 30 ? " Konumunuz " + Math.round(l.getAccuracy()) + " metre şaşabilir, dışarı çıkınca yeniden arayın." : ""));
                     new AlertDialog.Builder(this).setTitle(p.ad + " için yürüyüş").setItems(t.toArray(new String[0]), (d, i) -> {
                         if (i < r.size()) { walkDetail(r.get(i), p, la, ln); return; }
-                        if (i == r.size()) { try { startActivity(Notes.mapsWalk(p.lat, p.lng)); } catch (ActivityNotFoundException e) { say("Google Haritalar telefonda bulunamadı."); } return; }
+                        if (i == r.size()) { google(p, 2); return; }
                         startForegroundService(new Intent(this, WalkService.class).putExtra("lat", p.lat).putExtra("lng", p.lng).putExtra("ad", p.ad));
                     }).setNegativeButton("Vazgeç", null).show();
                 });
@@ -631,7 +624,7 @@ public class MainActivity extends Activity {
 
     private void launch(Planner.Route r, Planner.Place p, boolean sim, double la, double ln, boolean mayGoogle) {
         say("Yürüyüş yolu hazırlanıyor.");
-        boolean maps = mayGoogle && !sim && pref.getBoolean("google", true) && Notes.hasMaps(this);
+        boolean maps = mayGoogle && !sim && pref.getBoolean("google", false) && Notes.hasMaps(this);
         new Thread(() -> {
             try { Planner.save(this, Planner.addSpots(this, Planner.detailWalks(this, r.raw, la, ln)), p); } catch (Exception e) { runOnUiThread(() -> say("Yönlendirme başlatılamadı.")); return; }
             runOnUiThread(() -> {
@@ -639,7 +632,7 @@ public class MainActivity extends Activity {
                 stopService(new Intent(this, WaitService.class)); stopService(new Intent(this, WalkService.class));
                 startForegroundService(new Intent(this, TripService.class).putExtra("plan", true).putExtra("deneme", sim).putExtra("google", maps)); say(p.ad + " için yönlendirme başladı."); openTrip();
                 Leg f = null; for (Leg x : r.legs) if (!x.trivial()) { f = x; break; }
-                if (maps && f != null && f.type == Leg.WALK && !f.own) { double a = f.lat, b = f.lng; new Handler(Looper.getMainLooper()).postDelayed(() -> { try { startActivity(Notes.mapsWalk(a, b)); } catch (ActivityNotFoundException e) { say("Google Haritalar açılamadı."); } }, 1200); }
+                if (maps && f != null && f.type == Leg.WALK && !f.own) { double a = f.lat, b = f.lng; new Handler(Looper.getMainLooper()).postDelayed(() -> { if (!Notes.openMaps(this, a, b, 2)) say("Google Haritalar açılamadı."); }, 1200); }
             });
         }).start();
     }
@@ -710,7 +703,7 @@ public class MainActivity extends Activity {
         board.setText("Bineceğim durak: " + (from < 0 ? "seçilmedi" : stops.get(from).ad));
         exit.setText("İneceğim durak: " + (to < 0 ? "seçilmedi" : stops.get(to).ad));
         transfer.setText(legs.length() == 0 ? "Aktarma ekle" : "Aktarmayı kaldır. İlk otobüs: " + legs.optJSONObject(0).optString("ad"));
-        pref.edit().putString("hat", hat).putInt("bin", from).putInt("in", to).putString("aktarma", legs.toString()).apply();
+        pref.edit().putString("hat", hat).apply();
     }
 
     private void loadLine(boolean force) {
@@ -842,7 +835,7 @@ public class MainActivity extends Activity {
     }
     @Override public void onRequestPermissionsResult(int code, String[] p, int[] g) {
         if (code == 3) { Runnable m = afterMic; afterMic = null; if (g.length > 0 && g[0] == PackageManager.PERMISSION_GRANTED) { if (m != null) m.run(); } else say("Sesle söylemek için mikrofon izni gerekiyor."); return; }
-        if (code != 1) return;
+        Front.startGps(this); if (code != 1) return;
         if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED) { if (afterPermission != null) afterPermission.run(); }
         else say("Durakları bulabilmem için tam konum izni gerekiyor.");
         afterPermission = null;
@@ -921,5 +914,5 @@ public class MainActivity extends Activity {
             }).setNegativeButton("Vazgeç", null).show();
         }));
     }
-    @Override protected void onDestroy() { endListen(); if (chime != null) { chime.release(); chime = null; } if (probe != null) { probe.shutdown(); probe = null; } super.onDestroy(); }
+    @Override protected void onDestroy() { endListen(); if (probe != null) { probe.shutdown(); probe = null; } super.onDestroy(); }
 }
