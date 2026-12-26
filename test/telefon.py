@@ -65,12 +65,24 @@ def home():
         adb("shell", "am", "force-stop", P); adb("shell", "am", "start", "-W", "-n", P + "/.MainActivity"); time.sleep(3); top()
 S = S[:5]
 def loc(on): adb("shell", "cmd", "location", "set-location-enabled", "true" if on else "false")
-adb("shell", "am", "force-stop", P); home()
-time.sleep(5); top(); fixes(2)
-for q in ("eskisehir%sgari", "trabzon%smeydan", "samsun%syolu", "ayasofya", "antalya", "sihhiye%skoprusu", "anitkabir"):
-    ask(q); time.sleep(4); show("sonra")
-    if "eskisehir" in q: pick(0); time.sleep(4); show("uyari"); tap("Arabayla"); time.sleep(7); print("== on pencere", [l.strip() for l in adb("shell", "dumpsys", "window").splitlines() if "mCurrentFocus" in l])
-    adb("shell", "am", "force-stop", P); home()
-A = (39.92050, 32.85400); fixes(4); ask("kocatepe%scamii"); tap("Kocatepe"); time.sleep(3); show("kip 2"); tap("Yürüyerek"); fixes(3); time.sleep(16); show("kizilay yuruyus"); pick(0); time.sleep(8); show("gecit ozeti"); tap("EVDE DENE"); time.sleep(60); show("gecit ekrani"); log("gecitler"); tap("Yolculuğu durdur"); tap("EVET"); time.sleep(6)
-adb("shell", "am", "force-stop", P); home(); fixes(3); top(); tap("Geçit ya da"); fixes(2); time.sleep(2); show("isaret"); tap("Işıklı yaya"); time.sleep(1); top(); show("isaretlendi"); tap("İşaretlediğim"); show("isaretler")
+import re as _re
+G = "com.google.android.apps.maps"
+def go(u, f, ad):
+    adb("shell", "am start " + f + " -a android.intent.action.VIEW -d '" + u + "' -p " + G); time.sleep(14)
+    print("== ONCE", [l.strip()[-90:] for l in adb("shell", "dumpsys", "window").splitlines() if "mCurrentFocus" in l][-1:]); show(ad)
+    for t in ("GOT IT", "Got it", "SKIP", "Skip", "ACCEPT", "Accept & continue", "OK", "CONTINUE", "Continue", "While using the app", "START", "Start"):
+        if any(n[0] == t for n in nodes()): tap(t); time.sleep(5); show(ad + " sonra " + t)
+    print(adb("shell", "dumpsys", "notification", "--noredact")[:0]); print("BILDIRIM", _re.findall(r"android.(?:title|text|subText|bigText)=\\w+ \\(([^)]*)\\)", adb("shell", "dumpsys", "notification", "--noredact"))[:12])
+A = (39.92050, 32.85400); fixes(5)
+adb("shell", "pm", "grant", G, "android.permission.ACCESS_FINE_LOCATION"); adb("shell", "pm", "grant", G, "android.permission.ACCESS_COARSE_LOCATION"); adb("shell", "pm", "grant", G, "android.permission.POST_NOTIFICATIONS")
+print(adb("shell", "dumpsys package " + G + " | grep versionName"))
+go("google.navigation:q=39.7767,30.5206&mode=d", "", "1 nav eskisehir")
+go("google.navigation:q=36.8987,30.8005&mode=d", "", "2 nav antalya duz")
+go("google.navigation:q=41.0054,28.9768&mode=d", "-f 0x10008000", "3 nav ayasofya temiz")
+adb("shell", "am", "force-stop", G)
+go("https://www.google.com/maps/dir/?api=1&destination=36.8987,30.8005&travelmode=driving&dir_action=navigate", "-f 0x10008000", "4 dir koordinat")
+go("https://www.google.com/maps/dir/?api=1&destination=Ayasofya%2C%20Fatih%2C%20%C4%B0stanbul&travelmode=driving", "-f 0x10008000", "5 dir adla")
+go("google.navigation:q=Ayasofya%2C%20Fatih%2C%20%C4%B0stanbul&mode=d", "-f 0x10008000", "6 nav adla")
+go("geo:36.8987,30.8005?q=36.8987,30.8005(Antalya%20Havaliman%C4%B1)", "-f 0x10008000", "7 geo etiket")
+go("https://www.google.com/maps/dir/?api=1&destination=36.8987,30.8005&travelmode=transit", "-f 0x10008000", "8 transit")
 print("== cokme kaydi"); print(adb("logcat", "-d", "-b", "crash")[:6000])
