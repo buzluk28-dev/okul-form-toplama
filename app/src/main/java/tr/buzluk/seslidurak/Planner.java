@@ -36,7 +36,7 @@ final class Planner {
             return read(h);
         } finally { h.disconnect(); }
     }
-    private static final String UA = "EgoSesliDurak/2.3 (https://github.com/buzluk28-dev/okul-form-toplama)";
+    private static final String UA = "EgoSesliDurak/2.4 (https://github.com/buzluk28-dev/okul-form-toplama)";
     private static String read(HttpURLConnection h) throws IOException {
         ByteArrayOutputStream o = new ByteArrayOutputStream(); byte[] b = new byte[16384]; int n;
         try (InputStream in = h.getInputStream()) { while ((n = in.read(b)) > 0) o.write(b, 0, n); }
@@ -72,6 +72,33 @@ final class Planner {
     static boolean outside(double lat, double lng) {
         if (!inside(lat, lng)) return true; double km = TripEngine.dist(lat, lng, 39.925, 32.855) / 1000; if (km < 20) return false;
         try { return stopsAround(lat, lng, 9).isEmpty(); } catch (IOException | JSONException e) { return km > 90; }
+    }
+
+    /** Noktanın sokak adresi: {"Irmak Sokak No 12", "Yavuz Selim Mahallesi, Çubuk"}. Bulunamazsa null. */
+    static String[] address(Context c, double lat, double lng) {
+        if (Geocoder.isPresent()) try {
+            List<Address> l = new Geocoder(c, new Locale("tr", "TR")).getFromLocation(lat, lng, 5); Address best = null;
+            if (l != null) for (Address x : l) if (x.getThoroughfare() != null && (best == null || best.getSubThoroughfare() == null && x.getSubThoroughfare() != null && x.getThoroughfare().equals(best.getThoroughfare()))) best = x;
+            if (best != null) return new String[]{street(best.getThoroughfare(), best.getSubThoroughfare()), area(best.getSubLocality(), best.getSubAdminArea())};
+        } catch (IOException | RuntimeException ignored) { }
+        try {
+            JSONArray f = new JSONObject(get("https://photon.komoot.io/reverse?limit=5&radius=0.15&lat=" + lat + "&lon=" + lng)).getJSONArray("features"); String st = "", no = "", ma = "", il = "";
+            for (int i = 0; i < f.length(); i++) {
+                JSONObject k = f.getJSONObject(i).getJSONObject("properties"); String s = k.has("street") ? k.optString("street") : "highway".equals(k.optString("osm_key")) && !"bus_stop".equals(k.optString("osm_value")) ? k.optString("name") : ""; if (s.isEmpty()) continue;
+                if (st.isEmpty()) { st = s; ma = k.optString("district"); il = k.optString("city"); }
+                if (st.equals(s) && no.isEmpty()) no = k.optString("housenumber");
+            }
+            if (!st.isEmpty()) return new String[]{street(st, no), area(ma, il)};
+        } catch (IOException | JSONException ignored) { }
+        return null;
+    }
+    private static String street(String s, String no) {
+        s = Names.speak(s).replaceAll("(?<=\\s)(Sk|Sok)\\.?$", "Sokak").replaceAll("(?<=\\s)(Cd|Cad)\\.?$", "Caddesi").replaceAll("(?<=\\s)(Blv|Bulv)\\.?$", "Bulvarı");
+        return s + (no == null || no.trim().isEmpty() ? "" : " No " + no.trim());
+    }
+    private static String area(String a, String b) {
+        a = a == null ? "" : a.trim().replaceAll("\\bMah?\\.?$", "Mahallesi"); b = b == null ? "" : b.trim(); if (!a.isEmpty() && !a.endsWith("Mahallesi")) a += " Mahallesi";
+        return a.isEmpty() ? b : b.isEmpty() ? a : a + ", " + b;
     }
 
     /** wide: bütün Türkiye; değilse Ankara ve çevresi. */
@@ -169,6 +196,8 @@ final class Planner {
         // Az aktarmalı yollar ayrıca sorulur, yoksa servis yalnızca birkaç dakika kazandıran aktarmaları gösteriyor.
         q.add(from + point + "&maxTransfers=0"); q.add(from + point + "&maxTransfers=1&additionalTransferTime=3"); q.add(from + point + "&maxTransfers=2&additionalTransferTime=4");
         for (int i = 0; i < 3; i++) extra.add(0.0);
+        // Az aktarma için biraz uzaktaki duraklara da bakılır: bir saate kadar yürüyüş.
+        if (pre < 3600) { String w = from.replace("maxPreTransitTime=" + pre, "maxPreTransitTime=3600") + "&toPlace=" + to.lat + "," + to.lng + "&maxPostTransitTime=3600"; q.add(w + "&numItineraries=4&maxTransfers=0"); q.add(w + "&numItineraries=8&maxTransfers=1&additionalTransferTime=3"); extra.add(0.0); extra.add(0.0); }
         // Hedefin yakınındaki metro ve durak: haritada bahçe, kampüs gibi yerler yüzünden atlanabiliyor.
         try {
             int rail = 0, bus = 0;
@@ -274,7 +303,7 @@ final class Planner {
             }
             if (bad || t.size() != c.legs.length()) continue;
             c.end = (long) (day + now * 60000);
-            c.cost = now - start + 12 * c.transfers + c.walk / 80 + Math.max(0, c.walk - 1000) / 60 + (c.transfers > 0 ? 10 * shortRides : 0);
+            c.cost = now - start + 15 * c.transfers + c.walk / 80 + Math.max(0, c.walk - 1000) / 60 + (c.transfers > 0 ? 10 * shortRides : 0);
             JSONArray n = new JSONArray(); for (int i = 0; i < c.legs.length(); i++) n.put(new JSONObject(c.legs.getJSONObject(i).toString()).put("startTime", iso((long) (day + t.get(i)[0] * 60000))).put("endTime", iso((long) (day + t.get(i)[1] * 60000))));
             Cand o = best.get(sig.toString()); if (o != null && o.cost <= c.cost) continue;
             Cand z = new Cand(); z.legs = n; z.ride = c.ride; z.walk = c.walk; z.cost = c.cost; z.start = c.start; z.end = c.end; z.transfers = c.transfers; best.put(sig.toString(), z);
@@ -289,6 +318,13 @@ final class Planner {
                 if (y.transfers < x.transfers && y.end <= x.end + 12 * 60000 && y.walk <= x.walk + 700) { drop = true; break; }
             }
             if (!drop && keep.size() < 5) keep.add(x);
+        }
+        // Daha az aktarmalı yol, yürüyüşü uzun diye gizlenmez; çok geç kalmıyorsa başa konur.
+        if (!keep.isEmpty()) { Cand top = keep.get(0);
+            for (int k = top.transfers - 1; k >= 0; k--) for (Cand x : s) if (x.transfers == k) {
+                if (x.walk > 5000 || x.end > top.end + 45 * 60000L) continue;
+                keep.remove(x); keep.add(x.walk <= 3000 && x.end <= top.end + 20 * 60000L ? 0 : Math.min(1, keep.size()), x); break;
+            }
         }
         // Metro ya da Ankaray makul bir sürede götürüyorsa listede mutlaka yer alır, ikinci sıraya konur.
         boolean has = false; for (Cand x : keep) if (metro(x)) has = true;

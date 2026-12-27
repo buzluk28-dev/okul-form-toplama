@@ -389,15 +389,21 @@ public class MainActivity extends Activity {
     private static int indexOf(JSONArray a, String ad) { for (int i = 0; i < a.length(); i++) if (Names.fold(a.optJSONObject(i).optString("ad")).equals(Names.fold(ad))) return i; return -1; }
     private void storePlaces(JSONArray a) { pref.edit().putString("yerlerim", a.toString()).apply(); }
 
+    /** Önce adres bulunur, sonra ad sorulur; ad kutusunda adres hazır gelir. */
     private void savePlace(Location l) {
+        say("Konum alındı, adres aranıyor.");
+        new Thread(() -> { String[] a = Planner.address(this, l.getLatitude(), l.getLongitude()); runOnUiThread(() -> { if (!gone()) savePlace(l, a); }); }).start();
+    }
+    private void savePlace(Location l, String[] at) {
         int acc = l.hasAccuracy() ? Math.round(l.getAccuracy()) : -1;
-        String m = acc < 0 ? "Konum alındı." : "Konum alındı, sapma payı " + acc + " metre." + (acc > 40 ? " Bu fazla. Dışarı çıkıp ya da pencereye yaklaşıp yeniden denemeniz iyi olur." : "");
-        say(m); EditText q = new EditText(this); q.setHint("Bu yerin adı, örneğin Ev"); q.setSingleLine();
+        String full = at == null ? "" : at[0] + (at[1].isEmpty() ? "" : ", " + at[1]);
+        String m = (at == null ? "Adres bulunamadı. " : "Adres: " + full + ". Kapı numarası yaklaşık olabilir. ") + (acc < 0 ? "Konum alındı." : "Konum alındı, sapma payı " + acc + " metre." + (acc > 40 ? " Bu fazla. Dışarı çıkıp ya da pencereye yaklaşıp yeniden denemeniz iyi olur." : ""));
+        say(m); EditText q = new EditText(this); q.setHint("Bu yerin adı, örneğin Ev"); q.setSingleLine(); if (at != null) { q.setText(at[0]); q.setSelectAllOnFocus(true); }
         new AlertDialog.Builder(this).setTitle("Bulunduğum yeri kaydet").setMessage(m).setView(q).setPositiveButton("Kaydet", (d, w) -> {
             String ad = q.getText().toString().trim();
             if (ad.isEmpty()) { say("Ad yazılmadığı için kaydedilmedi."); return; }
             try {
-                JSONObject o = new JSONObject().put("ad", ad).put("adres", "").put("lat", l.getLatitude()).put("lng", l.getLongitude()); JSONArray a = places(); int i = indexOf(a, ad);
+                JSONObject o = new JSONObject().put("ad", ad).put("adres", full).put("lat", l.getLatitude()).put("lng", l.getLongitude()); JSONArray a = places(); int i = indexOf(a, ad);
                 if (i < 0) { storePlaces(a.put(o)); say(ad + " kaydedildi."); return; }
                 new AlertDialog.Builder(this).setTitle(ad + " adıyla bir yer zaten kayıtlı").setPositiveButton("Yeni konumla değiştir", (e, z) -> { try { a.put(i, o); storePlaces(a); say(ad + " yeni konumla değiştirildi."); } catch (JSONException x) { say("Kaydedilemedi."); } })
                         .setNegativeButton("Eskisi kalsın", (e, z) -> say("Eski kayıt duruyor.")).show();
@@ -415,10 +421,14 @@ public class MainActivity extends Activity {
         String[] t = new String[ix.size()]; for (int i = 0; i < t.length; i++) { JSONObject o = a.optJSONObject(ix.get(i)); t[i] = o.optString("ad") + (o.optBoolean("yak") ? ", konumu yaklaşık" : ""); }
         AlertDialog.Builder b = new AlertDialog.Builder(this).setTitle(ara.isEmpty() ? "Kayıtlı yerlerim, " + t.length + " yer"   : ara + " için " + t.length + " yer").setItems(t, (d, z0) -> { int i = ix.get(z0);
             Planner.Place p = place(a.optJSONObject(i));
-            new AlertDialog.Builder(this).setTitle(p.ad).setItems(new String[]{"Buraya git", "Google Haritalar'da yürü", "Konumunu birine gönder", "Adını değiştir", "Sil"}, (e, w) -> {
+            new AlertDialog.Builder(this).setTitle(p.ad + (p.adres.isEmpty() || p.adres.equals(p.ad) ? "" : ". Adres: " + p.adres)).setItems(new String[]{"Buraya git", "Google Haritalar'da yürü", "Konumunu birine gönder", "Adını değiştir", "Sil", "Adresini söyle"}, (e, w) -> {
                 if (w == 0) chooseMode(p);
                 else if (w == 1) google(p, 2);
                 else if (w == 2) share(p.ad + ": https://www.google.com/maps/search/?api=1&query=" + p.lat + "," + p.lng);
+                else if (w == 5) { say("Adres aranıyor."); new Thread(() -> { String[] at = Planner.address(this, p.lat, p.lng); runOnUiThread(() -> {
+                    if (gone()) return; if (at == null) { say("Bu yerin adresi bulunamadı."); return; } String full = at[0] + (at[1].isEmpty() ? "" : ", " + at[1]);
+                    try { JSONArray n = places(); int k = indexOf(n, p.ad); if (k >= 0) { n.getJSONObject(k).put("adres", full); storePlaces(n); } } catch (JSONException ignored) { }
+                    say(""); new AlertDialog.Builder(this).setTitle(p.ad).setMessage("Adres: " + full + ". Kapı numarası yaklaşık olabilir.").setPositiveButton("Kapat", null).show(); }); }).start(); }
                 else if (w == 3) {
                     EditText q = new EditText(this); q.setSingleLine(); q.setText(p.ad); q.setSelectAllOnFocus(true);
                     new AlertDialog.Builder(this).setTitle("Yeni ad").setView(q).setPositiveButton("Kaydet", (f, z) -> {
