@@ -93,7 +93,33 @@ def yolla(ad):
     for k in range(6): fixes(5); show("ayrinti %d %s" % (k, ad)) if k > 1 and k % 2 else None
     dead(ad); anytap("YÖNLENDİRMEYİ") or anytap("Yönlendirmeyi") or anytap("YÖNLENDIRMEYI"); fixes(25); show("yolculuk " + ad); log("yolculuk " + ad); dead(ad)
 
-go2("bati 6 km", BATI, "kizilay"); yolla("bati")
-go2("terminal", (40.2325,33.0140), "kizilay")
-go2("dogu 5 km", DOGU, "kizilay"); yolla("dogu")
-go2("yok", (40.05,32.35), "kizilay"); anytap("En yakın durağa"); time.sleep(9); show("en yakin")
+
+def tabs(n):
+    for x,(a,b,c,d) in nodes():
+        if x==n and b < H*.3: adb("shell","input","tap",str((a+c)//2),str((b+d)//2)); time.sleep(1.5); return
+    print("SEKME YOK", n)
+def line(h):
+    for x,(a,b,c,d) in nodes():
+        if x and x.replace("-","").isdigit(): break
+    else:
+        top(); i=[k for k,z in enumerate(nodes()) if z[0].startswith("Hat numaras")][0]; q=nodes()[i][1]; a,b,c,d=q[0],q[3],q[2],q[3]+100
+    adb("shell","input","tap",str((a+c)//2),str((b+d)//2)); time.sleep(1); adb("shell","input","keyevent","123")
+    for _ in range(6): adb("shell","input","keyevent","67")
+    adb("shell","input","text",h); time.sleep(1); adb("shell","input","keyevent","111"); time.sleep(1); tap("Yazdığım"); wait_line(); show("hat "+h)
+def stop(btn, q, want):
+    tap(btn); time.sleep(1); anytap("Hattın bütün")
+    for x,(a,b,c,d) in nodes():
+        if x=="Durak ara": adb("shell","input","tap",str((a+c)//2),str((b+d)//2))
+    time.sleep(1); adb("shell","input","text",q); time.sleep(2); adb("shell","input","keyevent","111") ; time.sleep(1); anytap(want) or show("durak bulunamadi")
+adb("shell","am","force-stop",P); A=CUBUK; fixes(2); ST(); fixes(5); adb("logcat","-c")
+for t in ("Git","Otobüs","Yerler","Ayarlar"): tabs(t); show("sekme "+t)
+adb("shell","input","keyevent","4"); time.sleep(2); show("geri tusu")
+tabs("Otobüs"); line("266"); stop("Bineceğim","meydan","4."); show("binis secildi"); stop("İneceğim","opera","38."); show("inis secildi")
+tap("Aktarma ekle"); time.sleep(1); line("487"); stop("Bineceğim","ziraat","8"); show("ikinci binis"); 
+stop("İneceğim","saray","11"); show("ikinci inis"); top(); show("ust")
+tabs("Git"); show("git"); tap("Dönüş yolculuğu"); time.sleep(4); show("DONUS"); dead("donus")
+anytap("KAYDET") or anytap("Kaydet"); time.sleep(2); show("kaydedildi"); tap("Dönüş yolculuğu"); time.sleep(4); anytap("DÖNÜŞÜ BAŞLAT"); fixes(6); show("yolculuk"); log("yolculuk")
+back(); time.sleep(3); show("ana ekran yolculukta"); tap("Durdur"); time.sleep(8); show("durduruldu"); tabs("Git"); tap("Dönüş yolculuğu"); time.sleep(4); show("DONUSUN DONUSU"); anytap("VAZGEÇ")
+tap("Kayıtlı yolculuklarım"); show("kayitlilar"); anytap("Dönüş"); show("kayit menusu"); back(); back(); dead("elle")
+go2("normal", CUBUK, "kizilay"); pick(0); fixes(25); anytap("YÖNLENDIRMEYI") or anytap("YÖNLENDİRMEYİ"); fixes(12); back(); tap("Durdur"); time.sleep(8); tap("Dönüş yolculuğu"); time.sleep(2); show("ADRES DONUS")
+anytap("Yalnızca bak"); fixes(40); show("bakis"); pick(0); fixes(20); show("bakis ayrinti"); dead("son")
