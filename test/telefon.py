@@ -112,14 +112,14 @@ def stop(btn, q, want):
         if x=="Durak ara": adb("shell","input","tap",str((a+c)//2),str((b+d)//2))
     time.sleep(1); adb("shell","input","text",q); time.sleep(2); adb("shell","input","keyevent","111") ; time.sleep(1); anytap(want) or show("durak bulunamadi")
 adb("shell","am","force-stop",P); A=CUBUK; fixes(2); ST(); fixes(5); adb("logcat","-c")
-for t in ("Git","Otobüs","Yerler","Ayarlar"): tabs(t); show("sekme "+t)
-adb("shell","input","keyevent","4"); time.sleep(2); show("geri tusu")
-tabs("Otobüs"); line("266"); stop("Bineceğim","meydan","4."); show("binis secildi"); stop("İneceğim","opera","38."); show("inis secildi")
-tap("Aktarma ekle"); time.sleep(1); line("487"); stop("Bineceğim","ziraat","8"); show("ikinci binis"); 
-stop("İneceğim","saray","11"); show("ikinci inis"); top(); show("ust")
-tabs("Git"); show("git"); tap("Dönüş yolculuğu"); time.sleep(4); show("DONUS"); dead("donus")
-anytap("KAYDET") or anytap("Kaydet"); time.sleep(2); show("kaydedildi"); tap("Dönüş yolculuğu"); time.sleep(4); anytap("DÖNÜŞÜ BAŞLAT"); fixes(6); show("yolculuk"); log("yolculuk")
-back(); time.sleep(3); show("ana ekran yolculukta"); tap("Durdur"); time.sleep(8); show("durduruldu"); tabs("Git"); tap("Dönüş yolculuğu"); time.sleep(4); show("DONUSUN DONUSU"); anytap("VAZGEÇ")
-tap("Kayıtlı yolculuklarım"); show("kayitlilar"); anytap("Dönüş"); show("kayit menusu"); back(); back(); dead("elle")
-go2("normal", CUBUK, "kizilay"); pick(0); fixes(25); anytap("YÖNLENDIRMEYI") or anytap("YÖNLENDİRMEYİ"); fixes(12); back(); tap("Durdur"); time.sleep(8); tap("Dönüş yolculuğu"); time.sleep(2); show("ADRES DONUS")
-anytap("Yalnızca bak"); fixes(40); show("bakis"); pick(0); fixes(20); show("bakis ayrinti"); dead("son")
+
+for ad,at in (("cubuk",(40.2391,33.0345)),("kecioren",(39.9980,32.8650)),("etlik",(39.9790,32.8290)),("asti",(39.9180,32.8130)),("eryaman",(39.98,32.64))):
+    A=at; tabs("Yerler"); fixes(6); tap("Bulunduğum yeri"); fixes(10); show("kayit "+ad)
+    for x,(a,b,c,d) in nodes():
+        if "No " in x and not x.startswith("Adres") or x.startswith("Bu yerin") : adb("shell","input","tap",str((a+c)//2),str((b+d)//2)); break
+    time.sleep(1); adb("shell","input","text",ad); time.sleep(1); adb("shell","input","keyevent","111"); time.sleep(1); show("ad yazildi"); anytap("KAYDET"); time.sleep(2)
+A=CUBUK; fixes(6)
+for ad in ("kecioren","etlik","asti","eryaman"):
+    tabs("Yerler"); tap("Kayıtlı yerlerim"); time.sleep(1); anytap(ad); show("menu "+ad); anytap("Buraya"); time.sleep(5); anytap("Hayır"); anytap("Toplu"); fixes(45); show("YOLLAR "+ad); back(); time.sleep(1)
+A=(39.9180,32.8130); fixes(6); tabs("Yerler"); tap("Kayıtlı yerlerim"); time.sleep(1); anytap("cubuk"); anytap("Buraya"); time.sleep(5); anytap("Hayır"); anytap("Toplu"); fixes(45); show("YOLLAR cubuk"); back()
+tabs("Yerler"); tap("Kayıtlı yerlerim"); time.sleep(1); anytap("cubuk"); anytap("Adresini"); time.sleep(8); show("adresini soyle"); dead("son")
