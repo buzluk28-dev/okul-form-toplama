@@ -12,7 +12,7 @@ public class TripActivity extends Activity {
     /** Servisin verdiği anlık durum. */
     static final class View1 { boolean active, more; String key = "", listTitle = ""; final List<String> top = new ArrayList<>(), rows = new ArrayList<>(); }
 
-    private LinearLayout top, list; private TextView listHead; private Button next, stop; private String key = null;
+    private LinearLayout top, list; private TextView listHead; private Button next, stop, back; private String key = null;
     private final Handler h = new Handler(Looper.getMainLooper());
     private final Runnable tick = new Runnable() { @Override public void run() { refresh(); h.postDelayed(this, 1000); } };
 
@@ -25,6 +25,8 @@ public class TripActivity extends Activity {
         Button m = new Button(this); m.setText("Burayı işaretle"); m.setAllCaps(false); m.setTextSize(20); v.addView(m);
         m.setOnClickListener(x -> { double[] at = TripService.position(); if (at == null) tell("GPS bağlı değil, işaretlenemedi."); else Marks.ask(this, at[0], at[1], this::tell); });
         next = button(v, "Sonraki adıma geç", TripService.NEXT, "Şu anki adım bitirilip sonrakine geçilsin mi?"); stop = button(v, "Yolculuğu durdur", TripService.STOP, "Yolculuk durdurulsun mu? Durak uyarıları kesilir.");
+        back = new Button(this); back.setText("Dönüş yolculuğunu hazırla"); back.setAllCaps(false); back.setTextSize(20); v.addView(back);
+        back.setOnClickListener(x -> { startActivity(new Intent(this, MainActivity.class).setAction("donus").addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP)); finish(); });
         setVolumeControlStream(android.media.AudioManager.STREAM_MUSIC);
         listHead = new TextView(this); listHead.setTextSize(22); listHead.setPadding(0, p, 0, p / 2); if (Build.VERSION.SDK_INT >= 28) listHead.setAccessibilityHeading(true); v.addView(listHead);
         list = new LinearLayout(this); list.setOrientation(LinearLayout.VERTICAL); v.addView(list);
@@ -45,7 +47,7 @@ public class TripActivity extends Activity {
 
     private void refresh() {
         View1 s = TripService.snapshot();
-        fill(top, s.top, 22); next.setVisibility(s.more ? View.VISIBLE : View.GONE); stop.setVisibility(s.active ? View.VISIBLE : View.GONE);
+        fill(top, s.top, 22); next.setVisibility(s.more ? View.VISIBLE : View.GONE); stop.setVisibility(s.active ? View.VISIBLE : View.GONE); back.setVisibility(!s.active && getSharedPreferences("ayar", 0).contains("donus") ? View.VISIBLE : View.GONE);
         if (!s.key.equals(key)) { key = s.key; list.removeAllViews(); }
         set(listHead, s.listTitle); listHead.setVisibility(s.rows.isEmpty() ? View.GONE : View.VISIBLE);
         fill(list, s.rows, 20);

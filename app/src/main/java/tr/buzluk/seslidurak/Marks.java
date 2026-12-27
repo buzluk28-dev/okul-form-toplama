@@ -49,7 +49,7 @@ final class Marks {
         }).setNeutralButton("Cadde adıyla bul", (d, w) -> { EditText q = new EditText(a); q.setHint("Cadde adı"); q.setSingleLine(); new AlertDialog.Builder(a).setTitle("Cadde adıyla bul").setView(q).setPositiveButton("Bul", (e, z) -> list(a, all, q.getText().toString().trim(), s)).setNegativeButton("Vazgeç", null).show(); }).setNegativeButton("Bitti", null).show();
     }
     static void show(Activity a, Say s) {
-        JSONArray m = Planner.marks(a); if (m.length() == 0) { s.say("İşaretlediğiniz yer yok. Bir geçidin yanındayken Geçit ya da tehlike işaretle düğmesine basın."); return; }
+        JSONArray m = Planner.marks(a); if (m.length() == 0) { s.say("İşaretlediğiniz yer yok. Bir geçidin yanındayken Yerler sekmesinde Geçit ya da tehlike işaretle düğmesine basın."); return; }
         String[] t = new String[m.length()];
         for (int i = 0; i < t.length; i++) { JSONObject o = m.optJSONObject(i); String n = o.optString("n"), k = "İşaret"; for (int j = 0; j < TYPE.length; j++) if (TYPE[j].equals(o.optString("t"))) k = NAME[j]; t[i] = (i + 1) + ". " + (n.isEmpty() ? k : n); }
         new AlertDialog.Builder(a).setTitle("İşaretlediğim yerler. Silmek için dokunun").setItems(t, (d, i) -> new AlertDialog.Builder(a).setTitle(t[i] + " silinsin mi?").setPositiveButton("Sil", (e, w) -> { m.remove(i); store(a, m); s.say("İşaret silindi."); }).setNegativeButton("Vazgeç", null).show()).setNegativeButton("Kapat", null).show();

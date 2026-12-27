@@ -206,7 +206,7 @@ public class TripService extends Service implements LocationListener, TripEngine
         if (k >= legs.size()) {
             if (old.type == Leg.WALK) { buzz(800, 2); lastArrival = old.to + " hedefine vardım."; say("Hedefinize geldiniz. " + (old.side.isEmpty() ? old.to + " birkaç metre çevrenizde." : old.sideText() + "."), true); }
             else { lastArrival = old.to + (old.type == Leg.RAIL ? " istasyonunda" : " durağında") + " indim."; say("Son adımdaydınız, yolculuk tamamlandı.", true); }
-            if (!simulated) Notes.arrived(this, lastArrival.isEmpty() ? "Vardım." : lastArrival);
+            offerBack(); if (!simulated) Notes.arrived(this, lastArrival.isEmpty() ? "Vardım." : lastArrival);
             if (bus != null) { bus.stop(); bus = null; }
             engine = null; guide = null; running = false; h.postDelayed(() -> finish(null), 15000); return;
         }
@@ -214,6 +214,10 @@ public class TripService extends Service implements LocationListener, TripEngine
         String head = manual ? "Sonraki adım. " : old.type == Leg.WALK && old.stopLike ? (old.side.isEmpty() ? old.place() + " birkaç metre yakınınızda" : old.sideText() + ", birkaç metre yakınınızda") + ". Tam yerini bastonla bulun. " : "";
         if (old.type == Leg.WALK) buzz(400, 2);
         startLeg(k); say(head + intro(), manual);
+    }
+
+    private void offerBack() {
+        for (Leg l : legs) if (l.type != Leg.WALK) { say("Bu yolculuğun tersini isterseniz yolculuk ekranında Dönüş yolculuğunu hazırla düğmesine basın.", false); return; }
     }
 
     /** Biten otobüs parçasının durak kaydını dosyaya ekler. */
@@ -342,7 +346,7 @@ public class TripService extends Service implements LocationListener, TripEngine
                 lastArrival = end(leg) + " durağında otobüsten indim.";
                 // Durağın gerçek geçiş mesafesi de ölçülsün diye kayıt biraz sonra yazılır.
                 if (car) h.postDelayed(() -> { keep(); say("Deneme kaydı hazır. Uygulamada Son yolculuğun kaydı düğmesinden okuyabilir ya da gönderebilirsiniz.", false); }, 14000);
-                else if (!simulated) Notes.arrived(this, lastArrival);
+                else { offerBack(); if (!simulated) Notes.arrived(this, lastArrival); }
                 h.postDelayed(() -> finish(null), 25000);
                 break;
         }

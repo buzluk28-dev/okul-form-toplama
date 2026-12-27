@@ -36,7 +36,7 @@ final class Planner {
             return read(h);
         } finally { h.disconnect(); }
     }
-    private static final String UA = "EgoSesliDurak/2.2 (https://github.com/buzluk28-dev/okul-form-toplama)";
+    private static final String UA = "EgoSesliDurak/2.3 (https://github.com/buzluk28-dev/okul-form-toplama)";
     private static String read(HttpURLConnection h) throws IOException {
         ByteArrayOutputStream o = new ByteArrayOutputStream(); byte[] b = new byte[16384]; int n;
         try (InputStream in = h.getInputStream()) { while ((n = in.read(b)) > 0) o.write(b, 0, n); }
