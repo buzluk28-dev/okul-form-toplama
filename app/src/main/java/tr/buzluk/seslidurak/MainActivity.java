@@ -137,7 +137,13 @@ public class MainActivity extends Activity {
     private final Button[] tabs = new Button[4]; private final LinearLayout[] page = new LinearLayout[4]; private int shownTab; private float dp;
     private LinearLayout now, wait, picks, ride; private Button back, screen, nextStep, again, maps, got, go, keep, clock;
     private LinearLayout group(LinearLayout v) { LinearLayout g = new LinearLayout(this); g.setOrientation(LinearLayout.VERTICAL); v.addView(g); return g; }
+    /** Seçimden sonra klavye açık kalıp ekranın altını kapatmasın. */
+    private void hideKeys() {
+        hatBox.clearFocus(); ((View) tabs[0].getParent().getParent()).requestFocus();
+        ((android.view.inputmethod.InputMethodManager) getSystemService(INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(hatBox.getWindowToken(), 0);
+    }
     private void tab(int n) {
+        hideKeys();
         shownTab = n;
         for (int i = 0; i < 4; i++) { tabs[i].setSelected(i == n); tabs[i].setTypeface(null, i == n ? android.graphics.Typeface.BOLD : android.graphics.Typeface.NORMAL); tabs[i].setTextColor(i == n ? 0xFFFFFFFF : 0xFF222222); tabs[i].setBackgroundTintList(android.content.res.ColorStateList.valueOf(i == n ? 0xFF0B4F8A : 0xFFDDDDDD)); ((View) page[i].getParent()).setVisibility(i == n ? View.VISIBLE : View.GONE); }
         shape();
@@ -908,7 +914,7 @@ public class MainActivity extends Activity {
     }
 
     private void use(String h, List<Stop> r) {
-        hat = h; stops = r; from = to = -1;
+        hideKeys(); hat = h; stops = r; from = to = -1;
         int missing = 0; for (Stop s : r) if (!s.hasPos()) missing++;
         say(h + " hattı hazır, " + r.size() + " durak." + (missing > 0 ? " " + missing + " durağın konumu yok." : ""));
         refresh();
@@ -939,7 +945,7 @@ public class MainActivity extends Activity {
                     if (Names.fold(stops.get(idx.get(i)).ad).contains(f)) { shown.add(idx.get(i)); ad.add(text.get(i)); }
             }
         });
-        lv.setOnItemClickListener((a, b, pos, id) -> { d.dismiss(); pick.on(shown.get(pos)); });
+        lv.setOnItemClickListener((a, b, pos, id) -> { d.dismiss(); hideKeys(); pick.on(shown.get(pos)); });
         d.show();
     }
 
