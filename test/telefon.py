@@ -113,13 +113,18 @@ def stop(btn, q, want):
     time.sleep(1); adb("shell","input","text",q); time.sleep(2); adb("shell","input","keyevent","111") ; time.sleep(1); anytap(want) or show("durak bulunamadi")
 adb("shell","am","force-stop",P); A=CUBUK; fixes(2); ST(); fixes(5); adb("logcat","-c")
 
-for ad,at in (("cubuk",(40.2391,33.0345)),("kecioren",(39.9980,32.8650)),("etlik",(39.9790,32.8290)),("asti",(39.9180,32.8130)),("eryaman",(39.98,32.64))):
-    A=at; tabs("Yerler"); fixes(6); tap("Bulunduğum yeri"); fixes(10); show("kayit "+ad)
-    for x,(a,b,c,d) in nodes():
-        if "No " in x and not x.startswith("Adres") or x.startswith("Bu yerin") : adb("shell","input","tap",str((a+c)//2),str((b+d)//2)); break
-    time.sleep(1); adb("shell","input","text",ad); time.sleep(1); adb("shell","input","keyevent","111"); time.sleep(1); show("ad yazildi"); anytap("KAYDET"); time.sleep(2)
-A=CUBUK; fixes(6)
-for ad in ("kecioren","etlik","asti","eryaman"):
-    tabs("Yerler"); tap("Kayıtlı yerlerim"); time.sleep(1); anytap(ad); show("menu "+ad); anytap("Buraya"); time.sleep(5); anytap("Hayır"); anytap("Toplu"); fixes(45); show("YOLLAR "+ad); back(); time.sleep(1)
-A=(39.9180,32.8130); fixes(6); tabs("Yerler"); tap("Kayıtlı yerlerim"); time.sleep(1); anytap("cubuk"); anytap("Buraya"); time.sleep(5); anytap("Hayır"); anytap("Toplu"); fixes(45); show("YOLLAR cubuk"); back()
-tabs("Yerler"); tap("Kayıtlı yerlerim"); time.sleep(1); anytap("cubuk"); anytap("Adresini"); time.sleep(8); show("adresini soyle"); dead("son")
+
+def wheretest(ad, at):
+    global A
+    A=at; tabs("Git"); fixes(6); adb("logcat","-c"); tap("Neredeyim"); fixes(16); show("neredeyim "+ad); log("neredeyim "+ad)
+TT=("Git","Otobüs","Yürüyüş","Ayarlar")
+for t in TT: tabs(t); show("sekme "+t)
+adb("shell","input","swipe","500","1800","500","500","300"); time.sleep(2); show("ayarlar alt")
+wheretest("cubuk",(40.2391,33.0345)); anytap("KONUMU KAYDET"); time.sleep(2); show("kaydet penceresi"); anytap("KAYDET"); time.sleep(2); show("kaydedildi")
+wheretest("kizilay",(39.9208,32.8541)); anytap("KAPAT")
+A=(40.2391,33.0345); fixes(6)
+tabs("Otobüs"); line("487"); stop("Bineceğim","sabanozu","2"); show("binis"); stop("İneceğim","saray","5"); show("inis"); adb("shell","input","swipe","500","1800","500","600","300"); time.sleep(2); show("otobus alt")
+top(); tap("Hattın hareket"); fixes(8); show("saatler"); back(); time.sleep(1)
+tabs("Ayarlar"); top(); tap("Deneme yolc"); fixes(12); show("yolculuk ekrani"); back(); time.sleep(2); tabs("Git"); show("git yolculukta"); tap("Durumu"); time.sleep(4); log("durum"); tap("Durdur"); time.sleep(8); show("durduktan sonra")
+adb("logcat","-c"); tabs("Git"); tap("Kayıtlı yerlerim"); time.sleep(1); show("yerler"); back()
+tabs("Git"); ask("kizilay"); pick(0); time.sleep(5); anytap("Hayır"); anytap("Toplu"); fixes(45); show("yollar"); pick(0); fixes(25); show("ayrinti"); dead("son")
