@@ -25,7 +25,7 @@ public class TripService extends Service implements LocationListener, TripEngine
         TripActivity.View1 v = new TripActivity.View1(); TripService t = self;
         if (t == null || !running && t.engine == null || t.legs.isEmpty() || t.engine == null && t.guide == null) { v.top.add(lastArrival.isEmpty() ? "Şu anda çalışan bir yolculuk yok." : "Yolculuk bitti. " + lastArrival); return v; }
         Leg l = t.legs.get(t.leg); boolean rail = l.type == Leg.RAIL; v.key = t.leg + "/" + System.identityHashCode(t.guide != null ? t.guide : t.engine);
-        v.active = running;
+        v.active = running; v.done = t.leg == t.legs.size() - 1 && t.engine != null && t.engine.isDone();
         if (t.guide != null) {
             v.top.add("Yürüyorsunuz: " + (l.stopLike ? l.place() : l.to)); v.top.addAll(t.guide.lines()); v.listTitle = "Yolun tarifi"; v.rows.addAll(t.guide.rows());
         } else {
@@ -106,7 +106,7 @@ public class TripService extends Service implements LocationListener, TripEngine
     private void begin(Intent i) {
         cleanup();
         simulated = i.getBooleanExtra("deneme", false); car = i.getBooleanExtra("araba", false); record.setLength(0);
-        Notification n = Notes.build(this, "Yolculuk takip ediliyor", new String[]{"Neredeyim", "Sonraki adıma geç", "Durdur"},
+        Notification n = Notes.build(this, "Yolculuk takip ediliyor", new String[]{"Durumu söyle", "Sonraki adıma geç", "Durdur"},
                 new Intent[]{new Intent(this, TripService.class).setAction(WHERE), new Intent(this, TripService.class).setAction(NEXT), new Intent(this, TripService.class).setAction(STOP)});
         try {
             if (Build.VERSION.SDK_INT >= 29) startForeground(1, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION);
@@ -204,6 +204,7 @@ public class TripService extends Service implements LocationListener, TripEngine
         Leg old = legs.get(leg); int k = leg + 1;
         while (k < legs.size() && legs.get(k).trivial()) k++;
         if (k >= legs.size()) {
+            keep();   // elle bitirilen son otobüsün kaydı kaybolmasın
             if (old.type == Leg.WALK) { buzz(800, 2); lastArrival = old.to + " hedefine vardım."; say("Hedefinize geldiniz. " + (old.side.isEmpty() ? old.to + " birkaç metre çevrenizde." : old.sideText() + "."), true); }
             else { lastArrival = old.to + (old.type == Leg.RAIL ? " istasyonunda" : " durağında") + " indim."; say("Son adımdaydınız, yolculuk tamamlandı.", true); }
             offerBack(); if (!simulated) Notes.arrived(this, lastArrival.isEmpty() ? "Vardım." : lastArrival);
@@ -270,7 +271,7 @@ public class TripService extends Service implements LocationListener, TripEngine
         if (guide != null) {
             guide.onLocation(l.getLatitude(), l.getLongitude(), acc, compass == null ? Double.NaN : compass.get(l), l.getElapsedRealtimeNanos() / 1000000);
             // Durağa yaklaşırken otobüsün ne kadar kaldığı da izlenir.
-            if (bus == null && !busTried && guide != null && guide.left() < 250 && leg + 1 < legs.size() && board != null) {
+            if (bus == null && !busTried && !WaitService.running && guide != null && guide.left() < 250 && leg + 1 < legs.size() && board != null) {
                 int j = leg + 1; while (j < legs.size() && legs.get(j).trivial()) j++;
                 if (j < legs.size() && legs.get(j).type == Leg.BUS) { busTried = true; bus = new BusWatch(this, boardHat, board.kod, null, null, this::say); }
             }

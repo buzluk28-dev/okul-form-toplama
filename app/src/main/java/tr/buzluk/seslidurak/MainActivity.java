@@ -41,19 +41,25 @@ public class MainActivity extends Activity {
         }
 
         LinearLayout v = page[0];
-        button(v, "Nereye gideceksiniz?", x -> askWhere());
-        button(v, "Kayıtlı yolculuklarım", x -> favorites());
-        back = button(v, "Dönüş yolculuğu", x -> back());
-        now = new LinearLayout(this); now.setOrientation(LinearLayout.VERTICAL); v.addView(now, 0);
+        now = group(v); head(now, "Süren yolculuk");
         screen = button(now, "Yolculuk ekranı", x -> { if (TripService.running) openTrip(); });
-        button(now, "Neredeyim?", x -> control(TripService.WHERE));
+        button(now, "Durumu söyle", x -> control(TripService.WHERE));
         nextStep = button(now, "Sonraki adıma geç", x -> { if (TripService.running) startService(new Intent(this, TripService.class).setAction(TripService.NEXT)); else say("Çalışan yönlendirme yok."); });
         again = button(now, "Buradan yeniden hesapla", x -> replan());
         maps = button(now, "Yürüyüşü Google Haritalar'da aç", x -> openMaps(false));
         button(now, "Durdur", x -> control(TripService.STOP));
+        head(v, "Bir yere git");
+        button(v, "Nereye gideceksiniz?", x -> askWhere());
+        button(v, "Kayıtlı yerlerim", x -> myPlaces());
+        button(v, "Kayıtlı yolculuklarım", x -> favorites());
+        back = button(v, "Dönüş yolculuğu", x -> back());
         got = button(v, "İndim mesajı hazırla", x -> share(TripService.lastArrival.isEmpty() ? "Otobüsten indim." : TripService.lastArrival));
+        head(v, "Bulunduğum yer");
+        button(v, "Neredeyim?", x -> withLocation(() -> locate(this::whereAmI)));
+        button(v, "Bulunduğum konumu kaydet", x -> withLocation(() -> locate(this::savePlace)));
 
         v = page[1];
+        head(v, "Hat seçimi");
         TextView l = new TextView(this); l.setText("Hat numarasını yazın"); l.setTextSize(18); v.addView(l);
         hatBox = new EditText(this); hatBox.setId(View.generateViewId()); hatBox.setSingleLine();
         hatBox.setInputType(InputType.TYPE_CLASS_PHONE); hatBox.setTextSize(22); l.setLabelFor(hatBox.getId());
@@ -61,45 +67,48 @@ public class MainActivity extends Activity {
         load = button(v, "Yazdığım hattı yükle", x -> loadLine(false));
         button(v, "Hattı listeden seç", x -> pickLine(false));
         clock = button(v, "Hattın hareket saatleri", x -> timetable());
-        board = button(v, "", x -> { if (ready()) new AlertDialog.Builder(this).setTitle("Bineceğiniz durak").setItems(new String[]{"Yakınımdaki duraklar", "Hattın bütün durakları"}, (d, i) -> { if (i == 0) withLocation(() -> here(this::pickBoard)); else pickBoard(null); }).setNegativeButton("Vazgeç", null).show(); });
-        exit = button(v, "", x -> pickExit());
-        go = button(v, "Yolculuğu başlat", x -> withLocation(() -> start(false)));
-        transfer = button(v, "", x -> addTransfer());
-        keep = button(v, "Bu yolculuğu kaydet", x -> saveFavorite());
-        wait = new LinearLayout(this); wait.setOrientation(LinearLayout.VERTICAL); v.addView(wait);
-        head(wait, "Durakta beklerken");
+        picks = group(v); head(picks, "Durak seçimi");
+        board = button(picks, "", x -> { if (ready()) new AlertDialog.Builder(this).setTitle("Bineceğiniz durak").setItems(new String[]{"Yakınımdaki duraklar", "Hattın bütün durakları"}, (d, i) -> { if (i == 0) withLocation(() -> here(this::pickBoard)); else pickBoard(null); }).setNegativeButton("Vazgeç", null).show(); });
+        exit = button(picks, "", x -> pickExit());
+        ride = group(v); head(ride, "Yolculuk");
+        go = button(ride, "Yolculuğu başlat", x -> withLocation(() -> start(false)));
+        transfer = button(ride, "", x -> addTransfer());
+        keep = button(ride, "Bu yolculuğu kaydet", x -> saveFavorite());
+        wait = group(v); head(wait, "Durakta beklerken");
         button(wait, "Otobüsüm nerede?", x -> whereBus(false));
         button(wait, "Duraktan geçen bütün hatlar", x -> whereBus(true));
         button(wait, "Otobüs yaklaşınca haber ver", x -> waitBus());
         button(wait, "Biniş durağına yönlendir", x -> withLocation(this::walk));
 
         v = page[2];
-        button(v, "Kayıtlı yerlerim", x -> myPlaces());
-        button(v, "Bulunduğum yeri kaydet", x -> withLocation(() -> locate(this::savePlace)));
+        head(v, "Kendi yollarım");
         button(v, "Kayıtlı yollarım", x -> myPaths());
         rec = button(v, "", x -> recordPath()); recordLabel();
-        button(v, "İşaretlediğim yerler", x -> Marks.show(this, this::say));
+        head(v, "Geçitler ve kavşaklar");
         button(v, "Geçit ya da tehlike işaretle", x -> withLocation(() -> locate(l1 -> { if (!l1.hasAccuracy() || l1.getAccuracy() > 25) { say("Konum yeterince kesin değil. Açık havada biraz bekleyip yeniden deneyin."); return; } say(""); Marks.ask(this, l1.getLatitude(), l1.getLongitude(), this::say); })));
         button(v, "Işıklı kavşakları listeden işaretle", x -> withLocation(() -> locate(l1 -> Marks.pick(this, l1.getLatitude(), l1.getLongitude(), this::say))));
+        button(v, "İşaretlediğim yerler", x -> Marks.show(this, this::say));
 
         v = page[3];
-        head(v, "Konuşma ve ses");
+        head(v, "Otobüste söylenenler");
         check(v, "Her durağı söyle", "hepsi", true);
         check(v, "İneceğim durağa yaklaşırken 10 saniyede bir söyle", "tekrar", true);
-        check(v, "Yürürken yaya geçidi, ışık, alt ve üst geçitleri söyle", "gecit", true);
-        check(v, "Yürürken önünden geçtiğim sokakları da söyle", "sokak", false);
+        head(v, "Yürürken söylenenler");
+        check(v, "Yaya geçidi, ışık, alt ve üst geçitleri söyle", "gecit", true);
+        check(v, "Önünden geçtiğim sokakları da söyle", "sokak", false);
+        check(v, "Toplu taşımada yürüyüşü Google Haritalar anlatsın", "google", false);
+        head(v, "Ses");
         check(v, "Program konuşurken ekran okuyucuyu sustur", "sustur", true);
         check(v, "Uygulama açılırken ses çalsın", "acilis", true);
-        check(v, "Toplu taşımada yürüyüşü Google Haritalar anlatsın", "google", false);
         button(v, "Ses motorunu seç", x -> pickEngine());
+        head(v, "Hat ve durak bilgileri");
+        button(v, "Hattın duraklarını güncelle", x -> loadLine(true));
+        button(v, "Bulunduğum durağın konumunu düzelt", x -> withLocation(() -> here(this::fixStop)));
+        button(v, "Konum düzeltmelerini sil", x -> { pref.edit().remove("duzelt").apply(); stops = EgoApi.cached(this, hat); say("Düzeltmeler silindi, EGO konumlarına dönüldü."); });
         head(v, "Deneme");
         button(v, "Deneme yolculuğu", x -> withLocation(() -> start(true)));
         button(v, "Arabada dene", x -> withLocation(() -> start(false, true)));
         button(v, "Son yolculuğun kaydı", x -> record());
-        head(v, "Durak bilgileri");
-        button(v, "Hattın duraklarını güncelle", x -> loadLine(true));
-        button(v, "Bulunduğum durağın konumunu düzelt", x -> withLocation(() -> here(this::fixStop)));
-        button(v, "Konum düzeltmelerini sil", x -> { pref.edit().remove("duzelt").apply(); stops = EgoApi.cached(this, hat); say("Düzeltmeler silindi, EGO konumlarına dönüldü."); });
         head(v, "Yardım");
         button(v, "Nasıl kullanılır?", x -> help());
         button(v, "Veri kaynakları", x -> sources());
@@ -111,7 +120,10 @@ public class MainActivity extends Activity {
         info.setText("Bir yere gitmek için Nereye gideceksiniz düğmesine basın. Bildiğiniz hat için Otobüs sekmesini açın.");
         refresh();
         // Kayıtlı hattın bugünkü tarifesi eksikse sessizce tamamlanır; EGO kapalıyken işe yarar.
-        if (stops != null) { String h = hat; new Thread(() -> { try { EgoApi.refreshTimes(this, h); } catch (Exception ignored) { } }).start(); }
+        if (stops != null) { String h = hat; new Thread(() -> { try {
+            boolean changed = EgoApi.refreshTimes(this, h); List<Stop> n = EgoApi.cached(this, h);
+            runOnUiThread(() -> { if (gone() || n == null || !h.equals(hat) || stops == null) return; if (n.size() == stops.size()) for (int i = 0; i < n.size(); i++) System.arraycopy(n.get(i).saat, 0, stops.get(i).saat, 0, 3); if (changed) say(h + " hattının durakları EGO'da değişmiş. Ayarlar sekmesinden Hattın duraklarını güncelle düğmesine basın."); });
+        } catch (Exception ignored) { } }).start(); }
         boolean main = Intent.ACTION_MAIN.equals(getIntent().getAction()); if (b == null) handle(getIntent());
         if (!pref.getBoolean("v21", false)) pref.edit().putBoolean("v21", true).putBoolean("google", false).remove("bin").remove("in").remove("aktarma").apply();
         if (main && !pref.getBoolean("izin", false)) {      // ilk açılışta GPS ve bildirim izni birlikte istenir
@@ -121,12 +133,13 @@ public class MainActivity extends Activity {
     }
 
     // --- Sekmeler ---
-    private static final String[] TABS = {"Git", "Otobüs", "Yerler", "Ayarlar"};
+    private static final String[] TABS = {"Git", "Otobüs", "Yürüyüş", "Ayarlar"};
     private final Button[] tabs = new Button[4]; private final LinearLayout[] page = new LinearLayout[4]; private int shownTab; private float dp;
-    private LinearLayout now, wait; private Button back, screen, nextStep, again, maps, got, go, keep, clock;
+    private LinearLayout now, wait, picks, ride; private Button back, screen, nextStep, again, maps, got, go, keep, clock;
+    private LinearLayout group(LinearLayout v) { LinearLayout g = new LinearLayout(this); g.setOrientation(LinearLayout.VERTICAL); v.addView(g); return g; }
     private void tab(int n) {
         shownTab = n;
-        for (int i = 0; i < 4; i++) { tabs[i].setSelected(i == n); tabs[i].setTypeface(null, i == n ? android.graphics.Typeface.BOLD : android.graphics.Typeface.NORMAL); tabs[i].setTextColor(i == n ? 0xFFFFFFFF : 0xFF222222); tabs[i].getBackground().setTint(i == n ? 0xFF0B4F8A : 0xFFDDDDDD); ((View) page[i].getParent()).setVisibility(i == n ? View.VISIBLE : View.GONE); }
+        for (int i = 0; i < 4; i++) { tabs[i].setSelected(i == n); tabs[i].setTypeface(null, i == n ? android.graphics.Typeface.BOLD : android.graphics.Typeface.NORMAL); tabs[i].setTextColor(i == n ? 0xFFFFFFFF : 0xFF222222); tabs[i].setBackgroundTintList(android.content.res.ColorStateList.valueOf(i == n ? 0xFF0B4F8A : 0xFFDDDDDD)); ((View) page[i].getParent()).setVisibility(i == n ? View.VISIBLE : View.GONE); }
         shape();
     }
     @Override protected void onSaveInstanceState(Bundle b) { super.onSaveInstanceState(b); b.putInt("sekme", shownTab); }
@@ -137,7 +150,7 @@ public class MainActivity extends Activity {
         if (go == null || back == null) return;
         boolean trip = TripService.running, any = trip || WalkService.running || WaitService.running, full = stops != null && from >= 0 && to > from;
         see(now, any); see(screen, trip); see(nextStep, trip); see(again, trip); see(maps, trip || WalkService.running); see(got, !trip && !TripService.lastArrival.isEmpty()); see(back, pref.contains("donus"));
-        see(clock, stops != null); see(board, stops != null); see(exit, from >= 0); see(go, full); see(keep, full); see(transfer, full || legs.length() > 0); see(wait, from >= 0 || trip && TripService.board != null);
+        see(clock, stops != null); see(picks, stops != null); see(ride, full || legs.length() > 0); see(exit, from >= 0); see(go, full); see(keep, full); see(transfer, full || legs.length() > 0); see(wait, from >= 0 || trip && TripService.board != null);
     }
     private final Handler ticker = new Handler(Looper.getMainLooper());
     private final Runnable tick = new Runnable() { @Override public void run() { shape(); ticker.postDelayed(this, 2000); } };
@@ -270,7 +283,7 @@ public class MainActivity extends Activity {
             i.putStringArrayListExtra("haric", skip);
         }
         startForegroundService(i);
-        say(x.hat + " takip ediliyor. Kalan süreyi duymak için Neredeyim düğmesine basın.");
+        say(x.hat + " takip ediliyor. Kalan süreyi duymak için Git sekmesinde Durumu söyle düğmesine basın.");
     }
 
     private void waitBus() {
@@ -341,7 +354,7 @@ public class MainActivity extends Activity {
     private void timetable() {
         if (!ready()) return;
         String h = hat; int day = EgoApi.day();
-        if (stops.get(0).saat[day] != null) { timetableStops(day); return; }
+        if (stops.get(0).saat[day] != null && EgoApi.freshTimes(this, h)) { timetableStops(day); return; }
         say("Bugünkü saatler alınıyor.");
         new Thread(() -> {
             Exception err = null; try { EgoApi.refreshTimes(this, h); } catch (Exception e) { err = e; }
@@ -389,6 +402,22 @@ public class MainActivity extends Activity {
     private static int indexOf(JSONArray a, String ad) { for (int i = 0; i < a.length(); i++) if (Names.fold(a.optJSONObject(i).optString("ad")).equals(Names.fold(ad))) return i; return -1; }
     private void storePlaces(JSONArray a) { pref.edit().putString("yerlerim", a.toString()).apply(); }
 
+    /** Adres ve rakımı programın sesiyle söyler, pencerede de bırakır ki parmakla yeniden okunabilsin. */
+    private void whereAmI(Location l) {
+        say("Adres aranıyor.");
+        new Thread(() -> {
+            String[] alt = {""}; Location copy = new Location(l); Thread t = new Thread(() -> alt[0] = Planner.altitude(this, copy)); t.start();
+            String[] at = Planner.address(this, l.getLatitude(), l.getLongitude()); try { t.join(12000); } catch (InterruptedException ignored) { }
+            String full = at == null ? "" : at[0] + (at[1].isEmpty() ? "" : ", " + at[1]), high = alt[0].isEmpty() ? "Rakım bulunamadı." : alt[0];
+            int acc = l.hasAccuracy() ? Math.round(l.getAccuracy()) : -1; String m = (at == null ? "Adres bulunamadı." : "Adresiniz: " + full + ".") + " " + high + (acc > 25 ? " Konum " + acc + " metre şaşabilir." : "");
+            runOnUiThread(() -> {
+                if (gone()) return; info.setText("");
+                new AlertDialog.Builder(this).setTitle("Neredeyim").setMessage(m).setPositiveButton("Kapat", null).setNegativeButton("Konumu kaydet", (d, w) -> savePlace(l, at))
+                        .setNeutralButton("Birine gönder", (d, w) -> share((at == null ? "Konumum" : full) + ": https://www.google.com/maps/search/?api=1&query=" + l.getLatitude() + "," + l.getLongitude())).show();
+                Speaker.tell(m);
+            });
+        }).start();
+    }
     /** Önce adres bulunur, sonra ad sorulur; ad kutusunda adres hazır gelir. */
     private void savePlace(Location l) {
         say("Konum alındı, adres aranıyor.");
@@ -399,7 +428,7 @@ public class MainActivity extends Activity {
         String full = at == null ? "" : at[0] + (at[1].isEmpty() ? "" : ", " + at[1]);
         String m = (at == null ? "Adres bulunamadı. " : "Adres: " + full + ". Kapı numarası yaklaşık olabilir. ") + (acc < 0 ? "Konum alındı." : "Konum alındı, sapma payı " + acc + " metre." + (acc > 40 ? " Bu fazla. Dışarı çıkıp ya da pencereye yaklaşıp yeniden denemeniz iyi olur." : ""));
         say(m); EditText q = new EditText(this); q.setHint("Bu yerin adı, örneğin Ev"); q.setSingleLine(); if (at != null) { q.setText(at[0]); q.setSelectAllOnFocus(true); }
-        new AlertDialog.Builder(this).setTitle("Bulunduğum yeri kaydet").setMessage(m).setView(q).setPositiveButton("Kaydet", (d, w) -> {
+        new AlertDialog.Builder(this).setTitle("Bulunduğum konumu kaydet").setMessage(m).setView(q).setPositiveButton("Kaydet", (d, w) -> {
             String ad = q.getText().toString().trim();
             if (ad.isEmpty()) { say("Ad yazılmadığı için kaydedilmedi."); return; }
             try {
@@ -414,7 +443,7 @@ public class MainActivity extends Activity {
     private void myPlaces() { myPlaces(""); }
     private void myPlaces(String ara) {
         JSONArray a = places(); String ff = Names.fold(ara);
-        if (a.length() == 0) { say("Kayıtlı yer yok. Bulunduğum yeri kaydet düğmesiyle ekleyebilirsiniz."); return; }
+        if (a.length() == 0) { say("Kayıtlı yer yok. Bulunduğum konumu kaydet düğmesiyle ekleyebilirsiniz."); return; }
         List<Integer> ix = new ArrayList<>(); for (int i = 0; i < a.length(); i++) if (Names.fold(a.optJSONObject(i).optString("ad")).contains(ff)) ix.add(i);
         if (ix.isEmpty()) { say(ara + " adında kayıtlı yer yok."); return; }
         java.text.Collator tr = java.text.Collator.getInstance(new Locale("tr", "TR")); ix.sort((x, y) -> tr.compare(a.optJSONObject(x).optString("ad"), a.optJSONObject(y).optString("ad")));
@@ -523,10 +552,11 @@ public class MainActivity extends Activity {
     }
 
     private void chooseMode(Planner.Place p) {
-        say("");
+        if (stops != null) for (Stop s : stops) if (s.hasPos() && TripEngine.dist(p.lat, p.lng, s.lat, s.lng) < 3000) { say(""); modes(p); return; }   // bilinen durağa yakın, ağa sorulmaz
+        say(p.ad + " seçildi, bakılıyor.");
         new Thread(() -> {
             boolean out = Planner.outside(p.lat, p.lng);
-            runOnUiThread(() -> { if (gone()) return; if (out) outside(p, p.ad + ", Ankara toplu taşıma ağının dışında."); else modes(p); });
+            runOnUiThread(() -> { if (gone()) return; say(""); if (out) outside(p, p.ad + ", Ankara toplu taşıma ağının dışında."); else modes(p); });
         }).start();
     }
     /** Otobüslü yol yoksa Haritalar'a kendiliğinden geçilmez, ne yapılacağını kullanıcı seçer. */
@@ -654,16 +684,16 @@ public class MainActivity extends Activity {
                     runOnUiThread(() -> {
                         if (gone()) return;
                         if (r.isEmpty()) {
-                            noRoute(p, la, ln);
+                            if (look) say("Dönüş için otobüslü yol bulunamadı."); else noRoute(p, la, ln);
                             return;
                         }
                         String[] t = new String[r.size()]; for (int i = 0; i < t.length; i++) t[i] = (same != null && sameLines(r.get(i), same) ? "Geldiğiniz hatlarla. " : "") + r.get(i).summary();
                         Leg fw = r.get(0).firstWalk(); boolean far = fw != null && fw.metre > 1800;
-                        String head = far ? "Yakınınızda uygun durak yok. Önce " + WalkGuide.m(fw.metre) + " yürüyüp " + fw.goal() + "gideceksiniz, oradan bineceksiniz. Yol uzun, kaldırım olmayan yerler olabilir. " : ""; say(head + r.size() + " yol bulundu." + (Planner.noTimes ? " EGO yanıt vermiyor, otobüs saatleri kesin değil." : ""));
-                        new AlertDialog.Builder(this).setTitle(head + p.ad + " için yollar").setItems(t, (d, i) -> { Planner.Route x = r.get(i); if (!look && x.legs.size() == 1 && x.legs.get(0).type == Leg.WALK) walkTo(p); else detail(x, p, la, ln, look); }).setNeutralButton("Google önerileri", (d, i) -> openMaps(true)).setNegativeButton("Vazgeç", null).show();
+                        String head = far ? "Yakınınızda uygun durak yok. Önce " + WalkGuide.m(fw.metre) + " yürüyüp " + fw.goal() + "gideceksiniz, oradan bineceksiniz. Yol uzun, kaldırım olmayan yerler olabilir. " : ""; say(head + r.size() + " yol bulundu." + (Planner.noTimes ? " EGO yanıt vermiyor, otobüs saatleri kesin değil." : "") + (Planner.otherDay ? " Yarının tarifesi farklı olabilir, sabah yeniden bakın." : ""));
+                        AlertDialog.Builder w = new AlertDialog.Builder(this).setTitle(head + p.ad + " için yollar").setItems(t, (d, i) -> { Planner.Route x = r.get(i); if (!look && x.legs.size() == 1 && x.legs.get(0).type == Leg.WALK) walkTo(p); else detail(x, p, la, ln, look); }).setNegativeButton("Vazgeç", null); if (!look) w.setNeutralButton("Google önerileri", (d, i) -> openMaps(true)); w.show();
                     });
                 } catch (Planner.NoTimes e) {
-                    runOnUiThread(() -> { if (!gone()) noRoute(p, la, ln); });
+                    runOnUiThread(() -> { if (gone()) return; if (look) say("Dönüş için otobüs saatleri alınamadı."); else noRoute(p, la, ln); });
                 } catch (Exception e) { runOnUiThread(() -> say("Yol tarifi alınamadı. Yol tarifi sunucusuna ulaşılamıyor, biraz sonra yeniden deneyin.")); }
             }).start();
     }
@@ -794,8 +824,8 @@ public class MainActivity extends Activity {
     }
 
     private void sources() {
-        new AlertDialog.Builder(this).setTitle("Veri kaynakları").setMessage("Canlı otobüs ve durak bilgisi: EGO Genel Müdürlüğü.\n\nToplu taşıma yolları: Transitous, transitous.org. Yaya yolu: Valhalla, FOSSGIS sunucusu. Yaya geçitleri ve ışıklar: OpenStreetMap, Overpass sunucusu. İsterseniz yürüyüşü Google Haritalar anlatır.\n\nHarita ve adres verisi: OpenStreetMap katkıcıları, openstreetmap.org/copyright. Adres araması: Photon ve telefonunuzun adres servisi.\n\n"
-                + "Yol ararken bulunduğunuz konum Transitous ve FOSSGIS sunucularına, yürüyeceğiniz yol Overpass sunucusuna, yazdığınız yer adı adres servislerine gönderilir. Kayıtlı yerleriniz, yollarınız ve işaretleriniz telefonda kalır. Uygulama bunları başka yere göndermez.")
+        new AlertDialog.Builder(this).setTitle("Veri kaynakları").setMessage("Canlı otobüs ve durak bilgisi: EGO Genel Müdürlüğü.\n\nToplu taşıma yolları: Transitous, transitous.org. Yaya yolu: Valhalla, FOSSGIS sunucusu. Yaya geçitleri ve ışıklar: OpenStreetMap, Overpass sunucusu. İsterseniz yürüyüşü Google Haritalar anlatır.\n\nHarita ve adres verisi: OpenStreetMap katkıcıları, openstreetmap.org/copyright. Adres araması: Photon ve telefonunuzun adres servisi. Rakım: Open-Meteo, open-meteo.com, CC BY 4.0 lisansı; Copernicus yükseklik verisi.\n\n"
+                + "Yol ararken bulunduğunuz konum Transitous ve FOSSGIS sunucularına, yürüyeceğiniz yol Overpass sunucusuna, yazdığınız yer adı adres servislerine gönderilir. Neredeyim dediğinizde ve yer kaydettiğinizde konumunuz adres servisine, Neredeyim için ayrıca Open-Meteo sunucusuna sorulur. Kayıtlı yer, yol ve işaret listeleriniz telefonda durur.")
                 .setPositiveButton("Kapat", null).setNeutralButton("Transitous kaynak sayfası", (d, w) -> { try { startActivity(new Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://transitous.org/sources/"))); } catch (ActivityNotFoundException e) { say("İnternet tarayıcısı bulunamadı."); } }).show();
     }
 
@@ -839,12 +869,13 @@ public class MainActivity extends Activity {
 
     private void help() {
         new AlertDialog.Builder(this).setTitle("Nasıl kullanılır?").setMessage(
-            "Sekmeler:\n\nEkranın üstünde dört sekme var. Git: bir yere gitmek, kayıtlı ve dönüş yolculukları; yolculuk sürerken Neredeyim ve Durdur da buradadır. Otobüs: hat ve durak seçmek, otobüs beklemek. Yerler: kayıtlı yerler, yollar ve işaretler. Ayarlar: konuşma ayarları, deneme, yardım. O anda işe yaramayan düğmeler gizlenir; örneğin Yolculuğu başlat, duraklar seçilince çıkar.\n\n"
+            "Sekmeler:\n\nEkranın üstünde dört sekme var.\n\nGit: bir yere gitmek, kayıtlı yerler ve yolculuklar, dönüş, Neredeyim. Yolculuk sürerken en üstte Süren yolculuk bölümü çıkar; Durumu söyle ve Durdur oradadır.\n\nOtobüs: hattı, sonra durakları seçmek, yolculuğu başlatmak, durakta beklemek.\n\nYürüyüş: kendi yollarınızı kaydetmek, geçit ve kavşak işaretlemek.\n\nAyarlar: konuşma ve ses ayarları, durak güncelleme, deneme, yardım.\n\nO anda işe yaramayan düğmeler gizlenir; örneğin Yolculuğu başlat, duraklar seçilince çıkar.\n\n"
+            + "Neredeyim:\n\nBulunduğunuz sokağın adresini ve rakımı söyler. Kapı numarası yandaki binanınki çıkabilir.\n\n"
             + "Bir yere gitmek:\n\nNereye gideceksiniz düğmesine basın, yeri yazın ya da söyleyin. Toplu taşıma ya da yürüyüş seçin. Durağa yürüyüşü, otobüsü, metroyu ve sonraki yürüyüşü sırayla anlatır. Ankara dışındaki yerler için Google Haritalar önerilir. Yanlış yere gidilirse Buradan yeniden hesapla düğmesini kullanın.\n\n"
             + "Bildiğiniz bir hatla gitmek:\n\n1. Hattı numarasıyla ya da listeden seçin.\n\n2. Bineceğiniz ve ineceğiniz durağı seçin.\n\n3. Durağa gelince Yolculuğu başlat düğmesine basın. Otobüsün gelişini, durakları ve ineceğiniz yeri söyler. Ekranı kapatabilirsiniz.\n\n4. Aktarma için ilk otobüsün duraklarını seçin, Aktarma ekle düğmesine basın, sonra ikinci hattı seçin.\n\n5. Yolculuğu kaydedince ana ekrana kısayol koyabilirsiniz.\n\n6. Dönüş yolculuğu düğmesi, son yolculuğunuzun tersini aynı hatlarla hazırlar.\n\n"
             + "Yolculuk sırasında:\n\nYolculuk ekranında parmağınızla süpürerek nerede olduğunuzu, sıradaki durağı ve bütün durakları okursunuz. Kulaklığın oynat düğmesi de nerede olduğunuzu söyler; o sırada müzik çalıyorsa düğme müziğe gidebilir. GPS bağlanınca ve kopunca haber verilir.\n\n"
             + "Otobüs beklerken:\n\nOtobüsüm nerede listesinde bir otobüse dokunursanız o otobüs takip edilir. Henüz kalkmamış seferi seçerseniz yoldaki otobüsler atlanır. Hattın hareket saatleri düğmesi bugünkü seferleri gösterir.\n\n"
-            + "Yürürken:\n\nSaat 12 tam karşınız, saat 3 sağınız, saat 9 solunuzdur. Bildiğiniz bir yolu Yürüdüğüm yolu kaydet düğmesiyle bir kez yürüyerek öğretin. Program o yolu sonra kendiliğinden kullanır, dönüşte tersinden de anlatır. Yaya geçidi, ışıklı kavşak, alt ve üst geçitler haritada varsa söylenir. Haritada yoksa oradayken Burayı işaretle düğmesine basın; sonraki yürüyüşlerde söylenir. Sık gittiğiniz yerleri Bulunduğum yeri kaydet düğmesiyle kaydedin.\n\n"
+            + "Yürürken:\n\nSaat 12 tam karşınız, saat 3 sağınız, saat 9 solunuzdur. Bildiğiniz bir yolu Yürüdüğüm yolu kaydet düğmesiyle bir kez yürüyerek öğretin. Program o yolu sonra kendiliğinden kullanır, dönüşte tersinden de anlatır. Yaya geçidi, ışıklı kavşak, alt ve üst geçitler haritada varsa söylenir. Haritada yoksa oradayken Burayı işaretle düğmesine basın; sonraki yürüyüşlerde söylenir. Sık gittiğiniz yerleri Bulunduğum konumu kaydet düğmesiyle kaydedin.\n\n"
             + "Bilgiler EGO'dan ve haritadan alınır, yanlış olabilir. Trafiği, ışıkları ve engelleri bilmez. İneceğiniz durağı şoföre de söyleyin.").setPositiveButton("Kapat", null).show();
     }
 
@@ -855,10 +886,11 @@ public class MainActivity extends Activity {
         pref.edit().putString("hat", hat).apply(); shape();
     }
 
+    private int loads;   // indirme sürerken başka hat seçilirse geç gelen yanıt seçimi bozmaz
     private void loadLine(boolean force) {
         String want = hatBox.getText().toString().trim();
         if (want.isEmpty()) { say("Hat numarasını yazın."); return; }
-        List<Stop> old = force ? null : EgoApi.cached(this, want);
+        int turn = ++loads; List<Stop> old = force ? null : EgoApi.cached(this, want);
         if (old != null) { use(want, old); return; }
         load.setEnabled(false); say(want + " hattının durakları indiriliyor. Bir iki dakika sürebilir.");
         new Thread(() -> {
@@ -868,7 +900,7 @@ public class MainActivity extends Activity {
                     int q = d * 4 / t;
                     if (q > said[0] && q < 4) { said[0] = q; runOnUiThread(() -> say("Yüzde " + q * 25 + " indi.")); }
                 });
-                runOnUiThread(() -> { load.setEnabled(true); use(want, r); });
+                runOnUiThread(() -> { if (gone()) return; load.setEnabled(true); if (turn == loads) use(want, r); });
             } catch (Exception e) {
                 runOnUiThread(() -> { load.setEnabled(true); say("Duraklar indirilemedi. " + (e.getMessage() != null && e.getMessage().startsWith("Bu numarayla") ? e.getMessage() : EgoApi.why(this))); });
             }

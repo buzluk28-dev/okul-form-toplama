@@ -97,7 +97,7 @@ final class EgoApi {
         List<Stop> old = cached(c, hat);       // başka günlerin kayıtlı saatleri korunur
         if (old != null && old.size() == list.size()) for (int i = 0; i < list.size(); i++)
             for (int g = 0; g < 3; g++) if (list.get(i).saat[g] == null && old.get(i).kod.equals(list.get(i).kod)) list.get(i).saat[g] = old.get(i).saat[g];
-        store(c, hat, list);
+        store(c, hat, list); stamp(c, hat);
         applyFixes(c, list);
         return list;
     }
@@ -106,16 +106,22 @@ final class EgoApi {
     static int day() { Calendar k = Calendar.getInstance(TimeZone.getTimeZone("Europe/Istanbul")); k.add(Calendar.HOUR_OF_DAY, -3); int d = k.get(Calendar.DAY_OF_WEEK); return d == Calendar.SUNDAY ? 2 : d == Calendar.SATURDAY ? 1 : 0; }
     private static String clean(String s) { java.util.regex.Matcher m = java.util.regex.Pattern.compile("\\d{1,2}:\\d{2}").matcher(s); StringBuilder b = new StringBuilder(); while (m.find()) b.append(b.length() > 0 ? " " : "").append(m.group()); return b.toString(); }
 
-    /** Kayıtlı hattın bugünkü saatleri yoksa tek istekle tamamlar. */
-    static void refreshTimes(Context c, String hat) throws Exception {
-        List<Stop> l = load(c, hat, false); if (l == null || l.get(0).saat[day()] != null) return;
-        JSONArray t = table("DuraklardanGecisSaatleri&HAT=" + URLEncoder.encode(hat, "UTF-8")); int n = 0;
+    private static String today() { java.text.SimpleDateFormat f = new java.text.SimpleDateFormat("yyyyMMdd", Locale.US); f.setTimeZone(TimeZone.getTimeZone("Europe/Istanbul")); return f.format(new Date(System.currentTimeMillis() - 3 * 3600000L)); }
+    /** Bu hattın saatleri bugün EGO'dan alındı mı? Tarife değişebildiği ve resmî tatilde farklı olduğu için her gün yenilenir. */
+    static boolean freshTimes(Context c, String hat) { return today().equals(c.getSharedPreferences("saat", 0).getString(hat, "")); }
+    private static void stamp(Context c, String hat) { c.getSharedPreferences("saat", 0).edit().putString(hat, today()).apply(); }
+
+    /** Kayıtlı hattın bugünkü saatlerini tek istekle yeniler. EGO'da durak sırası değişmişse true döner. */
+    static boolean refreshTimes(Context c, String hat) throws Exception {
+        List<Stop> l = load(c, hat, false); if (l == null || freshTimes(c, hat)) return false;
+        JSONArray t = table("DuraklardanGecisSaatleri&HAT=" + URLEncoder.encode(hat, "UTF-8")); if (t.length() == 0) return false; int n = 0; boolean other = false; Set<Integer> seen = new HashSet<>();
         Map<Integer, Stop> m = new HashMap<>(); for (Stop s : l) m.put(s.sira, s);
         for (int i = 0; i < t.length(); i++) {
-            JSONObject o = t.getJSONObject(i); Stop s = m.get(Integer.parseInt(o.getString("sira").trim()));
-            if (s != null && s.kod.equals(o.getString("kod").trim()) && s.saat[day()] == null) { s.saat[day()] = clean(o.optString("saat")); n++; }
+            JSONObject o = t.getJSONObject(i); int sira = Integer.parseInt(o.getString("sira").trim()); if (!seen.add(sira)) continue; Stop s = m.get(sira);
+            if (s != null && s.kod.equals(o.getString("kod").trim())) { s.saat[day()] = clean(o.optString("saat")); n++; } else other = true;
         }
-        if (n > 0) store(c, hat, l);
+        if (n > 0) { store(c, hat, l); if (!other) stamp(c, hat); }
+        return other || seen.size() != l.size();
     }
 
     /** Telefondaki tarifeden bugünkü geçişler, günün dakikası; gece yarısından sonrası 1440 eklenmiş. Kayıt yoksa boş. */
@@ -304,7 +310,7 @@ final class EgoApi {
                 HttpURLConnection h = (HttpURLConnection) url.openConnection();
                 h.setInstanceFollowRedirects(false);
                 h.setConnectTimeout(8000); h.setReadTimeout(10000);
-                h.setRequestProperty("User-Agent", "EgoSesliDurak/2.4 (Android)");
+                h.setRequestProperty("User-Agent", "EgoSesliDurak/2.5 (Android)");
                 try {
                     int code = h.getResponseCode();
                     if (code / 100 == 3 && h.getHeaderField("Location") != null && hops++ < 4) {

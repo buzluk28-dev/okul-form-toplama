@@ -25,18 +25,21 @@ final class Planner {
                     + (transfers == 0 ? "Aktarmasız" : transfers + " aktarma") + ", " + WalkGuide.m(walk()) + " yürüme. " + rides();
         }
         private String rides() { StringBuilder b = new StringBuilder(); for (Leg l : legs) if (l.type != Leg.WALK) b.append(b.length() > 0 ? ". Sonra " : "").append(l.ride()); return b.append(".").toString(); }
-        String detail() { StringBuilder b = new StringBuilder(); int n = 1; for (Leg l : legs) if (!l.trivial()) b.append(n++).append(". ").append(l.describe()).append("\n\n"); return b.toString().trim(); }
+        String detail() { StringBuilder b = new StringBuilder(); int n = 1;
+            if (transit()) b.append("Çıkış saati ").append(Leg.clock(start)).append(", varış ").append(Leg.clock(end)).append(".").append(start < System.currentTimeMillis() - 2 * 60000 ? " Dikkat, yürüyüş uzun olduğu için bu sefere yetişemeyebilirsiniz." : "").append("\n\n");
+             for (Leg l : legs) if (!l.trivial()) b.append(n++).append(". ").append(l.describe()).append("\n\n"); return b.toString().trim(); }
     }
 
-    private static String get(String u) throws IOException {
-        HttpURLConnection h = (HttpURLConnection) new URL(u).openConnection(); h.setConnectTimeout(15000); h.setReadTimeout(30000);
+    private static String get(String u) throws IOException { return get(u, 15000, 30000); }
+    private static String get(String u, int connect, int wait) throws IOException {
+        HttpURLConnection h = (HttpURLConnection) new URL(u).openConnection(); h.setConnectTimeout(connect); h.setReadTimeout(wait);
         h.setRequestProperty("User-Agent", UA);
         try {
             if (h.getResponseCode() != 200) throw new IOException("Sunucu yanıtı " + h.getResponseCode());
             return read(h);
         } finally { h.disconnect(); }
     }
-    private static final String UA = "EgoSesliDurak/2.4 (https://github.com/buzluk28-dev/okul-form-toplama)";
+    private static final String UA = "EgoSesliDurak/2.5 (https://github.com/buzluk28-dev/okul-form-toplama)";
     private static String read(HttpURLConnection h) throws IOException {
         ByteArrayOutputStream o = new ByteArrayOutputStream(); byte[] b = new byte[16384]; int n;
         try (InputStream in = h.getInputStream()) { while ((n = in.read(b)) > 0) o.write(b, 0, n); }
@@ -82,7 +85,7 @@ final class Planner {
             if (best != null) return new String[]{street(best.getThoroughfare(), best.getSubThoroughfare()), area(best.getSubLocality(), best.getSubAdminArea())};
         } catch (IOException | RuntimeException ignored) { }
         try {
-            JSONArray f = new JSONObject(get("https://photon.komoot.io/reverse?limit=5&radius=0.15&lat=" + lat + "&lon=" + lng)).getJSONArray("features"); String st = "", no = "", ma = "", il = "";
+            JSONArray f = new JSONObject(get("https://photon.komoot.io/reverse?limit=5&radius=0.15&lat=" + lat + "&lon=" + lng, 6000, 8000)).getJSONArray("features"); String st = "", no = "", ma = "", il = "";
             for (int i = 0; i < f.length(); i++) {
                 JSONObject k = f.getJSONObject(i).getJSONObject("properties"); String s = k.has("street") ? k.optString("street") : "highway".equals(k.optString("osm_key")) && !"bus_stop".equals(k.optString("osm_value")) ? k.optString("name") : ""; if (s.isEmpty()) continue;
                 if (st.isEmpty()) { st = s; ma = k.optString("district"); il = k.optString("city"); }
@@ -92,12 +95,22 @@ final class Planner {
         } catch (IOException | JSONException ignored) { }
         return null;
     }
+    /** Denizden yükseklik, okunacak biçimde; bulunamazsa boş. Önce arazi haritası, olmazsa GPS. */
+    static String altitude(Context c, Location l) {
+        try {
+            double v = new JSONObject(get("https://api.open-meteo.com/v1/elevation?latitude=" + l.getLatitude() + "&longitude=" + l.getLongitude(), 5000, 6000)).getJSONArray("elevation").getDouble(0);
+            if (!Double.isNaN(v)) return "Rakım yaklaşık " + Math.round(v) + " metre.";
+        } catch (IOException | JSONException ignored) { }
+        if (!l.hasAltitude()) return ""; double v = l.getAltitude() - 37;   // GPS yüksekliği Ankara'da deniz seviyesinden yaklaşık 37 metre fazladır
+        if (android.os.Build.VERSION.SDK_INT >= 34) try { if (!l.hasMslAltitude()) new android.location.altitude.AltitudeConverter().addMslAltitudeToLocation(c, l); if (l.hasMslAltitude()) v = l.getMslAltitudeMeters(); } catch (IOException | RuntimeException ignored) { }
+        return "Rakım GPS'e göre yaklaşık " + Math.round(v) + " metre.";
+    }
     private static String street(String s, String no) {
         s = Names.speak(s).replaceAll("(?<=\\s)(Sk|Sok)\\.?$", "Sokak").replaceAll("(?<=\\s)(Cd|Cad)\\.?$", "Caddesi").replaceAll("(?<=\\s)(Blv|Bulv)\\.?$", "Bulvarı");
         return s + (no == null || no.trim().isEmpty() ? "" : " No " + no.trim());
     }
     private static String area(String a, String b) {
-        a = a == null ? "" : a.trim().replaceAll("\\bMah?\\.?$", "Mahallesi"); b = b == null ? "" : b.trim(); if (!a.isEmpty() && !a.endsWith("Mahallesi")) a += " Mahallesi";
+        a = a == null ? "" : a.trim().replaceAll("\\bMah?\\.?$", "Mahallesi"); b = b == null ? "" : b.trim(); if (!a.isEmpty() && !a.endsWith("Mahallesi") && !a.endsWith("Köyü")) a += " Mahallesi";
         return a.isEmpty() ? b : b.isEmpty() ? a : a + ", " + b;
     }
 
@@ -149,6 +162,8 @@ final class Planner {
 
     /** Son aramada saatler alınamadığı için otobüslü yollar gösterilemedi. */
     static volatile boolean noTimes;
+    /** Öneriler başka bir günün tarifesine göre: bugün hafta içi, yarın cumartesi gibi. */
+    static volatile boolean otherDay;
     /** Servisin UTC saatinden Türkiye saatiyle günün dakikası; gece yarısından sonrası önceki güne eklenir. */
     private static int minute(String iso) { if (iso.length() < 16) return -1; try { int m = (Integer.parseInt(iso.substring(11, 13)) * 60 + Integer.parseInt(iso.substring(14, 16)) + 180) % 1440; return m < 180 ? m + 1440 : m; } catch (NumberFormatException e) { return -1; } }
 
@@ -250,7 +265,8 @@ final class Planner {
         c.set(Calendar.HOUR_OF_DAY, 0); c.set(Calendar.MINUTE, 0); c.set(Calendar.SECOND, 0); c.set(Calendar.MILLISECOND, 0);
         List<Cand> good = pick(all, times, now, c.getTimeInMillis());
         // Bugün sefer kalmadıysa yarın sabahtan itibaren bakılır.
-        if (good.isEmpty()) { c.add(Calendar.DATE, 1); good = pick(all, times, 330, c.getTimeInMillis()); }
+        otherDay = false;
+        if (good.isEmpty()) { int g = kind(c); c.add(Calendar.DATE, 1); otherDay = kind(c) != g; good = pick(all, times, 330, c.getTimeInMillis()); }
         List<Route> r = new ArrayList<>();
         for (Cand x : good) { Route t = route(x.legs, to.ad); t.transfers = x.transfers; r.add(t); }
         noTimes = !all.isEmpty() && egoDown;       // telefonda yalnızca yüklenmiş hatların saati var, öneriler eksik kalır
@@ -259,6 +275,7 @@ final class Planner {
         return r;
     }
 
+    private static int kind(Calendar c) { int d = c.get(Calendar.DAY_OF_WEEK); return d == Calendar.SUNDAY ? 2 : d == Calendar.SATURDAY ? 1 : 0; }
     /** İstasyon sıraları; komşu istasyonu bulmak için. */
     private static final String[] RAIL = {
         "M33 M32 M29 M30 M28 M31 M26 M24 M27 M34 M25 M1 M2 M3 M4 M5 M6 M7 M8 M9 M10 M11 M12 M21 M19 M22 M18 M13 M14 M23 M17 M15 M16 M20",
@@ -437,6 +454,8 @@ final class Planner {
     static Route route(JSONArray legs, String dest) throws JSONException {
         Route t = new Route(); t.raw = legs;
         for (int j = 0; j < legs.length(); j++) { Leg l = Leg.parse(legs.getJSONObject(j), dest); l.stopLike = j + 1 < legs.length(); t.legs.add(l); }
+        // Gerçek yürüyüş ilk hesaptan uzunsa daha erken çıkılır.
+        if (t.legs.size() > 1 && t.legs.get(0).type == Leg.WALK && t.legs.get(1).type != Leg.WALK) { Leg w = t.legs.get(0); long late = w.end - (t.legs.get(1).start - 2 * 60000); if (late > 0) { w.start -= late; w.end -= late; } }
         t.start = t.legs.get(0).start; t.end = t.legs.get(t.legs.size() - 1).end;
         return t;
     }
