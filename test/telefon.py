@@ -114,9 +114,13 @@ def stop(btn, q, want):
 adb("shell","am","force-stop",P); A=CUBUK; fixes(2); ST(); fixes(5); adb("logcat","-c")
 
 
+def ayakta(ad):
+    pid=adb("shell","pidof",P).strip(); print("AYAKTA", ad, pid or "YOK")
+    if not any("EGO Sesli" in x or x in ("Neredeyim","Kaydet","KAPAT") for x,_ in nodes()):
+        print("\n".join(l[:260] for l in adb("logcat","-d","-b","crash,system,main,events").splitlines() if any(w in l for w in ("E AndroidRuntime","ANR in","seslidurak","has died","am_proc_died","am_kill","am_crash","lowmemorykiller")))[-7000:]); sys.stdout.flush(); ST(); fixes(5)
 def wheretest(ad, at):
     global A
-    A=at; tabs("Git"); fixes(6); adb("logcat","-c"); tap("Neredeyim"); fixes(16); show("neredeyim "+ad); log("neredeyim "+ad)
+    A=at; tabs("Git"); fixes(6); adb("logcat","-c"); tap("Neredeyim"); fixes(16); show("neredeyim "+ad); log("neredeyim "+ad); ayakta("neredeyim "+ad)
 TT=("Git","Otobüs","Yürüyüş","Ayarlar")
 for ad,at in (("cubuk",(40.2391,33.0345)),("kizilay",(39.9208,32.8541)),("ulus",(39.9410,32.8545)),("koy",(40.2230,33.0950))): wheretest(ad,at); anytap("KAPAT")
 A=(40.2391,33.0345); fixes(6)
