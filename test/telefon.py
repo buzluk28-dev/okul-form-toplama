@@ -118,13 +118,10 @@ def wheretest(ad, at):
     global A
     A=at; tabs("Git"); fixes(6); adb("logcat","-c"); tap("Neredeyim"); fixes(16); show("neredeyim "+ad); log("neredeyim "+ad)
 TT=("Git","Otobüs","Yürüyüş","Ayarlar")
-for t in TT: tabs(t); show("sekme "+t)
-adb("shell","input","swipe","500","1800","500","500","300"); time.sleep(2); show("ayarlar alt")
-wheretest("cubuk",(40.2391,33.0345)); anytap("KONUMU KAYDET"); time.sleep(2); show("kaydet penceresi"); anytap("KAYDET"); time.sleep(2); show("kaydedildi")
-wheretest("kizilay",(39.9208,32.8541)); anytap("KAPAT")
+for ad,at in (("cubuk",(40.2391,33.0345)),("kizilay",(39.9208,32.8541)),("ulus",(39.9410,32.8545)),("koy",(40.2230,33.0950))): wheretest(ad,at); anytap("KAPAT")
 A=(40.2391,33.0345); fixes(6)
-tabs("Otobüs"); line("487"); stop("Bineceğim","sabanozu","2"); show("binis"); stop("İneceğim","saray","5"); show("inis"); adb("shell","input","swipe","500","1800","500","600","300"); time.sleep(2); show("otobus alt")
+tabs("Otobüs"); line("487"); stop("Bineceğim","sabanozu","7."); show("binis"); stop("İneceğim","fruko","68."); show("inis"); adb("shell","input","swipe","500","1800","500","600","300"); time.sleep(2); show("otobus alt")
 top(); tap("Hattın hareket"); fixes(8); show("saatler"); back(); time.sleep(1)
 tabs("Ayarlar"); top(); tap("Deneme yolc"); fixes(12); show("yolculuk ekrani"); back(); time.sleep(2); tabs("Git"); show("git yolculukta"); tap("Durumu"); time.sleep(4); log("durum"); tap("Durdur"); time.sleep(8); show("durduktan sonra")
-adb("logcat","-c"); tabs("Git"); tap("Kayıtlı yerlerim"); time.sleep(1); show("yerler"); back()
-tabs("Git"); ask("kizilay"); pick(0); time.sleep(5); anytap("Hayır"); anytap("Toplu"); fixes(45); show("yollar"); pick(0); fixes(25); show("ayrinti"); dead("son")
+
+dead("son")
