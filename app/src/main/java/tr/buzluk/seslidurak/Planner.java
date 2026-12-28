@@ -79,10 +79,14 @@ final class Planner {
 
     /** Noktanın sokak adresi: {"Irmak Sokak No 12", "Yavuz Selim Mahallesi, Çubuk"}. Bulunamazsa null. */
     static String[] address(Context c, double lat, double lng) {
+        String place = "";
         if (Geocoder.isPresent()) try {
             List<Address> l = new Geocoder(c, new Locale("tr", "TR")).getFromLocation(lat, lng, 5); Address best = null;
             if (l != null) for (Address x : l) if (x.getThoroughfare() != null && (best == null || best.getSubThoroughfare() == null && x.getSubThoroughfare() != null && x.getThoroughfare().equals(best.getThoroughfare()))) best = x;
-            if (best != null) return new String[]{street(best.getThoroughfare(), best.getSubThoroughfare()), area(best.getSubLocality(), district(best))};
+if (best != null) {
+                String il = ""; for (Address x : l) if (il.isEmpty()) il = district(x); String ma = area(best.getSubLocality(), il);
+                if (!nameless(best.getThoroughfare())) return new String[]{street(best.getThoroughfare(), best.getSubThoroughfare()), ma}; place = ma;
+            }
         } catch (IOException | RuntimeException ignored) { }
         try {
             JSONArray f = new JSONObject(get("https://photon.komoot.io/reverse?limit=5&radius=0.15&lat=" + lat + "&lon=" + lng, 6000, 8000)).getJSONArray("features"); String st = "", no = "", ma = "", il = "";
@@ -91,9 +95,9 @@ final class Planner {
                 if (st.isEmpty()) { st = s; ma = k.optString("district"); il = k.optString("city"); }
                 if (st.equals(s) && no.isEmpty()) no = k.optString("housenumber");
             }
-            if (!st.isEmpty()) return new String[]{street(st, no), area(ma, il)};
+            if (!st.isEmpty()) return new String[]{street(st, no), place.isEmpty() ? area(ma, il) : place};
         } catch (IOException | JSONException ignored) { }
-        return null;
+        return place.isEmpty() ? null : new String[]{"Adı olmayan yol", place};
     }
     /** Denizden yükseklik, okunacak biçimde; bulunamazsa boş. Önce arazi haritası, olmazsa GPS. */
     static String altitude(Context c, Location l) {
@@ -109,9 +113,13 @@ final class Planner {
         s = Names.speak(s).replaceAll("(?<=\\s)(Sk|Sok)\\.?$", "Sokak").replaceAll("(?<=\\s)(Cd|Cad)\\.?$", "Caddesi").replaceAll("(?<=\\s)(Blv|Bulv)\\.?$", "Bulvarı");
         return s + (no == null || no.trim().isEmpty() ? "" : " No " + no.trim());
     }
+    private static boolean nameless(String s) { String f = Names.fold(s); return f.startsWith("isimsiz") || f.startsWith("unnamed") || f.startsWith("adsiz"); }
+    private static final Set<String> TOWN = new HashSet<>(Arrays.asList("akyurt altindag ayas bala beypazari camlidere cankaya cubuk elmadag etimesgut evren golbasi gudul haymana kahramankazan kalecik kecioren kizilcahamam mamak nallihan polatli pursaklar sincan sereflikochisar yenimahalle".split(" ")));
+    /** Adres Ankara ilinde mi? O zaman ilçe adı bilinen ilçelerden olmalı. */
+    private static boolean ankara(Address x) { return Names.fold(String.valueOf(x.getAdminArea())).contains("ankara") || Names.fold(String.valueOf(x.getAddressLine(0))).contains("/ankara"); }
     /** İlçe önce adres satırından okunur ("06420 Çankaya/Ankara"); servisin ilçe alanı bazen başka ilin ilçesini veriyor. */
     private static String district(Address x) {
-        for (int i = 0; i <= x.getMaxAddressLineIndex(); i++) { java.util.regex.Matcher m = java.util.regex.Pattern.compile("([^,/\\d]+)/([^,/]+)").matcher(String.valueOf(x.getAddressLine(i))); String last = ""; while (m.find()) last = m.group(1).trim(); if (last.length() > 2) return last; }
+        for (int i = 0; i <= x.getMaxAddressLineIndex(); i++) { java.util.regex.Matcher m = java.util.regex.Pattern.compile("([^,/\\d]+)/([^,/]+)").matcher(String.valueOf(x.getAddressLine(i))); String last = ""; while (m.find()) last = m.group(1).trim(); if (last.length() > 2 && (!ankara(x) || TOWN.contains(Names.fold(last)))) return last; }
         return "";
     }
     private static String area(String a, String b) {
