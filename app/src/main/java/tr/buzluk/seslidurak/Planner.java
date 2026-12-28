@@ -82,7 +82,7 @@ final class Planner {
         if (Geocoder.isPresent()) try {
             List<Address> l = new Geocoder(c, new Locale("tr", "TR")).getFromLocation(lat, lng, 5); Address best = null;
             if (l != null) for (Address x : l) if (x.getThoroughfare() != null && (best == null || best.getSubThoroughfare() == null && x.getSubThoroughfare() != null && x.getThoroughfare().equals(best.getThoroughfare()))) best = x;
-            if (best != null) return new String[]{street(best.getThoroughfare(), best.getSubThoroughfare()), area(best.getSubLocality(), best.getSubAdminArea())};
+            if (best != null) return new String[]{street(best.getThoroughfare(), best.getSubThoroughfare()), area(best.getSubLocality(), district(best))};
         } catch (IOException | RuntimeException ignored) { }
         try {
             JSONArray f = new JSONObject(get("https://photon.komoot.io/reverse?limit=5&radius=0.15&lat=" + lat + "&lon=" + lng, 6000, 8000)).getJSONArray("features"); String st = "", no = "", ma = "", il = "";
@@ -108,6 +108,11 @@ final class Planner {
     private static String street(String s, String no) {
         s = Names.speak(s).replaceAll("(?<=\\s)(Sk|Sok)\\.?$", "Sokak").replaceAll("(?<=\\s)(Cd|Cad)\\.?$", "Caddesi").replaceAll("(?<=\\s)(Blv|Bulv)\\.?$", "Bulvarı");
         return s + (no == null || no.trim().isEmpty() ? "" : " No " + no.trim());
+    }
+    /** İlçe önce adres satırından okunur ("06420 Çankaya/Ankara"); servisin ilçe alanı bazen başka ilin ilçesini veriyor. */
+    private static String district(Address x) {
+        for (int i = 0; i <= x.getMaxAddressLineIndex(); i++) { java.util.regex.Matcher m = java.util.regex.Pattern.compile("([^,/\\d]+)/([^,/]+)").matcher(String.valueOf(x.getAddressLine(i))); String last = ""; while (m.find()) last = m.group(1).trim(); if (last.length() > 2) return last; }
+        return "";
     }
     private static String area(String a, String b) {
         a = a == null ? "" : a.trim().replaceAll("\\bMah?\\.?$", "Mahallesi"); b = b == null ? "" : b.trim(); if (!a.isEmpty() && !a.endsWith("Mahallesi") && !a.endsWith("Köyü")) a += " Mahallesi";
