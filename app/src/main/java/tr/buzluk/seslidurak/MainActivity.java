@@ -101,6 +101,7 @@ public class MainActivity extends Activity {
         check(v, "Program konuşurken ekran okuyucuyu sustur", "sustur", true);
         check(v, "Uygulama açılırken ses çalsın", "acilis", true);
         button(v, "Ses motorunu seç", x -> pickEngine());
+        check(v, "Neredeyim derken rakımı da söyle", "rakim", true);
         head(v, "Hat ve durak bilgileri");
         button(v, "Hattın duraklarını güncelle", x -> loadLine(true));
         button(v, "Bulunduğum durağın konumunu düzelt", x -> withLocation(() -> here(this::fixStop)));
@@ -412,10 +413,10 @@ public class MainActivity extends Activity {
     private void whereAmI(Location l) {
         say("Adres aranıyor.");
         new Thread(() -> {
-            String[] alt = {""}; Location copy = new Location(l); Thread t = new Thread(() -> alt[0] = Planner.altitude(this, copy)); t.start();
-            String[] at = Planner.address(this, l.getLatitude(), l.getLongitude()); try { t.join(12000); } catch (InterruptedException ignored) { }
-            String full = at == null ? "" : at[0] + (at[1].isEmpty() ? "" : ", " + at[1]), high = alt[0].isEmpty() ? "Rakım bulunamadı." : alt[0];
-            int acc = l.hasAccuracy() ? Math.round(l.getAccuracy()) : -1; String m = (at == null ? "Adres bulunamadı." : "Adresiniz: " + full + ".") + " " + high + (acc > 25 ? " Konum " + acc + " metre şaşabilir." : "");
+            String[] alt = {""}; Thread t = new Thread(() -> { if (pref.getBoolean("rakim", true)) alt[0] = Planner.altitude(l.getLatitude(), l.getLongitude()); }); t.start();
+            String[] at = Planner.address(this, l.getLatitude(), l.getLongitude()); try { t.join(20000); } catch (InterruptedException ignored) { }
+            String full = at == null ? "" : at[0] + (at[1].isEmpty() ? "" : ", " + at[1]);
+            int acc = l.hasAccuracy() ? Math.round(l.getAccuracy()) : -1; String m = (at == null ? "Adres bulunamadı." : "Adresiniz: " + full + ".") + (alt[0].isEmpty() ? "" : " " + alt[0]) + (acc > 25 ? " Konum " + acc + " metre şaşabilir." : "");
             runOnUiThread(() -> {
                 if (gone()) return; info.setText("");
                 new AlertDialog.Builder(this).setTitle("Neredeyim").setMessage(m).setPositiveButton("Kapat", null).setNegativeButton("Konumu kaydet", (d, w) -> savePlace(l, at))
@@ -876,7 +877,7 @@ public class MainActivity extends Activity {
     private void help() {
         new AlertDialog.Builder(this).setTitle("Nasıl kullanılır?").setMessage(
             "Sekmeler:\n\nEkranın üstünde dört sekme var.\n\nGit: bir yere gitmek, kayıtlı yerler ve yolculuklar, dönüş, Neredeyim. Yolculuk sürerken en üstte Süren yolculuk bölümü çıkar; Durumu söyle ve Durdur oradadır.\n\nOtobüs: hattı, sonra durakları seçmek, yolculuğu başlatmak, durakta beklemek.\n\nYürüyüş: kendi yollarınızı kaydetmek, geçit ve kavşak işaretlemek.\n\nAyarlar: konuşma ve ses ayarları, durak güncelleme, deneme, yardım.\n\nO anda işe yaramayan düğmeler gizlenir; örneğin Yolculuğu başlat, duraklar seçilince çıkar.\n\n"
-            + "Neredeyim:\n\nBulunduğunuz sokağın adresini ve rakımı söyler. Kapı numarası yandaki binanınki çıkabilir.\n\n"
+            + "Neredeyim:\n\nBulunduğunuz sokağın adresini ve zeminin rakımını söyler. Rakım arazi haritasından gelir, en yakın onluğa yuvarlanır; bulunduğunuz katı bilmez. Kapı numarası yandaki binanınki çıkabilir.\n\n"
             + "Bir yere gitmek:\n\nNereye gideceksiniz düğmesine basın, yeri yazın ya da söyleyin. Toplu taşıma ya da yürüyüş seçin. Durağa yürüyüşü, otobüsü, metroyu ve sonraki yürüyüşü sırayla anlatır. Ankara dışındaki yerler için Google Haritalar önerilir. Yanlış yere gidilirse Buradan yeniden hesapla düğmesini kullanın.\n\n"
             + "Bildiğiniz bir hatla gitmek:\n\n1. Hattı numarasıyla ya da listeden seçin.\n\n2. Bineceğiniz ve ineceğiniz durağı seçin.\n\n3. Durağa gelince Yolculuğu başlat düğmesine basın. Otobüsün gelişini, durakları ve ineceğiniz yeri söyler. Ekranı kapatabilirsiniz.\n\n4. Aktarma için ilk otobüsün duraklarını seçin, Aktarma ekle düğmesine basın, sonra ikinci hattı seçin.\n\n5. Yolculuğu kaydedince ana ekrana kısayol koyabilirsiniz.\n\n6. Dönüş yolculuğu düğmesi, son yolculuğunuzun tersini aynı hatlarla hazırlar.\n\n"
             + "Yolculuk sırasında:\n\nYolculuk ekranında parmağınızla süpürerek nerede olduğunuzu, sıradaki durağı ve bütün durakları okursunuz. Kulaklığın oynat düğmesi de nerede olduğunuzu söyler; o sırada müzik çalıyorsa düğme müziğe gidebilir. GPS bağlanınca ve kopunca haber verilir.\n\n"

@@ -39,7 +39,7 @@ final class Planner {
             return read(h);
         } finally { h.disconnect(); }
     }
-    private static final String UA = "EgoSesliDurak/2.5 (https://github.com/buzluk28-dev/okul-form-toplama)";
+    private static final String UA = "EgoSesliDurak/2.6 (https://github.com/buzluk28-dev/okul-form-toplama)";
     private static String read(HttpURLConnection h) throws IOException {
         ByteArrayOutputStream o = new ByteArrayOutputStream(); byte[] b = new byte[16384]; int n;
         try (InputStream in = h.getInputStream()) { while ((n = in.read(b)) > 0) o.write(b, 0, n); }
@@ -99,15 +99,15 @@ if (best != null) {
         } catch (IOException | JSONException ignored) { }
         return place.isEmpty() ? null : new String[]{"Adı olmayan yol", place};
     }
-    /** Denizden yükseklik, okunacak biçimde; bulunamazsa boş. Önce arazi haritası, olmazsa GPS. */
-    static String altitude(Context c, Location l) {
-        try {
-            double v = new JSONObject(get("https://api.open-meteo.com/v1/elevation?latitude=" + l.getLatitude() + "&longitude=" + l.getLongitude(), 5000, 6000)).getJSONArray("elevation").getDouble(0);
-            if (!Double.isNaN(v)) return "Rakım yaklaşık " + Math.round(v) + " metre.";
-        } catch (IOException | JSONException ignored) { }
-        if (!l.hasAltitude()) return ""; double v = l.getAltitude() - 37;   // GPS yüksekliği Ankara'da deniz seviyesinden yaklaşık 37 metre fazladır
-        if (android.os.Build.VERSION.SDK_INT >= 34) try { if (!l.hasMslAltitude()) new android.location.altitude.AltitudeConverter().addMslAltitudeToLocation(c, l); if (l.hasMslAltitude()) v = l.getMslAltitudeMeters(); } catch (IOException | RuntimeException ignored) { }
-        return "Rakım GPS'e göre yaklaşık " + Math.round(v) + " metre.";
+    /**
+     * Zeminin denizden yüksekliği, arazi haritasından. Resmî yüksekliği bilinen 22 pist ucunda ortalama fark 1,3, en çok 3 metre çıktı;
+     * şehir içinde binalar yüzünden birkaç metre daha oynar, bu yüzden onluğa yuvarlanır. GPS yüksekliği güvenilmez, kullanılmaz.
+     */
+    static String altitude(double lat, double lng) {
+        double v = Double.NaN;
+        try { v = new JSONObject(get("https://api.open-meteo.com/v1/elevation?latitude=" + lat + "&longitude=" + lng, 5000, 5000)).getJSONArray("elevation").getDouble(0); } catch (IOException | JSONException ignored) { }
+        if (Double.isNaN(v)) try { v = new JSONObject(get("https://valhalla1.openstreetmap.de/height?json=" + e("{\"shape\":[{\"lat\":" + lat + ",\"lon\":" + lng + "}]}"), 5000, 5000)).getJSONArray("height").getDouble(0); } catch (IOException | JSONException ignored) { }
+        return Double.isNaN(v) ? "Rakım şu anda alınamadı." : "Zeminin rakımı yaklaşık " + Math.round(v / 10) * 10 + " metre.";
     }
     private static String street(String s, String no) {
         s = Names.speak(s).replaceAll("(?<=\\s)(Sk|Sok)\\.?$", "Sokak").replaceAll("(?<=\\s)(Cd|Cad)\\.?$", "Caddesi").replaceAll("(?<=\\s)(Blv|Bulv)\\.?$", "Bulvarı");
