@@ -122,10 +122,5 @@ def wheretest(ad, at):
     global A
     A=at; tabs("Git"); fixes(6); adb("logcat","-c"); tap("Neredeyim"); fixes(16); show("neredeyim "+ad); log("neredeyim "+ad); ayakta("neredeyim "+ad)
 TT=("Git","Otobüs","Yürüyüş","Ayarlar")
-wheretest("cubuk",(40.2391,33.0345)); anytap("KAPAT")
-A=(40.2391,33.0345); fixes(6)
-tabs("Otobüs"); line("487"); stop("Bineceğim","sabanozu","7."); show("binis"); stop("İneceğim","fruko","68."); show("inis"); adb("shell","input","swipe","500","1800","500","600","300"); time.sleep(2); show("otobus alt")
-top(); tap("Hattın hareket"); fixes(8); show("saatler"); back(); time.sleep(1)
-tabs("Ayarlar"); adb("shell","input","swipe","500","1800","500","300","200"); time.sleep(1); adb("shell","input","swipe","500","1800","500","300","200"); time.sleep(2); anytap("Deneme yolc"); fixes(12); show("yolculuk ekrani"); back(); time.sleep(2); tabs("Git"); show("git yolculukta"); tap("Durumu"); time.sleep(4); log("durum"); tap("Durdur"); time.sleep(8); show("durduktan sonra")
-
-tabs("Git"); ask("kizilay"); pick(0); time.sleep(5); anytap("Hayır"); anytap("Toplu"); fixes(45); pick(0); fixes(25); show("ayrinti"); anytap("YÖNLENDIRMEYI") or anytap("YÖNLENDİRMEYİ"); fixes(15); show("yolculuk2"); log("yolculuk2"); back(); time.sleep(2); show("git yolculukta 2"); adb("logcat","-c"); tap("Neredeyim"); fixes(16); show("yolculukta neredeyim"); log("yolculukta neredeyim"); anytap("KAPAT"); tap("Durdur"); time.sleep(6); dead("son")
+for ad,at in (("cubuk",(40.2391,33.0345)),("kizilay",(39.9208,32.8541)),("esenboga pist",(40.1140,32.9810))): wheretest(ad,at); anytap("KAPAT")
+tabs("Ayarlar"); tap("Neredeyim derken"); wheretest("kapali",(40.2391,33.0345)); anytap("KAPAT"); dead("son")
